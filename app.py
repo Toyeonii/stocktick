@@ -449,6 +449,15 @@ def market_investor():
         return jsonify({"error": f"투자자 동향 조회 실패: {e}"}), 502
 
 
+@app.route("/api/program-trade")
+def program_trade():
+    """시장 현황용 코스피·코스닥 프로그램매매 순매수(억원): 전체·차익·비차익"""
+    try:
+        return jsonify(kis_client.get_program_trade())
+    except Exception as e:
+        return jsonify({"error": f"프로그램매매 조회 실패: {e}"}), 502
+
+
 @app.route("/api/market-debug")
 def market_debug():
     """[확인용] 시장 현황: 상승·보합·하락 종목 수(업종 현재지수 응답) + 시장별 투자자 순매수
@@ -639,6 +648,63 @@ def us_indices():
         return jsonify(kis_client.get_us_indices())
     except Exception as e:
         return jsonify({"error": f"미국 지수 조회 실패: {e}"}), 502
+
+
+@app.route("/api/fx")
+def fx():
+    """원/달러 환율"""
+    try:
+        return jsonify(kis_client.get_fx())
+    except Exception as e:
+        return jsonify({"error": f"환율 조회 실패: {e}"}), 502
+
+
+@app.route("/api/fx-debug")
+def fx_debug():
+    """[확인용] 환율(USD/KRW) 후보 코드를 시도 (해외 기간별시세, 시장구분 X). 직접 시험: ?code=XXX&div=X"""
+    from datetime import datetime, timedelta
+    end = kis_client.today_kst()
+    start = (datetime.strptime(end, "%Y%m%d") - timedelta(days=10)).strftime("%Y%m%d")
+    div = request.args.get("div", "X")
+    codes = [request.args["code"]] if request.args.get("code") else ["FX@KRW", "FX01", "FX@USDKRW"]
+    out = {"조회기간": f"{start}~{end}", "시장구분": div}
+    for c in codes:
+        try:
+            status, body = kis_client._fetch_overseas_index_raw(c, start, end, "D", div)
+            rows = body.get("output2") if isinstance(body.get("output2"), list) else []
+            out[c] = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": body.get("msg1"),
+                      "output1": body.get("output1"), "행수": len(rows), "최근행": rows[0] if rows else None}
+        except Exception as e:
+            out[c] = {"error": f"{type(e).__name__}: {e}"}
+        time.sleep(0.2)
+    return jsonify(out)
+
+
+@app.route("/api/program-debug")
+def program_debug():
+    """[확인용] 프로그램매매 현황 후보 API를 조회해서 응답 구조 확인 (코스피 1 / 코스닥 4)"""
+    base = "/uapi/domestic-stock/v1/quotations/"
+    today = kis_client.today_kst()
+    tries = {
+        "시간 코스피 J/K": ("FHPPG04600101", "comp-program-trade-today", {"FID_COND_MRKT_DIV_CODE": "J", "FID_MRKT_CLS_CODE": "K", "FID_SCTN_CLS_CODE": "", "FID_INPUT_ISCD": "", "FID_COND_MRKT_DIV_CODE1": "", "FID_INPUT_HOUR_1": ""}),
+        "시간 코스닥 J/Q": ("FHPPG04600101", "comp-program-trade-today", {"FID_COND_MRKT_DIV_CODE": "J", "FID_MRKT_CLS_CODE": "Q", "FID_SCTN_CLS_CODE": "", "FID_INPUT_ISCD": "", "FID_COND_MRKT_DIV_CODE1": "", "FID_INPUT_HOUR_1": ""}),
+        "일별 코스피 J/K": ("FHPPG04600001", "comp-program-trade-daily", {"FID_COND_MRKT_DIV_CODE": "J", "FID_MRKT_CLS_CODE": "K", "FID_INPUT_DATE_1": today, "FID_INPUT_DATE_2": today}),
+        "투자자별 EXCH=J MRKT=1": ("HHPPG046600C1", "investor-program-trade-today", {"EXCH_DIV_CLS_CODE": "J", "MRKT_DIV_CLS_CODE": "1"}),
+        "투자자별 EXCH=UN MRKT=1": ("HHPPG046600C1", "investor-program-trade-today", {"EXCH_DIV_CLS_CODE": "UN", "MRKT_DIV_CLS_CODE": "1"}),
+    }
+    out = {"확인시각": time.strftime("%H:%M:%S")}
+    for name, (tr_id, path, params) in tries.items():
+        try:
+            status, body = kis_client._kis_get(tr_id, base + path, params)
+            summary = {}
+            for k in [k for k in body if k.startswith("output")]:
+                v = body[k]
+                summary[k] = {"행수": len(v), "첫행": v[0] if v else None} if isinstance(v, list) else v
+            out[name] = {"http": status, "rt_cd": body.get("rt_cd"), "msg_cd": body.get("msg_cd"), "msg1": body.get("msg1"), **summary}
+        except Exception as e:
+            out[name] = {"error": f"{type(e).__name__}: {e}"}
+        time.sleep(0.2)
+    return jsonify(out)
 
 
 @app.route("/api/us-index-debug")

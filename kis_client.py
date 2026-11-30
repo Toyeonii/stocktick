@@ -1035,6 +1035,55 @@ def get_market_investor():
     return result
 
 
+# ---------- 프로그램매매 (시장 현황) ----------
+# 11/30 실측: 프로그램매매 종합현황(시간) FHPPG04600101, 시장 J(거래소)/분류 K 코스피, Q 코스닥. 1분 단위 30행이 오고 금액은 백만원.
+# whol_ 전체, arbt_ 차익, nabt_ 비차익 순매수대금(_smtn_ntby_tr_pbmn). 응답 행 순서는 믿지 않고 bsop_hour가 가장 늦은 행을 씀
+PROGRAM_CODES = [("kospi", "K"), ("kosdaq", "Q")]
+PROGRAM_CACHE = {"data": None, "fetched_at": 0.0}
+PROGRAM_TTL = 50
+
+
+def _fetch_program_trade_raw(mrkt_cls):
+    return _kis_get("FHPPG04600101", "/uapi/domestic-stock/v1/quotations/comp-program-trade-today",
+                    {"FID_COND_MRKT_DIV_CODE": "J", "FID_MRKT_CLS_CODE": mrkt_cls, "FID_SCTN_CLS_CODE": "",
+                     "FID_INPUT_ISCD": "", "FID_COND_MRKT_DIV_CODE1": "", "FID_INPUT_HOUR_1": ""})
+
+
+def get_program_trade():
+    """{"kospi": {"total", "arb", "nonarb", "time"}, "kosdaq": {...}} 금액은 억원(순매수). 실패한 시장은 None"""
+    frozen = closed_cache_get("program")
+    if frozen:
+        return frozen
+    now = time.time()
+    if PROGRAM_CACHE["data"] and now - PROGRAM_CACHE["fetched_at"] < PROGRAM_TTL:
+        return PROGRAM_CACHE["data"]
+    result = {}
+    ok = True
+    for key, cls in PROGRAM_CODES:
+        try:
+            status, body = _fetch_program_trade_raw(cls)
+            if status != 200 or body.get("rt_cd") != "0":
+                raise RuntimeError(f"HTTP {status} [{body.get('msg_cd')}] {body.get('msg1')}")
+            rows = body.get("output") if isinstance(body.get("output"), list) else []
+            rows = [r for r in rows if r.get("bsop_hour")]
+            if not rows:
+                raise RuntimeError("응답에 행 없음")
+            o = max(rows, key=lambda r: r["bsop_hour"])
+            to_eok = lambda f: round((_num(o.get(f)) or 0.0) / 100)   # 백만원 -> 억원
+            h = o["bsop_hour"]
+            result[key] = {"total": to_eok("whol_smtn_ntby_tr_pbmn"), "arb": to_eok("arbt_smtn_ntby_tr_pbmn"),
+                           "nonarb": to_eok("nabt_smtn_ntby_tr_pbmn"), "time": f"{h[:2]}:{h[2:4]}"}
+        except Exception as e:
+            print(f"[KIS REST] 프로그램매매 조회 실패 ({key}): {type(e).__name__}: {e}", flush=True)
+            result[key] = None
+            ok = False
+        time.sleep(0.06)
+    PROGRAM_CACHE.update(data=result, fetched_at=now)
+    if ok and any(result[k][f] for k, _ in PROGRAM_CODES for f in ("total", "arb", "nonarb")):
+        closed_cache_put("program", None, result)
+    return result
+
+
 # ---------- 지수 차트 (기간별 시세) ----------
 INDEX_HISTORY_CACHE = {}
 
@@ -1147,6 +1196,35 @@ def get_qqq():
     return data
 
 
+# ---------- 환율 (원/달러) ----------
+# 11/30 실측: 해외 기간별시세 API에 시장구분 X + 코드 FX@KRW(원/달러 KMB)가 응답. FX01, FX@USDKRW는 0만 옴
+FX_CACHE = {"data": None, "fetched_at": 0.0}
+FX_TTL = 30
+
+
+def get_fx():
+    """원/달러 환율 -> {price, change, rate, date}. 실패하면 직전 값 유지"""
+    now = time.time()
+    if FX_CACHE["data"] and now - FX_CACHE["fetched_at"] < FX_TTL:
+        return FX_CACHE["data"]
+    end = today_kst()
+    start = (datetime.strptime(end, "%Y%m%d") - timedelta(days=10)).strftime("%Y%m%d")
+    status, body = _fetch_overseas_index_raw("FX@KRW", start, end, "D", "X")
+    o = body.get("output1") or {}
+    price = _num(o.get("ovrs_nmix_prpr"))
+    if body.get("rt_cd") != "0" or not price:
+        if FX_CACHE["data"]:
+            return FX_CACHE["data"]
+        raise RuntimeError(f"환율 없음 [{body.get('msg_cd')}] {body.get('msg1')}")
+    sign = o.get("prdy_vrss_sign")
+    rows = body.get("output2") if isinstance(body.get("output2"), list) else []
+    dates = [r.get("stck_bsop_date") for r in rows if r.get("stck_bsop_date")]
+    data = {"price": price, "change": _signed(o.get("ovrs_nmix_prdy_vrss"), sign),
+            "rate": _signed(o.get("prdy_ctrt"), sign), "date": max(dates) if dates else None}
+    FX_CACHE.update(data=data, fetched_at=now)
+    return data
+
+
 # ---------- 미국 지수 ----------
 # 확인 결과: SPX/COMP/SOX는 output1에 현재가 요약이 오고, .DJI는 output1이 0이라 output2(일별)로 계산
 US_INDICES = [("dji", "다우", ".DJI"), ("spx", "S&P500", "SPX"), ("comp", "나스닥", "COMP"), ("sox", "필라델피아 반도체", "SOX")]
@@ -1200,7 +1278,7 @@ def get_us_indices():
 
 
 # ---------- 해외 지수 원본 조회 ----------
-def _fetch_overseas_index_raw(code, start, end, period="D"):
+def _fetch_overseas_index_raw(code, start, end, period="D", div="N"):
     """해외주식 종목/지수/환율 기간별시세(FHKST03030100). 시장 구분 N = 해외지수"""
     token = _get_access_token()
     headers = {
@@ -1211,7 +1289,7 @@ def _fetch_overseas_index_raw(code, start, end, period="D"):
         "custtype": "P",
     }
     params = {
-        "FID_COND_MRKT_DIV_CODE": "N",
+        "FID_COND_MRKT_DIV_CODE": div,
         "FID_INPUT_ISCD": code,
         "FID_INPUT_DATE_1": start,
         "FID_INPUT_DATE_2": end,

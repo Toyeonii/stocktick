@@ -134,7 +134,23 @@
   .idx-tip .hint { margin-top: 6px; font-size: 11px; color: var(--faint); }
   /* 지수 차트: 종목 전용 정보(시세·투자정보, 매매동향 탭)를 숨기고 차트를 넓게 */
   .detail-body.index-mode .info-grid, .detail-body.index-mode .info-col { display: none; }
-  .ucell.qqq { margin-top: 6px; cursor: default; }
+  .us-toggle {
+    display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 6px; padding: 8px 10px;
+    border: 0; border-radius: 10px; background: var(--panel); color: var(--dim); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer;
+  }
+  .us-toggle:hover { color: var(--text); }
+  .us-toggle .chev { font-size: 10px; color: var(--faint); }
+  .usmore.collapsed { display: none; }
+  .fold-btn { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
+  .fold-btn:hover { color: var(--text); }
+  .fold-btn .chev { font-size: 10px; color: var(--faint); }
+  .mkt.collapsed .mkt-row, .mkt.collapsed .mkt-tabs, .mkt.collapsed .mkt-time { display: none; }
+  .usmore > .usidx-grid:first-child { margin-top: 6px; }
+  .qfx-row { display: flex; gap: 6px; margin-top: 6px; }
+  .qfx-row > .ucell { flex: 1 1 0; min-width: 0; margin-top: 0; }
+  .qfx-row .qrow { flex-wrap: wrap; column-gap: 8px; }
+  .qfx-row .pr, .qfx-row .rt { white-space: nowrap; }
+  .ucell.qqq { cursor: default; }
   .ucell.qqq .nm b { color: var(--text); font-weight: 700; }
   .ucell.qqq .ses { margin-left: 4px; font-size: 10.5px; color: var(--gold); }
   .ucell.qqq .qrow { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; }
@@ -150,6 +166,7 @@
   }
   .mkt-tabs button.on { background: var(--raised); color: var(--text); font-weight: 600; }
   .mkt-time { font-size: 10.5px; color: var(--faint); }
+  .mkt-head .fold-btn + .mkt-time { margin-left: -6px; }   /* "시장 현황(09:51)"처럼 붙여서 */
   .mkt-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
   .mkt-row .k { font-size: 10.5px; color: var(--faint); }
   .mkt-row .v { font-size: 13px; font-weight: 700; white-space: nowrap; }
@@ -179,7 +196,8 @@
   .gmenu button:hover { background: var(--panel); }
   .gmenu button.danger { color: var(--up); }
   .list-head {
-    display: flex; align-items: baseline; gap: 6px;
+    display: none;   /* 위 그룹 탭에 이름·개수가 이미 있어서 숨김 */
+    flex-direction: row; align-items: baseline; gap: 6px;
     padding: 6px 18px 8px; font-size: 13px; font-weight: 700; color: var(--dim);
   }
   .list-head .count { color: var(--faint); font-weight: 600; }
@@ -344,6 +362,8 @@
   .dwrap { position: relative; }
   .dscroll { overflow-x: auto; scroll-behavior: smooth; scrollbar-width: none; }
   .dscroll::-webkit-scrollbar { display: none; }
+  /* 오른쪽에 더 볼 열이 있으면 끝을 흐리게: 다음 열의 첫 글자만 보여 오류처럼 보이는 것 방지 */
+  .dscroll.fade-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
   .dtable { border-collapse: separate; border-spacing: 0; font-size: 12px; white-space: nowrap; min-width: 100%; }   /* 칸을 넓히면 표도 함께 늘어남 */
   .dtable th, .dtable td { padding: 8px 0 8px 10px; text-align: right; border-bottom: 1px solid var(--line); }
   .dtable th { padding-top: 7px; padding-bottom: 7px; font-weight: 600; color: var(--faint); }
@@ -459,13 +479,27 @@
   .chart-msg.show { display: flex; }
   .chart-msg.err { color: var(--up); }
 
+  /* 하단 상태바 (넓은 창에서만): 화면 끝을 구분하고 연결 상태·마지막 갱신·한국 시각을 보여줌 */
+  :root { --sb-h: 26px; }
+  .statusbar { display: none; }
+  .statusbar .sb-item { display: inline-flex; align-items: center; gap: 6px; }
+  .statusbar .sb-sp { flex: 1 1 auto; }
+  .statusbar .sb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
+  .statusbar.bad .sb-dot { background: var(--up); }
+  .statusbar.bad #sbConnText { color: var(--up); }
+  .statusbar .dim { color: var(--faint); opacity: .7; }
+
   /* ---------- 넓은 창: 왼쪽 목록 + 오른쪽 상세 ---------- */
   @media (min-width: 900px) {
-    body { display: grid; grid-template-columns: var(--side-w, 300px) minmax(0, 1fr); height: 100vh; overflow: hidden; }
-    .side { height: 100vh; min-height: 0; border-right: 1px solid var(--line); }
+    body { display: grid; grid-template-columns: var(--side-w, 300px) minmax(0, 1fr); grid-template-rows: calc(100vh - var(--sb-h)) var(--sb-h); height: 100vh; overflow: hidden; }
+    .statusbar {
+      grid-column: 1 / -1; height: var(--sb-h); display: flex; align-items: center; gap: 18px; padding: 0 14px;
+      background: var(--panel); border-top: 1px solid var(--line); font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden;
+    }
+    .side { height: calc(100vh - var(--sb-h)); min-height: 0; border-right: 1px solid var(--line); }
     /* 왼쪽 목록 | 상세 경계: 끌어서 폭 조절, 더블클릭하면 기본 폭 */
     .side-split {
-      display: block; position: fixed; top: 0; bottom: 0; width: 12px; z-index: 20;
+      display: block; position: fixed; top: 0; bottom: var(--sb-h); width: 12px; z-index: 20;
       left: calc(var(--side-w, 300px) - 6px); cursor: col-resize;   /* 왼쪽 칸의 오른쪽 테두리 위 */
     }
     .side-split::after {
@@ -475,7 +509,7 @@
     .side-split:hover::after, body.side-resizing .side-split::after { background: var(--gold); }
     body.side-resizing { cursor: col-resize; user-select: none; }
     body.side-resizing iframe, body.side-resizing .chart-box { pointer-events: none; }
-    .detail { position: relative; inset: auto; z-index: auto; display: block; height: 100vh; }
+    .detail { position: relative; inset: auto; z-index: auto; display: block; height: calc(100vh - var(--sb-h)); }
     .detail-backdrop, .d-close { display: none; }
     .detail-panel {
       position: absolute; inset: 0; height: auto; border-radius: 0;
@@ -543,18 +577,28 @@
   <div class="usidx" id="usIdx" hidden>
     <div class="usidx-grid" id="krIdxGrid"></div>
     <div class="mkt num" id="mktBox" hidden>
-      <div class="mkt-head">시장 현황 <span class="mkt-time" id="mktTime"></span>
+      <div class="mkt-head"><button class="fold-btn" id="mktFold" type="button" aria-expanded="true" title="시장 현황을 접거나 펼쳐요"><span class="chev" aria-hidden="true">▾</span>시장 현황</button> <span class="mkt-time" id="mktTime"></span>
         <div class="mkt-tabs" id="mktTabs"><button data-m="kospi">코스피</button><button data-m="kosdaq">코스닥</button></div>
       </div>
       <div class="mkt-row" id="mktBreadth"></div>
       <div class="mkt-row" id="mktInv"></div>
+      <div class="mkt-row" id="mktPgm"></div>
     </div>
+    <button class="us-toggle" id="usToggle" type="button" aria-expanded="true" title="미국 지수·QQQ·환율을 접거나 펼쳐요"><span class="chev" aria-hidden="true">▾</span>미국 지수 · 환율</button>
+    <div class="usmore" id="usMore">
     <div class="usidx-grid" id="usIdxGrid"></div>
+    <div class="qfx-row">
     <div class="ucell qqq num" id="qqqCell" hidden title="나스닥100을 따라가는 ETF. 한국 낮에는 주간거래, 저녁에는 프리마켓, 밤에는 정규장 가격이에요">
       <div class="nm">나스닥100 <b>QQQ</b> <span class="ses" id="qqqSes"></span></div>
       <div class="qrow"><span class="pr" id="qqqPrice">-</span><span class="rt" id="qqqChg">-</span></div>
     </div>
+    <div class="ucell qqq num" id="fxCell" hidden title="원/달러 환율 (한국투자증권 제공 '원/달러(KMB)')">
+      <div class="nm">원/달러 <b>USD</b></div>
+      <div class="qrow"><span class="pr" id="fxPrice">-</span><span class="rt" id="fxChg">-</span></div>
+    </div>
+    </div>
     <div class="usidx-note" id="usIdxNote"></div>
+    </div>
   </div>
   <div class="groups" id="groups">
     <div class="glist" id="gList"></div>
@@ -730,6 +774,14 @@
     </div>
   </div>
 </section>
+
+<footer class="statusbar num" id="statusBar" role="status">
+  <span class="sb-item"><span class="sb-dot" aria-hidden="true"></span><span id="sbConnText">연결 확인 중</span></span>
+  <span class="sb-item" id="sbLive" title="웹소켓으로 실시간 체결가를 받고 있는 관심종목 수 (장 마감 후에는 0)"></span>
+  <span class="sb-item" id="sbUpd" title="마지막으로 시세를 받은 시각"></span>
+  <span class="sb-sp"></span>
+  <span class="sb-item" id="sbClock" title="한국 시간"></span>
+</footer>
 
 <div class="size-toast num" id="sizeToast" role="status" hidden></div>
 <div class="idx-tip num" id="idxTip" hidden></div>
@@ -1101,6 +1153,7 @@ async function doSearch(q) {
 document.addEventListener("click", e => { if (!e.target.closest(".search-box")) searchResultsEl.classList.remove("show"); });
 
 // ---------- 시세 폴링 ----------
+let lastQuoteOk = 0;   // 마지막으로 시세를 정상 수신한 시각(ms) - 하단 상태바용
 let quotesBusy = false, quotesAgain = false;   // 이전 응답을 받기 전에는 다음 시세 요청을 보내지 않음 (느릴 때 요청이 쌓이지 않게)
 async function fetchQuotes() {
   if (!watchlist.length) return;
@@ -1110,13 +1163,14 @@ async function fetchQuotes() {
     const res = await fetch(`/api/quotes?codes=${watchlist.map(w => w.code).join(",")}`);
     const data = await res.json();
     if (!Array.isArray(data)) return;
+    lastQuoteOk = Date.now();
     data.forEach(q => {
       if (q.price === null || q.price === undefined) return;
       applyQuoteToRow(q, true);
       lastPrices[q.code] = q.price;
       lastQuotes[q.code] = q;
       drawSpark(q.code);
-      if (chartState && chartState.code === q.code) { renderDetailQuote(q); updateLiveBar(q); renderNxt(); }
+      if (chartState && chartState.code === q.code) { renderDetailQuote(q); updateLiveBar(q); updateDailyLive(); renderNxt(); }
     });
   } catch (e) { console.error("quote fetch failed", e); }
   finally {
@@ -1624,9 +1678,40 @@ function renderMoreState() {
 }
 $("dailyMore").addEventListener("click", e => { if (e.target.id === "dailyRetry") loadMoreDaily(); });
 
+function dailyRowInner(b, prev) {
+  const diff = b.close - prev, rate = diff / prev * 100;
+  const c = diff > 0 ? "up" : diff < 0 ? "down" : "";
+  const arrow = diff > 0 ? "▲" : diff < 0 ? "▼" : "";
+  return `
+      <td>${b.time.slice(2).replaceAll("-", ".")}</td>
+      <td class="${c}">${fmtNum(b.close)}</td>
+      <td class="${c}">${arrow}${fmtNum(Math.abs(diff))}(${fmtRate(rate)})</td>
+      <td>${fmtNum(b.open)}</td><td>${fmtNum(b.high)}</td><td>${fmtNum(b.low)}</td>
+      <td>${fmtNum(b.volume)}</td>
+    `;
+}
+// 오늘 봉은 1분마다 받는 값이라 상단 현재가·차트보다 늦음 -> 실시간 시세가 있으면 그 값으로 덮어서 보여줌
+function dailyBarsLive() {
+  const bars = daily.bars, q = lastQuotes[daily.code];
+  if (!q || q.live !== true || !q.price || !bars.length) return bars;
+  const last = bars.at(-1);
+  if (last.time !== kstDate()) return bars;
+  return [...bars.slice(0, -1), { ...last, close: q.price,
+    high: q.high || Math.max(last.high, q.price), low: q.low || Math.min(last.low, q.price),
+    volume: q.volume || last.volume }];
+}
+// 실시간 시세가 올 때마다 오늘 행만 제자리에서 고침 (표 전체를 다시 그리지 않음)
+function updateDailyLive() {
+  if (!daily.bars.length) return;
+  const bars = dailyBarsLive();
+  const tr = $("dailyBody").firstElementChild;
+  if (bars === daily.bars || !tr || bars.length < 2) return;
+  const inner = dailyRowInner(bars.at(-1), bars.at(-2).close);
+  if (tr._h !== inner) { tr.innerHTML = inner; tr._h = inner; }
+}
 function renderDaily(msg) {
   const body = $("dailyBody"), note = $("dailyNote");
-  const bars = daily.bars;
+  const bars = dailyBarsLive();
   if (bars.length < 2) {
     body.innerHTML = ""; $("dailyCount").textContent = "";
     note.textContent = msg || "일별 시세 데이터가 없어요.";
@@ -1635,19 +1720,7 @@ function renderDaily(msg) {
     return;
   }
   const rows = [];
-  for (let i = bars.length - 1; i >= 1; i--) {
-    const b = bars[i], prev = bars[i - 1].close;
-    const diff = b.close - prev, rate = diff / prev * 100;
-    const c = diff > 0 ? "up" : diff < 0 ? "down" : "";
-    const arrow = diff > 0 ? "▲" : diff < 0 ? "▼" : "";
-    rows.push(`<tr>
-      <td>${b.time.slice(2).replaceAll("-", ".")}</td>
-      <td class="${c}">${fmtNum(b.close)}</td>
-      <td class="${c}">${arrow}${fmtNum(Math.abs(diff))}(${fmtRate(rate)})</td>
-      <td>${fmtNum(b.open)}</td><td>${fmtNum(b.high)}</td><td>${fmtNum(b.low)}</td>
-      <td>${fmtNum(b.volume)}</td>
-    </tr>`);
-  }
+  for (let i = bars.length - 1; i >= 1; i--) rows.push(`<tr>${dailyRowInner(bars[i], bars[i - 1].close)}</tr>`);
   body.innerHTML = rows.join("");
   $("dailyCount").textContent = `${rows.length}거래일`;
   note.textContent = "전일대비는 전 거래일 종가 기준, 맨 아래로 내리면 이전 시세를 이어서 불러와요.";
@@ -1673,6 +1746,7 @@ function makeHScroll(scrollEl, navEl) {
     const max = scrollEl.scrollWidth - scrollEl.clientWidth;
     navEl.hidden = max <= 2;
     const atEnd = scrollEl.scrollLeft >= max - 2;
+    scrollEl.classList.toggle("fade-r", max > 2 && !atEnd);
     navEl.textContent = atEnd ? "‹" : "›";
     navEl.setAttribute("aria-label", atEnd ? "처음 열로 돌아가기" : "오른쪽 열 보기");
   };
@@ -2136,10 +2210,52 @@ function krIndexLoop() {
 }
 krIndexLoop();
 
+// ---------- 하단 상태바: 서버 연결 · 실시간 수신 종목 수 · 마지막 갱신 · 한국 시각 ----------
+const sbBootAt = Date.now();
+let sbGraceFrom = sbBootAt;   // 탭이 백그라운드였다가 돌아온 직후에는 잠깐 '응답 없음'으로 보지 않음
+document.addEventListener("visibilitychange", () => { if (!document.hidden) sbGraceFrom = Date.now(); });
+function renderStatusBar() {
+  if (!isWide() || document.hidden) return;
+  const now = Date.now(), p = n => String(n).padStart(2, "0");
+  const kst = ms => new Date(new Date(ms).toLocaleString("en-US", { timeZone: "Asia/Seoul" }));
+  const hms = d => `${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  const empty = !watchlist.length;
+  const bad = !empty && now - Math.max(lastQuoteOk, sbGraceFrom) > 10000;
+  $("statusBar").classList.toggle("bad", bad);
+  $("sbConnText").textContent = empty ? "관심종목 없음" : bad ? "서버 응답 없음 · 다시 시도 중" : lastQuoteOk ? "서버 연결됨" : "연결 확인 중";
+  const live = watchlist.filter(w => lastQuotes[w.code] && lastQuotes[w.code].live === true).length;
+  $("sbLive").textContent = empty || bad ? "" : `실시간 ${live}/${watchlist.length}`;
+  $("sbUpd").textContent = lastQuoteOk ? `시세 갱신 ${hms(kst(lastQuoteOk))}` : "";
+  const d = kst(now);
+  $("sbClock").textContent = `${d.getFullYear()}.${p(d.getMonth() + 1)}.${p(d.getDate())} (${"일월화수목금토"[d.getDay()]}) ${hms(d)}`;
+}
+renderStatusBar();
+setInterval(renderStatusBar, 1000);
+
+// ---------- 시장 현황 / 미국 지수 접기 (영역마다 따로, 상태 저장 - 세로가 좁은 화면에서 관심종목을 더 보려고) ----------
+function makeFold(btnId, targetId, key) {
+  const btn = $(btnId), target = $(targetId);
+  let fold = false;
+  try { fold = localStorage.getItem(key) === "1"; } catch (e) {}
+  const apply = () => {
+    target.classList.toggle("collapsed", fold);
+    btn.setAttribute("aria-expanded", String(!fold));
+    btn.querySelector(".chev").textContent = fold ? "▸" : "▾";
+  };
+  apply();
+  btn.addEventListener("click", () => {
+    fold = !fold; apply();
+    try { localStorage.setItem(key, fold ? "1" : "0"); } catch (e) {}
+  });
+}
+makeFold("mktFold", "mktBox", "stocktick_fold_mkt");
+makeFold("usToggle", "usMore", "stocktick_fold_us");
+
 // ---------- 시장 현황 (상승·보합·하락 종목 수는 국내 지수 응답에서, 투자자 순매수는 1분마다) ----------
 const MKT_KEY = "stocktick_mkt_tab";
 let mktTab = localStorage.getItem(MKT_KEY) === "kosdaq" ? "kosdaq" : "kospi";
 let mktInv = null;
+let pgmData = null;
 function mktCell(label, html) { return `<div><div class="k">${label}</div><div class="v">${html}</div></div>`; }
 function eokText(v) {
   if (v == null) return `<span class="flat">-</span>`;
@@ -2160,7 +2276,12 @@ function renderMarket() {
   const hasInv = inv && (inv.foreign || inv.inst || inv.person);   // 개장 전에는 모두 0
   $("mktInv").innerHTML = mktCell("외국인", hasInv ? eokText(inv.foreign) : "-")
     + mktCell("기관", hasInv ? eokText(inv.inst) : "-") + mktCell("개인", hasInv ? eokText(inv.person) : "-");
-  $("mktTime").textContent = hasInv && mktInv.time ? mktInv.time : "";
+  const pg = pgmData && pgmData[mktTab];
+  const hasPgm = pg && (pg.total || pg.arb || pg.nonarb);
+  $("mktPgm").innerHTML = mktCell(`프로그램${hasPgm && pg.time ? `<small>(${pg.time})</small>` : ""}`, hasPgm ? eokText(pg.total) : "-")
+    + mktCell("차익", hasPgm ? eokText(pg.arb) : "-") + mktCell("비차익", hasPgm ? eokText(pg.nonarb) : "-");
+  $("mktPgm").title = hasPgm ? `프로그램매매 순매수 (거래소 기준, ${pg.time} 기준)` : "";
+  $("mktTime").textContent = hasInv && mktInv.time ? `(${mktInv.time})` : "";
   $("mktTime").title = "투자자 순매수는 거래소 잠정치라 몇 분 간격으로 바뀌어요";
   box.hidden = !hasBreadth && !hasInv;
 }
@@ -2178,9 +2299,18 @@ async function loadMarketInvestor() {
     if (d && !d.error) { mktInv = d; renderMarket(); }
   } catch (e) { /* 없어도 나머지 동작에 지장 없음 */ }
 }
+async function loadProgramTrade() {
+  try {
+    const r = await fetch("/api/program-trade");
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && !d.error) { pgmData = d; renderMarket(); }
+  } catch (e) { /* 없어도 나머지 동작에 지장 없음 */ }
+}
 // 평일 09:00~16:00은 1분마다, 그 밖에는 5분마다 (장 마감 후에는 서버가 파일에 저장해 둔 값을 줌)
 function marketLoop() {
   loadMarketInvestor();
+  loadProgramTrade();
   const now = getKST(), min = now.getHours() * 60 + now.getMinutes();
   const open = now.getDay() >= 1 && now.getDay() <= 5 && min >= 540 && min < 960;
   setTimeout(marketLoop, open ? 60000 : 300000);
@@ -2224,6 +2354,24 @@ async function loadQqq() {
 }
 loadQqq();
 setInterval(loadQqq, 60000);
+// 원/달러 환율 (1분마다)
+async function loadFx() {
+  try {
+    const r = await fetch("/api/fx");
+    if (!r.ok) return;
+    const q = await r.json();
+    if (!q.price) return;
+    const d = dirOf(q.rate || 0);
+    $("fxPrice").textContent = f2(q.price);
+    const ch = $("fxChg");
+    ch.className = `rt ${d}`;
+    ch.textContent = `${d === "up" ? "▲" : d === "down" ? "▼" : ""}${Math.abs(q.change).toFixed(2)}(${fmtRate(q.rate)})`;
+    $("fxCell").hidden = false;
+    $("usIdx").hidden = false;
+  } catch (e) { /* 없어도 나머지 동작에 지장 없음 */ }
+}
+loadFx();
+setInterval(loadFx, 60000);
 
 // ---------- 차트 | 오른쪽 탭 경계 끌어서 폭 조절 ----------
 (() => {
