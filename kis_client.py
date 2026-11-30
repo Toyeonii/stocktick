@@ -955,7 +955,9 @@ def _status_tags(o):
         tags.add("단기과열")
     if _flag(o.get("sltr_yn")):
         tags.add("정리매매")
-    if str(o.get("vi_cls_code") or "N").strip().upper() not in ("N", "", "0"):
+    if _flag(o.get("mang_issu_cls_code")):
+        tags.add("관리종목")
+    if any(str(o.get(f) or "N").strip().upper() not in ("N", "", "0") for f in ("vi_cls_code", "ovtm_vi_cls_code")):
         tags.add("VI")
     return sorted(tags, key=_STATUS_ORDER.index)
 
@@ -1182,7 +1184,8 @@ def get_index_history(key, start, end, period="D"):
     name, code = kr.get(key) or us.get(key)
     pre = "bstp_nmix_" if key in kr else "ovrs_nmix_"
     bars, cur_end = {}, end
-    for _ in range(15):
+    # 연봉은 한 번에 다 옴. 종료일을 옮겨 한 번 더 부르면 KIS가 그 해의 월말별 연초 누계 값을 줘서 연봉 사이에 섞임 (실측)
+    for _ in range(1 if period == "Y" else 15):
         if key in kr:
             status, body = _kis_get("FHKUP03500100", "/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice",
                                     {"FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": start,
@@ -1306,13 +1309,15 @@ def get_fx():
 # 확인 결과: SPX/COMP/SOX는 output1에 현재가 요약이 오고, .DJI는 output1이 0이라 output2(일별)로 계산
 US_INDICES = [("dji", "다우", ".DJI"), ("spx", "S&P500", "SPX"), ("comp", "나스닥", "COMP"), ("sox", "필라델피아 반도체", "SOX")]
 US_INDEX_CACHE = {"data": None, "fetched_at": 0.0}
-US_INDEX_TTL = 60
+US_INDEX_TTL = 60        # 평소
+US_INDEX_TTL_LIVE = 20   # 미국 정규장(뉴욕 09:30~16:00) 중: 지수 값이 움직이는 시간이라 더 자주 갱신
 
 
 def get_us_indices():
     """[{key, name, price, change, rate, date, closes}] - closes는 최근 일별 종가(오래된 순, 스파크라인용)"""
     now = time.time()
-    if US_INDEX_CACHE["data"] and now - US_INDEX_CACHE["fetched_at"] < US_INDEX_TTL:
+    ttl = US_INDEX_TTL_LIVE if _qqq_session()[1] == "정규장" else US_INDEX_TTL
+    if US_INDEX_CACHE["data"] and now - US_INDEX_CACHE["fetched_at"] < ttl:
         return US_INDEX_CACHE["data"]
     end = today_kst()
     start = (datetime.strptime(end, "%Y%m%d") - timedelta(days=25)).strftime("%Y%m%d")
@@ -1469,7 +1474,7 @@ def get_history(code, start, end, period="D", adj="0"):
     name = None
     cur_end = end
     pages = 0
-    for _ in range(HISTORY_MAX_PAGES):
+    for _ in range(1 if period == "Y" else HISTORY_MAX_PAGES):   # 연봉은 한 번에 다 옴 (추가 조회는 낭비)
         data = _fetch_chart_page(code, start, cur_end, period, adj)
         pages += 1
         if data.get("rt_cd") != "0":
