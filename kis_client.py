@@ -603,6 +603,16 @@ def get_stock_info(code):
         "eps": _num(out.get("eps")),
         "bps": _num(out.get("bps")),
         "listed_shares": _num(out.get("lstn_stcn")),                # 상장주식수 (보유율 추정용)
+        # 아래는 같은 응답에서 더 읽는 값. KIS 문서의 필드명 기준이라 응답에 없으면 None -> 화면에서 그 항목을 숨김
+        "upper_limit": _num(out.get("stck_mxpr")),                  # 상한가
+        "lower_limit": _num(out.get("stck_llam")),                  # 하한가
+        "turnover": _num(out.get("vol_tnrt")),                      # 거래량 회전율(%)
+        "vol_vs_prev": _num(out.get("prdy_vrss_vol_rate")),         # 전일 대비 거래량 비율(%)
+        "frgn_net_qty": _num(out.get("frgn_ntby_qty")),             # 외국인 당일 순매수 수량(주)
+        "pgm_net_qty": _num(out.get("pgtr_ntby_qty")),              # 프로그램매매 당일 순매수 수량(주)
+        "short_ok": _flag(out.get("ssts_yn")),                      # 공매도 가능 여부
+        "credit_ok": _flag(out.get("crdt_able_yn")),                # 신용 가능 여부
+        "status": _status_tags(out),                                # 거래정지·투자경고·단기과열 등
     }
     STOCK_INFO_CACHE[code] = {"data": data, "fetched_at": now}
     return data
@@ -867,7 +877,7 @@ def get_expected(code):
     cached = EXPECTED_CACHE.get(code)
     if cached and now - cached["fetched_at"] < EXPECTED_TTL:
         return cached["data"]
-    status, body = _fetch_expected_raw(code, "J")
+    status, body = _asking_raw_cached(code)
     o = body.get("output2") or {}
     price = _num(o.get("antc_cnpr"))
     if status != 200 or body.get("rt_cd") != "0" or not price:
@@ -881,6 +891,73 @@ def get_expected(code):
                 "vi": (o.get("vi_cls_code") or "N") not in ("N", "", "0")}
     EXPECTED_CACHE[code] = {"data": data, "fetched_at": now}
     return data
+
+
+# ---------- 호가 (매도·매수 10단) ----------
+# 호가/예상체결 API(FHKST01010200) 한 번의 응답에 output1=호가 10단, output2=동시호가 예상체결이 같이 옴.
+# 호가창과 예상체결이 같은 종목을 동시에 조회해도 KIS를 한 번만 부르도록 짧게 공유함
+ASKING_RAW_CACHE = {}   # code -> (fetched_at, http_status, body)
+ASKING_RAW_TTL = 1.5
+
+
+def _asking_raw_cached(code):
+    now = time.time()
+    c = ASKING_RAW_CACHE.get(code)
+    if c and now - c[0] < ASKING_RAW_TTL:
+        return c[1], c[2]
+    status, body = _fetch_expected_raw(code, "J")
+    ASKING_RAW_CACHE[code] = (now, status, body)
+    if len(ASKING_RAW_CACHE) > 40:   # 오래된 것부터 정리
+        for k in sorted(ASKING_RAW_CACHE, key=lambda x: ASKING_RAW_CACHE[x][0])[:10]:
+            ASKING_RAW_CACHE.pop(k, None)
+    return status, body
+
+
+def get_orderbook(code):
+    """매도·매수 10단 호가 -> {"available", "asks": [ask10..ask1], "bids": [bid1..bid10], "total_ask", "total_bid", "time"}
+    asks/bids 항목은 {"price", "qty"}. 호가가 비어 있으면(장 시작 전·마감 후 등) available=False"""
+    status, body = _asking_raw_cached(code)
+    o = body.get("output1")
+    if status != 200 or body.get("rt_cd") != "0" or not isinstance(o, dict) or not o:
+        return {"available": False, "msg": body.get("msg1") or "호가 정보가 없어요."}
+    asks = [{"price": _num(o.get(f"askp{n}")), "qty": _num(o.get(f"askp_rsqn{n}"))} for n in range(10, 0, -1)]
+    bids = [{"price": _num(o.get(f"bidp{n}")), "qty": _num(o.get(f"bidp_rsqn{n}"))} for n in range(1, 11)]
+    if not any(r["price"] for r in asks + bids):
+        return {"available": False, "msg": "호가가 비어 있어요. 장이 열려 있지 않을 수 있어요."}
+    return {"available": True, "asks": asks, "bids": bids,
+            "total_ask": _num(o.get("total_askp_rsqn")), "total_bid": _num(o.get("total_bidp_rsqn")),
+            "time": (o.get("aspr_acpt_hour") or "").strip() or None}
+
+
+# 종목 상태 표시 (KIS 문서의 종목상태구분코드 등. 필드가 없거나 값이 낯설면 그 항목은 그냥 무시함)
+_STATUS_CODE_LABELS = {"51": "관리종목", "52": "투자위험", "53": "투자경고", "54": "투자주의", "58": "거래정지", "59": "단기과열"}
+_MARKET_WARN_LABELS = {"01": "투자주의", "02": "투자경고", "03": "투자위험"}
+_STATUS_ORDER = ["거래정지", "정리매매", "관리종목", "투자위험", "투자경고", "단기과열", "투자주의", "투자유의", "VI"]
+
+
+def _flag(v):
+    """'Y'/'N' 값 -> True/False, 비어 있거나 낯설면 None (모르면 화면에 안 보이게)"""
+    v = str(v or "").strip().upper()
+    return True if v == "Y" else False if v == "N" else None
+
+
+def _status_tags(o):
+    tags = set()
+    if _flag(o.get("temp_stop_yn")):
+        tags.add("거래정지")
+    for key, table in (("iscd_stat_cls_code", _STATUS_CODE_LABELS), ("mrkt_warn_cls_code", _MARKET_WARN_LABELS)):
+        label = table.get(str(o.get(key) or "").strip())
+        if label:
+            tags.add(label)
+    if _flag(o.get("invt_caful_yn")):
+        tags.add("투자유의")
+    if _flag(o.get("short_over_yn")):
+        tags.add("단기과열")
+    if _flag(o.get("sltr_yn")):
+        tags.add("정리매매")
+    if str(o.get("vi_cls_code") or "N").strip().upper() not in ("N", "", "0"):
+        tags.add("VI")
+    return sorted(tags, key=_STATUS_ORDER.index)
 
 
 # ---------- 국내 지수 (코스피 0001, 코스닥 1001) ----------

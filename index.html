@@ -350,12 +350,12 @@
   .col-split { display: none; }   /* 좁은 창에서는 쓰지 않음 */
   .tabs {
     position: sticky; top: 0; z-index: 3;
-    display: grid; grid-template-columns: repeat(2, 1fr); gap: 2px;
+    display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px;   /* 탭 개수만큼 한 줄로 */
     padding: 3px; margin-bottom: 20px; border-radius: 10px; background: var(--raised);
   }
   .tabs button {
     background: none; border: none; cursor: pointer; white-space: nowrap;
-    padding: 7px 10px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: var(--dim);
+    padding: 7px 6px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: var(--dim);
   }
   .tabs button:hover { color: var(--text); }
   .tabs button[aria-selected="true"] { background: var(--bg); color: var(--text); }
@@ -430,6 +430,30 @@
   .w52-labels div { display: flex; flex-direction: column; gap: 3px; }
   .w52-labels .r { text-align: right; }
   .w52-labels b { color: var(--text); font-size: 13px; font-weight: 700; }
+  .w52-labels small { color: var(--faint); font-size: 11px; font-weight: 500; }
+  .kv div[hidden] { display: none; }   /* 값이 없는 항목(KIS가 안 주는 필드)은 줄 자체를 숨김 */
+  /* 종목 상태 배지 (거래정지·투자경고·단기과열 등) */
+  .st-tag { font-size: 10.5px; font-weight: 800; line-height: 16px; padding: 0 5px; border-radius: 4px; border: 1px solid currentColor; white-space: nowrap; }
+  .st-tag.bad { color: var(--up); } .st-tag.warn { color: #ff9f43; } .st-tag.caut { color: var(--gold); }
+  /* 호가창: 가운데 가격, 매도(파랑)는 왼쪽 잔량, 매수(빨강)는 오른쪽 잔량 */
+  .book { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .bk-row { display: grid; grid-template-columns: 1fr 72px 1fr; align-items: center; height: 26px; border-bottom: 1px solid var(--line); }
+  .bk-q { position: relative; height: 100%; display: flex; align-items: center; padding: 0 6px; overflow: hidden; }
+  .bk-q i { position: absolute; top: 3px; bottom: 3px; opacity: .2; border-radius: 2px; }
+  .bk-q b { position: relative; font-weight: 600; }
+  .bk-row.ask .bk-q { justify-content: flex-end; }
+  .bk-row.ask .bk-q i { right: 0; background: var(--down); }
+  .bk-row.bid .bk-q i { left: 0; background: var(--up); }
+  .bk-p { text-align: center; font-weight: 700; padding: 2px 0; }
+  .bk-p.up { color: var(--up); } .bk-p.down { color: var(--down); }
+  .bk-e { color: var(--faint); font-size: 11px; padding: 0 6px; }
+  .bk-row.bid .bk-e { text-align: right; }
+  .bk-row.now .bk-p { outline: 1px solid var(--gold); border-radius: 4px; }
+  .bk-total { display: flex; justify-content: space-between; padding: 10px 6px 4px; font-weight: 700; }
+  .bk-total em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--faint); align-self: center; }
+  .bk-total .a { color: var(--down); } .bk-total .b { color: var(--up); }
+  .bk-ratio { display: flex; height: 6px; border-radius: 3px; overflow: hidden; margin: 2px 6px 0; background: var(--line); }
+  .bk-ratio .a { background: var(--down); } .bk-ratio .b { background: var(--up); }
 
   .day { margin-bottom: 8px; }
   .range-labels { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--dim); margin-bottom: 8px; }
@@ -706,8 +730,8 @@
             <div class="w52" id="w52Block" hidden>
               <div class="w52-track"><span class="w52-now" id="w52Now">-</span></div>
               <div class="w52-labels">
-                <div><span>52주 최저</span><b id="w52Low">-</b></div>
-                <div class="r"><span>52주 최고</span><b id="w52High">-</b></div>
+                <div><span>52주 최저</span><b id="w52Low">-</b><small id="w52LowDate"></small></div>
+                <div class="r"><span>52주 최고</span><b id="w52High">-</b><small id="w52HighDate"></small></div>
               </div>
             </div>
             <dl class="kv">
@@ -717,6 +741,9 @@
               <div><dt>저가</dt><dd id="iLow">-</dd></div>
               <div><dt>거래량</dt><dd id="iVol">-</dd></div>
               <div><dt>거래대금</dt><dd id="iAmt">-</dd></div>
+              <div hidden><dt>상한가 / 하한가</dt><dd id="iLimit">-</dd></div>
+              <div hidden><dt>거래량 회전율</dt><dd id="iTurn">-</dd></div>
+              <div hidden><dt>전일 대비 거래량</dt><dd id="iVolRatio">-</dd></div>
             </dl>
           </section>
 
@@ -729,6 +756,9 @@
               <div><dt>EPS</dt><dd id="iEps">-</dd></div>
               <div><dt>PBR</dt><dd id="iPbr">-</dd></div>
               <div><dt>BPS</dt><dd id="iBps">-</dd></div>
+              <div hidden><dt>외국인 순매수(당일)</dt><dd id="iFrgnNet">-</dd></div>
+              <div hidden><dt>프로그램 순매수(당일)</dt><dd id="iPgmNet">-</dd></div>
+              <div hidden><dt>신용 / 공매도</dt><dd id="iFlags">-</dd></div>
             </dl>
             <p class="info-note" id="infoNote">한국투자증권 현재가 조회 기준이에요.</p>
           </section>
@@ -738,8 +768,17 @@
         <div class="col-split" id="colSplit" title="끌어서 폭 조절 · 더블클릭하면 기본 폭"></div>
         <aside class="info-col num">
           <div class="tabs" id="infoTabs" role="tablist">
-            <button role="tab" data-tab="inv">투자자 매매동향</button>
+            <button role="tab" data-tab="book">호가</button>
+            <button role="tab" data-tab="inv" title="투자자 매매동향">매매동향</button>
             <button role="tab" data-tab="daily">일별 시세</button>
+          </div>
+
+          <div class="tab-panel" data-panel="book" hidden>
+          <section class="info-sec">
+            <h3>호가<span class="h3-sub" id="bookSub">매도·매수 10단</span></h3>
+            <div class="book" id="bookBox"></div>
+            <p class="info-note" id="bookNote"></p>
+          </section>
           </div>
 
           <div class="tab-panel" data-panel="inv" hidden>
@@ -1422,12 +1461,15 @@ function renderDetailQuote(q) {
 
 // ---------- 종목 정보 (52주 범위, 투자지표) ----------
 let stockInfo = null, infoTimer = null, infoReq = 0;
+function yymmdd(s) { return s && String(s).length === 8 ? `${s.slice(2, 4)}.${s.slice(4, 6)}.${s.slice(6, 8)}` : ""; }   // 20260212 -> 26.02.12
+function stCls(t) { return ["거래정지", "정리매매", "관리종목", "투자위험"].includes(t) ? "bad" : ["투자경고", "단기과열"].includes(t) ? "warn" : "caut"; }
 function renderW52(price) {
   const blk = $("w52Block");
   if (!stockInfo || !stockInfo.w52_high || !stockInfo.w52_low || !price) { blk.hidden = true; return; }
   blk.hidden = false;
   const lo = stockInfo.w52_low, hi = stockInfo.w52_high;
   $("w52Low").textContent = fmtNum(lo); $("w52High").textContent = fmtNum(hi);
+  $("w52LowDate").textContent = yymmdd(stockInfo.w52_low_date); $("w52HighDate").textContent = yymmdd(stockInfo.w52_high_date);
   // 말풍선이 양 끝에서 잘리지 않게 8~92% 안에서 위치
   const pct = hi > lo ? (price - lo) / (hi - lo) * 100 : 50;
   const el = $("w52Now");
@@ -1445,9 +1487,20 @@ function renderInfo() {
   setKV("iEps", unit(i.eps, "원", 0));
   setKV("iPbr", unit(i.pbr, "배"));
   setKV("iBps", unit(i.bps, "원", 0));
+  // 값이 있을 때만 줄을 보여줌 (KIS가 안 주는 필드는 숨김)
+  const opt = (id, text, cls = "") => { const el = $(id); el.parentElement.hidden = text === null; if (text !== null) { el.textContent = text; el.className = cls; } };
+  const sgn = v => (v > 0 ? "+" : "") + fmtNum(v), dirCls = v => (v > 0 ? "up" : v < 0 ? "down" : "");
+  const has = v => v !== null && v !== undefined;
+  opt("iLimit", has(i.upper_limit) && has(i.lower_limit) ? `${fmtNum(i.upper_limit)} / ${fmtNum(i.lower_limit)}` : null);
+  opt("iTurn", has(i.turnover) ? unit(i.turnover, "%") : null);
+  opt("iVolRatio", has(i.vol_vs_prev) ? unit(i.vol_vs_prev, "%", 1) : null);
+  opt("iFrgnNet", has(i.frgn_net_qty) ? `${sgn(i.frgn_net_qty)}주` : null, dirCls(i.frgn_net_qty));
+  opt("iPgmNet", has(i.pgm_net_qty) ? `${sgn(i.pgm_net_qty)}주` : null, dirCls(i.pgm_net_qty));
+  const flags = [has(i.credit_ok) ? `신용 ${i.credit_ok ? "가능" : "불가"}` : null, has(i.short_ok) ? `공매도 ${i.short_ok ? "가능" : "불가"}` : null].filter(Boolean);
+  opt("iFlags", flags.length ? flags.join(" · ") : null);
   if (chartState) {
     const item = watchlist.find(w => w.code === chartState.code);
-    $("dCode").innerHTML = `<span>${chartState.code}</span>${marketSpan(item?.market)}${i.sector ? `<span>${esc(i.sector)}</span>` : ""}`;
+    $("dCode").innerHTML = `<span>${chartState.code}</span>${marketSpan(item?.market)}${i.sector ? `<span>${esc(i.sector)}</span>` : ""}${(i.status || []).map(t => `<span class="st-tag ${stCls(t)}">${esc(t)}</span>`).join("")}`;
   }
   const q = chartState && lastQuotes[chartState.code];
   renderW52(q?.price);
@@ -1802,7 +1855,7 @@ const syncInvNav = makeHScroll($("invScroll"), $("invNav"));
 // ---------- 정보 탭 ----------
 const TAB_KEY = "stocktick_info_tab";
 let activeTab = localStorage.getItem(TAB_KEY);
-if (activeTab !== "inv" && activeTab !== "daily") activeTab = "inv";   // 예전 '시세·투자정보' 탭 저장값 정리
+if (activeTab !== "book" && activeTab !== "inv" && activeTab !== "daily") activeTab = "inv";   // 예전 '시세·투자정보' 탭 저장값 정리
 let tabLoaded = {};   // 현재 종목에서 이미 불러온 탭
 function loadTab(tab, code) {
   if (tab === "inv") loadInvestor(code);
@@ -1812,6 +1865,7 @@ function loadTab(tab, code) {
 function showTab(tab) {
   activeTab = tab;
   localStorage.setItem(TAB_KEY, tab);
+  if (tab === "book") { if (chartState) startBook(chartState.code); } else stopBook();   // 호가는 보고 있을 때만 2초마다 조회
   document.querySelectorAll("#infoTabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
   document.querySelectorAll(".tab-panel").forEach(p => { p.hidden = p.dataset.panel !== tab; });
   syncDailyNav();
@@ -1894,6 +1948,7 @@ function closeChart() {
   clearInterval(infoTimer);
   clearInterval(nxtTimer);
   clearInterval(expTimer);
+  stopBook();
 }
 
 function showDetailEmpty() {
@@ -2079,6 +2134,60 @@ function startNxt(code) {
   nxtTimer = setInterval(() => chartState && loadNxt(chartState.code), 10000);
 }
 
+// ---------- 호가 (매도·매수 10단) ----------
+// var로 선언: showTab이 처음 불릴 때(스크립트 초기 실행 중)도 안전하게 쓰려고
+var bookTimer = null, bookReq = 0, bookData;   // bookData: undefined=불러오는 중, {available:false}=없음
+function renderBook() {
+  const box = $("bookBox"), note = $("bookNote"), d = bookData;
+  const demoNote = "데모 값이에요. 실제 호가가 아닌 가상 데이터예요.";
+  if (!d || !d.available) {
+    box.innerHTML = "";
+    $("bookSub").textContent = "";
+    note.textContent = d === undefined ? "호가를 불러오는 중…" : (window.IS_DEMO ? demoNote : (d.msg || "호가 정보가 없어요. 장이 열려 있지 않을 수 있어요."));
+    return;
+  }
+  const base = stockInfo && stockInfo.base, q = chartState && lastQuotes[chartState.code], now = q && q.price;
+  const maxQ = Math.max(1, ...d.asks.map(r => r.qty || 0), ...d.bids.map(r => r.qty || 0));
+  const dir = p => (!base || !p ? "" : p > base ? "up" : p < base ? "down" : "");
+  const rate = p => (base && p ? fmtRate((p - base) / base * 100) : "");
+  const bar = qty => `<i style="width:${Math.max(2, (qty || 0) / maxQ * 100).toFixed(1)}%"></i>`;
+  const qtyCell = r => `<span class="bk-q">${r.price ? bar(r.qty) : ""}<b>${r.price ? fmtNum(r.qty) : "-"}</b></span>`;
+  const priceCell = r => `<span class="bk-p ${dir(r.price)}">${r.price ? fmtNum(r.price) : "-"}</span>`;
+  const cls = (side, r) => `bk-row ${side}${now && r.price === now ? " now" : ""}`;
+  const askRows = d.asks.map(r => `<div class="${cls("ask", r)}">${qtyCell(r)}${priceCell(r)}<span class="bk-e">${rate(r.price)}</span></div>`);
+  const bidRows = d.bids.map(r => `<div class="${cls("bid", r)}"><span class="bk-e">${rate(r.price)}</span>${priceCell(r)}${qtyCell(r)}</div>`);
+  const sum = rows => rows.reduce((a, r) => a + (r.qty || 0), 0);
+  const ta = d.total_ask != null ? d.total_ask : sum(d.asks), tb = d.total_bid != null ? d.total_bid : sum(d.bids);
+  const pa = ta + tb > 0 ? ta / (ta + tb) * 100 : 50;
+  box.innerHTML = askRows.join("") + bidRows.join("")
+    + `<div class="bk-total"><span class="a">${fmtNum(ta)}</span><em>총 잔량</em><span class="b">${fmtNum(tb)}</span></div>`
+    + `<div class="bk-ratio"><span class="a" style="width:${pa.toFixed(1)}%"></span><span class="b" style="width:${(100 - pa).toFixed(1)}%"></span></div>`;
+  const t = d.time && d.time.length === 6 ? `${d.time.slice(0, 2)}:${d.time.slice(2, 4)}:${d.time.slice(4, 6)} 기준` : "매도·매수 10단";
+  $("bookSub").textContent = t;
+  note.textContent = window.IS_DEMO ? demoNote : "한국투자증권 호가 기준, 2초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 잔량이에요.";
+}
+async function loadBook(code) {
+  const reqId = ++bookReq;
+  let d;
+  try {
+    const r = await fetch(`/api/orderbook?code=${code}`);
+    const j = await r.json().catch(() => null);
+    d = r.ok && j ? j : { available: false, msg: (j && j.error) || "호가를 불러오지 못했어요." };
+  } catch (e) {
+    d = { available: false, msg: "서버에 연결하지 못했어요." };
+  }
+  if (reqId !== bookReq || !chartState || chartState.code !== code || activeTab !== "book") return;
+  bookData = d;
+  renderBook();
+}
+function startBook(code) {
+  clearInterval(bookTimer);
+  bookData = undefined; renderBook();
+  loadBook(code);
+  bookTimer = setInterval(() => { if (!document.hidden && chartState && activeTab === "book") loadBook(chartState.code); }, 2000);
+}
+function stopBook() { clearInterval(bookTimer); bookTimer = null; bookReq++; }
+
 // ---------- 동시호가 예상체결 (장 시작 08:30~09:00, 장 마감 15:20~15:30) ----------
 let expTimer = null, expReq = 0, expData = null;
 function auctionSession() {
@@ -2165,7 +2274,7 @@ function renderIndexQuote(i) {
 }
 function openIndexChart(key) {
   const i = idxData[key]; if (!i) return;
-  clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer);   // 종목용 갱신 중지
+  clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer); stopBook();   // 종목용 갱신 중지
   nxtData = null; expData = null;
   $("nxtLine").hidden = true; $("expLine").hidden = true; $("liveTag").hidden = true;
   document.querySelectorAll(".row.sel").forEach(r => r.classList.remove("sel"));

@@ -53,6 +53,9 @@ KNOWN_VOL = {
     "005930": 1.5e7, "005935": 1.5e6, "009150": 4e5, "353200": 6e5, "326030": 3e5, "329180": 3e5,
     "005380": 7e5, "004020": 7e5, "007310": 2e4, "000660": 3e6, "042700": 8e5, "032500": 5e5,
 }
+# 데모에서 종목 상태 배지가 어떻게 보이는지 확인하려고 일부 종목에 가상의 상태를 붙임 (실제 종목 상태와 무관)
+DEMO_STATUS = {"326030": ["투자주의"], "004020": ["단기과열", "VI"]}
+DEMO_NO_SHORT = {"004020", "326030"}   # 공매도 불가로 표시할 종목
 KNOWN_SECTOR = {
     "005930": "전기·전자", "005935": "전기·전자", "009150": "전기·전자", "353200": "전기·전자", "000660": "전기·전자",
     "326030": "제약", "329180": "운송장비·부품", "005380": "운송장비·부품", "004020": "금속", "007310": "음식료·담배",
@@ -336,6 +339,13 @@ def get_stock_info(code):
         "foreign_ratio": round(r.uniform(5, 45), 2),
         "per": round(w.price / eps, 2), "pbr": round(w.price / bps, 2), "eps": float(eps), "bps": float(bps),
         "listed_shares": float(shares),
+        "upper_limit": _round_px(w.base * 1.3), "lower_limit": _round_px(w.base * 0.7),
+        "turnover": round(w.volume / shares * 100, 2),
+        "vol_vs_prev": round(w.volume / max(1, _hist(code)[-1]["volume"]) * 100, 1),
+        "frgn_net_qty": float(int(w.volume * _rng("fn", code, int(time.time() // 60)).uniform(-0.08, 0.08))),
+        "pgm_net_qty": float(int(w.volume * _rng("pn", code, int(time.time() // 60)).uniform(-0.05, 0.05))),
+        "short_ok": code not in DEMO_NO_SHORT, "credit_ok": code != "326030",
+        "status": DEMO_STATUS.get(code, []),
     }
 
 
@@ -375,6 +385,20 @@ def get_investor_daily(code, date):
              "foreign": float(foreign[i]), "institution": float(inst[i]), "foreign_ratio": ratios[i]}
             for i in reversed(idx[-30:])]
     return {"rows": rows, "market": "UN"}
+
+
+def get_orderbook(code):
+    """가상 호가 10단: 현재가 위로 매도, 아래로 매수. 2초마다 잔량만 바뀜"""
+    w = _stock(code)
+    t = _tick(w.price)
+    r = _rng("book", code, int(time.time() // 2))
+    unit = max(20, int(w.avgv * 0.004))
+    asks = [{"price": w.price + n * t, "qty": float(int(unit * r.uniform(0.3, 2.6)))} for n in range(10, 0, -1)]
+    bids = [{"price": max(t, w.price - (n - 1) * t), "qty": float(int(unit * r.uniform(0.3, 2.6)))} for n in range(1, 11)]
+    return {"available": True, "asks": asks, "bids": bids,
+            "total_ask": float(int(sum(x["qty"] for x in asks) * r.uniform(1.6, 2.4))),
+            "total_bid": float(int(sum(x["qty"] for x in bids) * r.uniform(1.6, 2.4))),
+            "time": _now().strftime("%H%M%S")}
 
 
 def get_nxt_quote(code):
@@ -619,7 +643,7 @@ def block_outbound():
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
-                 "get_nxt_quote", "get_expected", "get_stock_name", "get_kr_indices", "get_us_indices",
+                 "get_nxt_quote", "get_expected", "get_orderbook", "get_stock_name", "get_kr_indices", "get_us_indices",
                  "get_index_history", "get_qqq", "get_fx", "get_market_investor", "get_program_trade",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])

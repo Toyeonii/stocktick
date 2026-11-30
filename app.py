@@ -565,6 +565,19 @@ def expected():
         return jsonify({"error": f"예상체결 조회 실패: {e}"}), 502
 
 
+@app.route("/api/orderbook")
+def orderbook():
+    """호가창: 매도·매수 10단과 잔량 (선택한 종목만, 화면이 2초마다 조회)"""
+    code = request.args.get("code", "").strip().upper()
+    if not re.fullmatch(r"[0-9A-Z]{6}", code):
+        return jsonify({"error": "종목코드는 6자리여야 해요."}), 400
+    try:
+        return jsonify(kis_client.get_orderbook(code))
+    except Exception as e:
+        print(f"[KIS REST] 호가 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"호가 조회 실패: {e}"}), 502
+
+
 @app.route("/api/expected-debug")
 def expected_debug():
     """[확인용] 동시호가 예상체결가 원본. output2에 예상체결 정보가 있을 것으로 예상 (필드명 확인용)"""
@@ -578,6 +591,7 @@ def expected_debug():
             "rt_cd": body.get("rt_cd"), "msg_cd": body.get("msg_cd"), "msg1": body.get("msg1"),
             "output2": body.get("output2"),                       # 예상체결가 등 (전체)
             "output1_keys": sorted(o1.keys()) if isinstance(o1, dict) else None,   # 호가 필드 목록만
+            "output1": o1,                                        # 호가 원본 (askp1·bidp1·askp_rsqn1 등 확인용)
         })
     except Exception as e:
         return jsonify({"error": f"{type(e).__name__}: {e}"})
