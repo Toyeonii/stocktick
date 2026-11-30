@@ -955,7 +955,9 @@ def _status_tags(o):
         tags.add("단기과열")
     if _flag(o.get("sltr_yn")):
         tags.add("정리매매")
-    if str(o.get("vi_cls_code") or "N").strip().upper() not in ("N", "", "0"):
+    if _flag(o.get("mang_issu_cls_code")):
+        tags.add("관리종목")
+    if any(str(o.get(f) or "N").strip().upper() not in ("N", "", "0") for f in ("vi_cls_code", "ovtm_vi_cls_code")):
         tags.add("VI")
     return sorted(tags, key=_STATUS_ORDER.index)
 
@@ -1182,7 +1184,8 @@ def get_index_history(key, start, end, period="D"):
     name, code = kr.get(key) or us.get(key)
     pre = "bstp_nmix_" if key in kr else "ovrs_nmix_"
     bars, cur_end = {}, end
-    for _ in range(15):
+    # 연봉은 한 번에 다 옴. 종료일을 옮겨 한 번 더 부르면 KIS가 그 해의 월말별 연초 누계 값을 줘서 연봉 사이에 섞임 (실측)
+    for _ in range(1 if period == "Y" else 15):
         if key in kr:
             status, body = _kis_get("FHKUP03500100", "/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice",
                                     {"FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": start,
@@ -1469,7 +1472,7 @@ def get_history(code, start, end, period="D", adj="0"):
     name = None
     cur_end = end
     pages = 0
-    for _ in range(HISTORY_MAX_PAGES):
+    for _ in range(1 if period == "Y" else HISTORY_MAX_PAGES):   # 연봉은 한 번에 다 옴 (추가 조회는 낭비)
         data = _fetch_chart_page(code, start, cur_end, period, adj)
         pages += 1
         if data.get("rt_cd") != "0":
