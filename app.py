@@ -46,12 +46,9 @@ APP_URL = f"http://localhost:{PORT}"
 
 
 def open_app_window():
-    """실행 파일로 켰을 때 앱 창 띄우기 (배치 파일이 하던 일).
-    웨일 -> 엣지 순서로 --app 창을 띄우고, 둘 다 없으면 기본 브라우저로 엶"""
-    # 기본은 최대화: 작업 표시줄을 뺀 화면을 꽉 채움 (해상도·배율이 달라도 겹치지 않음)
-    # .env에 STOCKTICK_WINDOW_SIZE=1536,1112 처럼 지정하면 그 크기로 엶
-    size = os.environ.get("STOCKTICK_WINDOW_SIZE", "").strip()
-    window_opt = f"--window-size={size}" if size else "--start-maximized"
+    """실행 파일(과 데모 모드)로 켰을 때 브라우저 창 띄우기 (배치 파일이 하던 일).
+    기본은 일반 웹 창: 주소창·탭이 있는 보통 브라우저 창으로 엶 (웨일 -> 엣지 순서로 찾고, 없으면 기본 브라우저).
+    .env에 STOCKTICK_WINDOW=app 을 적으면 예전처럼 주소창 없는 앱 창(--app, 최대화)으로 엶"""
     candidates = [
         os.environ.get("STOCKTICK_BROWSER", ""),
         r"C:\Program Files\Naver\Naver Whale\Application\whale.exe",
@@ -59,6 +56,18 @@ def open_app_window():
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
     ]
+    if os.environ.get("STOCKTICK_WINDOW", "web").strip().lower() != "app":
+        for exe in candidates:
+            if exe and os.path.exists(exe):
+                subprocess.Popen([exe, APP_URL])   # 이미 떠 있는 브라우저면 새 탭으로 열림
+                return
+        webbrowser.open(APP_URL)
+        return
+    # 앱 창 모드 (STOCKTICK_WINDOW=app)
+    # 기본은 최대화: 작업 표시줄을 뺀 화면을 꽉 채움 (해상도·배율이 달라도 겹치지 않음)
+    # .env에 STOCKTICK_WINDOW_SIZE=1536,1112 처럼 지정하면 그 크기로 엶
+    size = os.environ.get("STOCKTICK_WINDOW_SIZE", "").strip()
+    window_opt = f"--window-size={size}" if size else "--start-maximized"
     # 데모 모드는 실제 앱과 브라우저 저장소(관심종목·접힘 상태 등)가 섞이지 않게 whale-profile 안의 demo 폴더를 따로 씀
     profile = os.path.join(app_path("whale-profile"), "demo") if MOCK else app_path("whale-profile")
     for exe in candidates:
@@ -68,6 +77,44 @@ def open_app_window():
             subprocess.Popen([exe, f"--app={APP_URL}", window_opt, f"--user-data-dir={profile}"])
             return
     webbrowser.open(APP_URL)
+
+
+def _debug_mode():
+    """Flask 디버그 모드. 실행 파일은 끔. 같은 네트워크(0.0.0.0)에 열려 있을 때는 오류 화면(디버거)이
+    접속한 누구에게나 보일 수 있어서 기본으로 끄고, .env에 STOCKTICK_DEBUG=1을 적으면 켬. 데모(127.0.0.1)는 켬"""
+    if FROZEN:
+        return False
+    return MOCK or os.environ.get("STOCKTICK_DEBUG", "").strip() == "1"
+
+
+def _idle_exit_enabled():
+    """STOCKTICK_IDLE_EXIT_SEC=0 이면 자동 종료를 끔 (폰으로만 접속할 때처럼 PC 앱 창 없이 켜 둘 때)"""
+    return IDLE_EXIT_SEC > 0
+
+
+def _phone_urls(ips=None, port=None):
+    """폰에서 접속할 주소: (같은 Wi-Fi용 사설 IP 주소들, Tailscale 100.x 주소들)"""
+    import ipaddress
+    port = port or PORT
+    if ips is None:
+        ips = set()
+        try:
+            for info in socket.getaddrinfo(socket.gethostname(), None, socket.AF_INET):
+                ips.add(info[4][0])
+        except OSError:
+            pass
+    private = [ipaddress.ip_network(n) for n in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")]
+    cgnat = ipaddress.ip_network("100.64.0.0/10")   # Tailscale이 쓰는 대역
+    addrs = [ipaddress.ip_address(ip) for ip in sorted(ips)]
+    lan = [f"http://{a}:{port}" for a in addrs if any(a in n for n in private)]
+    ts = [f"http://{a}:{port}" for a in addrs if a in cgnat]
+    return lan, ts
+
+
+def _opens_own_window():
+    """서버가 직접 브라우저 창을 여는 경우: 실행 파일, 데모 모드, 또는 STOCKTICK_OPEN=1 (StockTick실행(웹창).bat이 설정).
+    예전 StockTick실행.bat처럼 배치 파일이 창을 직접 여는 경우에는 이 값이 없어서 서버는 창을 열지 않음 (중복 방지)"""
+    return FROZEN or MOCK or os.environ.get("STOCKTICK_OPEN", "").strip() == "1"
 
 
 _last_request = time.time()
@@ -1015,15 +1062,28 @@ def index():
 kis_client.start_background()
 
 if __name__ == "__main__":
-    if FROZEN or MOCK:
+    if _opens_own_window():
         # 실행 파일(과 데모 모드): 앱 창을 직접 띄움 (배치 파일 불필요). 개발 중(python app.py)에는 배치 파일이 띄움
-        print(f"StockTick 서버를 시작해요 ({APP_URL}). 앱 창을 닫으면 약 {IDLE_EXIT_SEC // 60}분 뒤 서버도 종료돼요.", flush=True)
+        if _idle_exit_enabled():
+            print(f"StockTick 서버를 시작해요 ({APP_URL}). 앱 창을 닫으면 약 {IDLE_EXIT_SEC // 60}분 뒤 서버도 종료돼요.", flush=True)
+        else:
+            print(f"StockTick 서버를 시작해요 ({APP_URL}). 자동 종료가 꺼져 있어서 이 창을 닫아야 서버가 꺼져요.", flush=True)
         threading.Thread(target=_open_when_ready, daemon=True).start()
-        threading.Thread(target=_idle_watchdog, daemon=True).start()
+        if _idle_exit_enabled():
+            threading.Thread(target=_idle_watchdog, daemon=True).start()
         # 2초마다 오는 시세 요청 기록은 로그가 커지기만 하므로 경고 이상만 남김
         import logging
         logging.getLogger("werkzeug").setLevel(logging.WARNING)
+    if not MOCK:   # 폰에서 접속할 주소 안내 (데모는 이 PC에서만 열려서 안내하지 않음)
+        try:
+            _lan, _ts = _phone_urls()
+            if _lan or _ts:
+                print("폰에서 접속하려면 (PC와 같은 Wi-Fi):  " + "  또는  ".join(_lan or ["(사설 IP를 못 찾았어요. ipconfig로 확인하세요)"]), flush=True)
+                if _ts:
+                    print("Tailscale로 접속하려면:  " + "  또는  ".join(_ts), flush=True)
+        except Exception:
+            pass
     # debug=True의 자동 재시작 기능은 프로세스를 두 번 띄워서
     # KIS 웹소켓 세션도 두 번 생성되는 문제가 있어 reloader는 꺼둠.
     # 실행 파일에서는 디버그 모드를 끔 (오류 화면에 내부 정보가 노출되지 않게)
-    app.run(host="127.0.0.1" if MOCK else "0.0.0.0", port=PORT, debug=not FROZEN, use_reloader=False)
+    app.run(host="127.0.0.1" if MOCK else "0.0.0.0", port=PORT, debug=_debug_mode(), use_reloader=False)

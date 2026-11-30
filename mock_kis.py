@@ -44,6 +44,15 @@ KNOWN_PRICE = {
     "329180": 250500, "005380": 275000, "004020": 27250, "007310": 291000, "000660": 520000,
     "042700": 95000, "032500": 26150,
 }
+# 상장주식수·평균 일 거래량 (대략값, 데모 화면이 현실감 있게 보이게 하려는 용도)
+KNOWN_SHARES = {
+    "005930": 5.92e9, "005935": 8.2e8, "009150": 7.47e7, "353200": 4.94e7, "326030": 7.83e7, "329180": 8.88e7,
+    "005380": 2.09e8, "004020": 1.334e8, "007310": 4.4e7, "000660": 7.28e8, "042700": 9.7e7, "032500": 3.1e7,
+}
+KNOWN_VOL = {
+    "005930": 1.5e7, "005935": 1.5e6, "009150": 4e5, "353200": 6e5, "326030": 3e5, "329180": 3e5,
+    "005380": 7e5, "004020": 7e5, "007310": 2e4, "000660": 3e6, "042700": 8e5, "032500": 5e5,
+}
 KNOWN_SECTOR = {
     "005930": "전기·전자", "005935": "전기·전자", "009150": "전기·전자", "353200": "전기·전자", "000660": "전기·전자",
     "326030": "제약", "329180": "운송장비·부품", "005380": "운송장비·부품", "004020": "금속", "007310": "음식료·담배",
@@ -257,7 +266,7 @@ def _hist(code):
             return h[1]
         r = _rng("hv", code)
         bars = _series("H" + code, _base_price(code), r.uniform(0.014, 0.03), 1000, _tick,
-                       vol_base=10 ** r.uniform(5.0, 6.8))
+                       vol_base=KNOWN_VOL.get(code) or 10 ** r.uniform(5.0, 6.8))
         _HIST[code] = (today, bars)
         return bars
 
@@ -267,7 +276,7 @@ def _prev_close(code):
 
 
 def _shares(code):
-    return int(10 ** _rng("sh", code).uniform(7.3, 9.0))
+    return int(KNOWN_SHARES.get(code) or 10 ** _rng("sh", code).uniform(7.3, 9.0))
 
 
 def _today_bar(code):
@@ -436,22 +445,31 @@ def get_kr_indices(names=None):
     return out
 
 
-def _us_last(key):
-    """미국 지수는 직전 거래일 종가 하나를 날짜로 고정 (장이 끝난 뒤 값처럼)"""
+US_BETA = {"dji": 0.8, "spx": 1.0, "comp": 1.3, "sox": 2.0}   # 같은 날 시장 방향에 대한 민감도
+
+
+def _us_bars(key):
+    """미국 지수 일봉(오래된 순). 직전 거래일 종가를 날짜로 고정하고, 지수끼리 같은 방향으로 움직이게 (장이 끝난 뒤 값처럼)"""
     last_day = _prev_weekdays(1, today_date())[0]
-    chg = _rng("us", key, last_day).uniform(-0.015, 0.022)
-    return last_day, round(US_INDEX_BASE[key] * (1 + chg), 2)
+    market = _rng("us-market", last_day).uniform(-0.014, 0.016)           # 그날 미국 증시 전체 방향
+    r = _rng("us", key, last_day)
+    prev = US_INDEX_BASE[key]
+    last = round(prev * (1 + market * US_BETA[key] + r.gauss(0, 0.003)), 2)
+    bars = list(_idx_series(key, prev, US_INDEX_VOL[key], end_excl=last_day))   # 직전 거래일 전날까지, 마지막 종가 = prev
+    o = round(prev * (1 + r.gauss(0, 0.003)), 2)
+    bars.append({"time": _dash(last_day), "open": o, "high": round(max(o, last) * (1 + abs(r.gauss(0, 0.003))), 2),
+                 "low": round(min(o, last) * (1 - abs(r.gauss(0, 0.003))), 2), "close": last, "volume": 0})
+    return last_day, bars
 
 
 def get_us_indices(items=None):
     names = {"dji": "다우", "spx": "S&P500", "comp": "나스닥", "sox": "필라델피아 반도체"}
     out = []
     for key in ("dji", "spx", "comp", "sox"):
-        last_day, last = _us_last(key)
-        bars = _idx_series(key, last, US_INDEX_VOL[key], end_excl=last_day + timedelta(days=1))
-        change = round(last - bars[-2]["close"], 2)
-        out.append({"key": key, "name": names[key], "price": last, "change": change,
-                    "rate": round(change / bars[-2]["close"] * 100, 2), "date": _compact(last_day),
+        last_day, bars = _us_bars(key)
+        last, prev = bars[-1]["close"], bars[-2]["close"]
+        out.append({"key": key, "name": names[key], "price": last, "change": round(last - prev, 2),
+                    "rate": round((last - prev) / prev * 100, 2), "date": _compact(last_day),
                     "closes": [b["close"] for b in bars[-17:]],
                     "detail": {"open": bars[-1]["open"], "high": bars[-1]["high"], "low": bars[-1]["low"]}})
     return out
@@ -467,8 +485,7 @@ def get_index_history(key, start, end, period="D"):
             bars = bars + [{"time": _dash(today_date()), "open": w.open, "high": w.high, "low": w.low, "close": w.price, "volume": 0}]
         name = kr_names[key]
     elif key in US_INDEX_BASE:
-        last_day, last = _us_last(key)
-        bars = _idx_series(key, last, US_INDEX_VOL[key], end_excl=last_day + timedelta(days=1))
+        _, bars = _us_bars(key)
         name = us_names[key]
     else:
         raise ValueError("지원하지 않는 지수예요.")
@@ -477,9 +494,13 @@ def get_index_history(key, start, end, period="D"):
 
 
 def get_qqq():
-    w = _walk("QQQ", lambda: _Walk("QQQ", 633.93, lambda v: 0.01, anchor_rng=0.02, sigma=0.00005, clamp=0.1))
-    change = round(w.price - w.base, 2)
-    return {"price": w.price, "change": change, "rate": round(change / w.base * 100, 2), "base": w.base,
+    """나스닥100 ETF: 같은 날 나스닥 지수 등락률을 따라가고, 거기에 아주 조금만 흔들림"""
+    _, bars = _us_bars("comp")
+    comp_rate = bars[-1]["close"] / bars[-2]["close"] - 1
+    base = 633.93
+    price = round(base * (1 + comp_rate * 1.03 + 0.0003 * math.sin(time.time() / 15)), 2)
+    change = round(price - base, 2)
+    return {"price": price, "change": change, "rate": round(change / base * 100, 2), "base": base,
             "session": "데모", "market": "BAQ"}
 
 
