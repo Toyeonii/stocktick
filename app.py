@@ -59,10 +59,13 @@ def open_app_window():
         r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
         r"C:\Program Files\Microsoft\Edge\Application\msedge.exe",
     ]
+    # 데모 모드는 실제 앱과 브라우저 저장소(관심종목·접힘 상태 등)가 섞이지 않게 whale-profile 안의 demo 폴더를 따로 씀
+    profile = os.path.join(app_path("whale-profile"), "demo") if MOCK else app_path("whale-profile")
     for exe in candidates:
         if exe and os.path.exists(exe):
-            subprocess.Popen([exe, f"--app={APP_URL}", window_opt,
-                              f"--user-data-dir={app_path('whale-profile')}"])
+            if MOCK:
+                os.makedirs(profile, exist_ok=True)
+            subprocess.Popen([exe, f"--app={APP_URL}", window_opt, f"--user-data-dir={profile}"])
             return
     webbrowser.open(APP_URL)
 
@@ -1012,8 +1015,8 @@ def index():
 kis_client.start_background()
 
 if __name__ == "__main__":
-    if FROZEN:
-        # 실행 파일: 앱 창을 직접 띄움 (배치 파일 불필요). 개발 중(python app.py)에는 배치 파일이 띄움
+    if FROZEN or MOCK:
+        # 실행 파일(과 데모 모드): 앱 창을 직접 띄움 (배치 파일 불필요). 개발 중(python app.py)에는 배치 파일이 띄움
         print(f"StockTick 서버를 시작해요 ({APP_URL}). 앱 창을 닫으면 약 {IDLE_EXIT_SEC // 60}분 뒤 서버도 종료돼요.", flush=True)
         threading.Thread(target=_open_when_ready, daemon=True).start()
         threading.Thread(target=_idle_watchdog, daemon=True).start()

@@ -362,8 +362,16 @@
   .dwrap { position: relative; }
   .dscroll { overflow-x: auto; scroll-behavior: smooth; scrollbar-width: none; }
   .dscroll::-webkit-scrollbar { display: none; }
-  /* 오른쪽에 더 볼 열이 있으면 끝을 흐리게: 다음 열의 첫 글자만 보여 오류처럼 보이는 것 방지 */
-  .dscroll.fade-r { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 24px), transparent); }
+  /* 화면에 다 안 보이는 열(오른쪽 끝에 걸친 열)은 글자를 숨겨서 한두 글자만 보이는 것을 막음. data-cut은 JS가 계산 */
+  .dtable td, .dtable th { transition: color .12s; }
+  .dtable[data-cut~="2"] :is(td, th):nth-child(2) { color: transparent !important; }
+  .dtable[data-cut~="3"] :is(td, th):nth-child(3) { color: transparent !important; }
+  .dtable[data-cut~="4"] :is(td, th):nth-child(4) { color: transparent !important; }
+  .dtable[data-cut~="5"] :is(td, th):nth-child(5) { color: transparent !important; }
+  .dtable[data-cut~="6"] :is(td, th):nth-child(6) { color: transparent !important; }
+  .dtable[data-cut~="7"] :is(td, th):nth-child(7) { color: transparent !important; }
+  .dtable[data-cut~="8"] :is(td, th):nth-child(8) { color: transparent !important; }
+  .dtable[data-cut~="9"] :is(td, th):nth-child(9) { color: transparent !important; }
   .dtable { border-collapse: separate; border-spacing: 0; font-size: 12px; white-space: nowrap; min-width: 100%; }   /* 칸을 넓히면 표도 함께 늘어남 */
   .dtable th, .dtable td { padding: 8px 0 8px 10px; text-align: right; border-bottom: 1px solid var(--line); }
   .dtable th { padding-top: 7px; padding-bottom: 7px; font-weight: 600; color: var(--faint); }
@@ -491,8 +499,9 @@
   .statusbar [hidden] { display: none; }
   .statusbar .demo-note { color: var(--gold); font-weight: 700; }
   /* 데모 모드 표시: 가짜 시세를 실제로 착각하지 않게 */
-  .demo-badge { margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--gold-soft); color: var(--gold); font-size: 10.5px; font-weight: 800; letter-spacing: .04em; align-self: center; }
-  .demo-badge[hidden] { display: none; }
+  .demo-badge { display: none; margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--gold-soft); color: var(--gold); font-size: 10.5px; font-weight: 800; letter-spacing: .04em; align-self: center; }
+  @media (max-width: 899px) { .demo-badge:not([hidden]) { display: inline-block; } }   /* 상태바가 없는 좁은 창에서만 헤더에 표시 */
+  body.demo::before { content: ""; position: fixed; top: 0; left: 0; right: 0; height: 3px; background: var(--gold); z-index: 300; pointer-events: none; }   /* 넓은 창: 레이아웃은 그대로 두고 맨 위에 금색 줄 */
 
   /* ---------- 넓은 창: 왼쪽 목록 + 오른쪽 상세 ---------- */
   @media (min-width: 900px) {
@@ -618,7 +627,7 @@
     <b>관심종목이 비어 있어요.</b><br>위 검색창에서 종목을 찾아 추가하세요.
   </div>
 
-  <div class="foot">한국투자증권 실시간 체결가 기준, 2초마다 갱신돼요.<br>투자 참고용이며 매매 판단의 책임은 본인에게 있습니다.<br>차트: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts</a></div>
+  <div class="foot"><span id="footSrc">한국투자증권 실시간 체결가 기준, 2초마다 갱신돼요.</span><br>투자 참고용이며 매매 판단의 책임은 본인에게 있습니다.<br>차트: <a href="https://www.tradingview.com/" target="_blank" rel="noopener">TradingView Lightweight Charts</a></div>
   </div>
 </aside>
 
@@ -1451,7 +1460,7 @@ async function loadInfo(code) {
     if (!r.ok) { $("infoNote").textContent = d.error || "종목 정보를 불러오지 못했어요."; return; }
     stockInfo = d;
     if (inv.code === code && inv.rows.length) renderInvestor();   // 상장주식수가 와야 보유율 추정 가능
-    $("infoNote").textContent = "한국투자증권 현재가 조회 기준(KRX), 1분마다 갱신돼요. PER·EPS·PBR·BPS는 증권사마다 실적 기준이 달라 다른 앱과 차이가 날 수 있어요.";
+    $("infoNote").textContent = window.IS_DEMO ? "데모 값이에요. 실제 종목 정보가 아닌 가상 데이터예요." : "한국투자증권 현재가 조회 기준(KRX), 1분마다 갱신돼요. PER·EPS·PBR·BPS는 증권사마다 실적 기준이 달라 다른 앱과 차이가 날 수 있어요.";
     renderInfo();
   } catch (e) {
     if (reqId === infoReq) $("infoNote").textContent = "서버에 연결하지 못했어요.";
@@ -1752,15 +1761,27 @@ function makeHScroll(scrollEl, navEl) {
     const max = scrollEl.scrollWidth - scrollEl.clientWidth;
     navEl.hidden = max <= 2;
     const atEnd = scrollEl.scrollLeft >= max - 2;
-    scrollEl.classList.toggle("fade-r", max > 2 && !atEnd);
+    const tbl = scrollEl.querySelector("table"), ths = tbl ? tbl.querySelectorAll("thead th") : [];
+    if (ths.length) {   // 고정된 첫 열 옆에서 온전히 보이지 않는 열 번호(1부터)를 표에 기록
+      const firstW = ths[0].offsetWidth, left = scrollEl.scrollLeft, cw = scrollEl.clientWidth, cut = [];
+      for (let i = 1; i < ths.length; i++) {
+        const a = ths[i].offsetLeft - left, b = a + ths[i].offsetWidth;
+        if (b > cw + 3 || a < firstW - 3) cut.push(i + 1);
+      }
+      tbl.dataset.cut = cut.join(" ");
+    }
     navEl.textContent = atEnd ? "‹" : "›";
     navEl.setAttribute("aria-label", atEnd ? "처음 열로 돌아가기" : "오른쪽 열 보기");
   };
   navEl.addEventListener("click", () => {
     const max = scrollEl.scrollWidth - scrollEl.clientWidth;
     const firstCol = scrollEl.querySelector("th")?.offsetWidth || 0;
-    if (scrollEl.scrollLeft >= max - 2) scrollEl.scrollLeft = 0;
-    else scrollEl.scrollLeft = Math.min(max, scrollEl.scrollLeft + (scrollEl.clientWidth - firstCol) * 0.9);
+    if (scrollEl.scrollLeft >= max - 2) { scrollEl.scrollLeft = 0; return; }
+    // 다음에 가려진 첫 열이 고정된 날짜 열 바로 옆에 오도록 열 단위로 이동
+    const ths = scrollEl.querySelectorAll("thead th"), left = scrollEl.scrollLeft, cw = scrollEl.clientWidth;
+    const next = [...ths].findIndex((th, i) => i > 0 && th.offsetLeft + th.offsetWidth - left > cw + 3);
+    if (next > 0) scrollEl.scrollLeft = Math.min(max, ths[next].offsetLeft - firstCol);
+    else scrollEl.scrollLeft = Math.min(max, left + (cw - firstCol) * 0.9);
   });
   scrollEl.addEventListener("scroll", sync);
   new ResizeObserver(sync).observe(scrollEl);
@@ -2241,9 +2262,15 @@ setInterval(renderStatusBar, 1000);
 // 데모 모드(서버를 STOCKTICK_MOCK=1로 켠 경우): 화면 곳곳에 가상 시세임을 표시
 fetch("/api/mode").then(r => (r.ok ? r.json() : null)).then(d => {
   if (!d || !d.mock) return;
+  window.IS_DEMO = true;
+  document.body.classList.add("demo");
   $("demoBadge").hidden = false;
   $("sbDemo").hidden = false;
   document.title = "[DEMO] " + document.title;
+  // 이미 그려진 안내문도 데모 문구로
+  $("footSrc").textContent = "가상 데모 시세예요. 실제 시세가 아니에요.";
+  if ($("infoNote").textContent.includes("한국투자증권")) $("infoNote").textContent = "데모 값이에요. 실제 종목 정보가 아닌 가상 데이터예요.";
+  loadUsIndices();
 }).catch(() => {});
 
 // ---------- 시장 현황 / 미국 지수 접기 (영역마다 따로, 상태 저장 - 세로가 좁은 화면에서 관심종목을 더 보려고) ----------
@@ -2343,7 +2370,7 @@ async function loadUsIndices() {
     if (cur) renderIndexQuote(cur);
     const dates = list.map(i => i.date).filter(Boolean).sort();
     const last = dates.at(-1);
-    $("usIdxNote").textContent = last ? `미국 지수, ${Number(last.slice(4, 6))}/${Number(last.slice(6))} 기준 (한국투자증권)` : "미국 지수";
+    $("usIdxNote").textContent = last ? `미국 지수, ${Number(last.slice(4, 6))}/${Number(last.slice(6))} 기준 (${window.IS_DEMO ? "데모" : "한국투자증권"})` : "미국 지수";
     $("usIdx").hidden = false;
   } catch (e) { /* 미국 지수는 없어도 나머지 동작에 지장 없음 */ }
 }
@@ -2528,7 +2555,7 @@ async function printChart() {
     <img class="pa-chart" src="${img}" alt="차트">
     <div class="pa-legend">${legendForPrint()}</div>
     ${tables}
-    <div class="pa-foot">StockTick · ${stamp} 출력 · 한국투자증권 Open API 시세 기준 · 투자 참고용이며 매매 판단의 책임은 본인에게 있습니다.</div>`;
+    <div class="pa-foot">StockTick · ${stamp} 출력 · ${window.IS_DEMO ? "가상 데모 시세(실제 시세 아님)" : "한국투자증권 Open API 시세 기준"} · 투자 참고용이며 매매 판단의 책임은 본인에게 있습니다.</div>`;
   const imgEl = $("printArea").querySelector("img");
   if (!imgEl.complete) await new Promise(r => { imgEl.onload = r; imgEl.onerror = r; });
   window.print();
