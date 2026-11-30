@@ -708,7 +708,9 @@ def qqq_debug():
     excd_now, ses_now = kis_client._qqq_session()
     out = {"확인시각": time.strftime("%H:%M:%S"), "미국동부시각": kis_client._us_eastern_now().strftime("%a %H:%M (UTC%z)"),
            "앱 판단": f"{ses_now} ({excd_now})", "종목": symb}
-    for excd in ("BAQ", "NAS"):
+    # ?excd=AMS,NYS 처럼 거래소를 직접 지정하면 그것만 조회 (예: 다우 ETF DIA는 NYSE Arca라 NAS/BAQ가 아닐 수 있음)
+    excds = [e.strip().upper() for e in request.args.get("excd", "").split(",") if e.strip()] or ["BAQ", "NAS"]
+    for excd in excds:
         try:
             status, body = kis_client._fetch_overseas_price_raw(excd, symb)
             out[excd] = {"http": status, "rt_cd": body.get("rt_cd"), "msg_cd": body.get("msg_cd"),
@@ -808,7 +810,9 @@ def us_index_debug():
                 rows = body.get("output2") if isinstance(body.get("output2"), list) else []
                 out[name][c] = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": body.get("msg1"),
                                 "output1": body.get("output1"), "행수": len(rows),
-                                "최근행": rows[0] if rows else None}
+                                "최근행": rows[0] if rows else None,
+                                "최근3행(날짜·종가)": [{"날짜": r.get("stck_bsop_date"), "종가": r.get("ovrs_nmix_prpr")} for r in rows[:3]],
+                                "확인시각": time.strftime("%H:%M:%S")}
             except Exception as e:
                 out[name][c] = {"error": f"{type(e).__name__}: {e}"}
             time.sleep(0.1)   # REST 초당 호출 제한 여유

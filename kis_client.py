@@ -1309,13 +1309,15 @@ def get_fx():
 # 확인 결과: SPX/COMP/SOX는 output1에 현재가 요약이 오고, .DJI는 output1이 0이라 output2(일별)로 계산
 US_INDICES = [("dji", "다우", ".DJI"), ("spx", "S&P500", "SPX"), ("comp", "나스닥", "COMP"), ("sox", "필라델피아 반도체", "SOX")]
 US_INDEX_CACHE = {"data": None, "fetched_at": 0.0}
-US_INDEX_TTL = 60
+US_INDEX_TTL = 60        # 평소
+US_INDEX_TTL_LIVE = 20   # 미국 정규장(뉴욕 09:30~16:00) 중: 지수 값이 움직이는 시간이라 더 자주 갱신
 
 
 def get_us_indices():
     """[{key, name, price, change, rate, date, closes}] - closes는 최근 일별 종가(오래된 순, 스파크라인용)"""
     now = time.time()
-    if US_INDEX_CACHE["data"] and now - US_INDEX_CACHE["fetched_at"] < US_INDEX_TTL:
+    ttl = US_INDEX_TTL_LIVE if _qqq_session()[1] == "정규장" else US_INDEX_TTL
+    if US_INDEX_CACHE["data"] and now - US_INDEX_CACHE["fetched_at"] < ttl:
         return US_INDEX_CACHE["data"]
     end = today_kst()
     start = (datetime.strptime(end, "%Y%m%d") - timedelta(days=25)).strftime("%Y%m%d")
