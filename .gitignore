@@ -14,3 +14,5 @@ whale-profile/
 *.zip
 spark_cache.json
 closed_cache.json
+watchlists_demo.json
+static/vendor/

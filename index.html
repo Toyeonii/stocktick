@@ -488,6 +488,11 @@
   .statusbar.bad .sb-dot { background: var(--up); }
   .statusbar.bad #sbConnText { color: var(--up); }
   .statusbar .dim { color: var(--faint); opacity: .7; }
+  .statusbar [hidden] { display: none; }
+  .statusbar .demo-note { color: var(--gold); font-weight: 700; }
+  /* 데모 모드 표시: 가짜 시세를 실제로 착각하지 않게 */
+  .demo-badge { margin-left: 8px; padding: 2px 7px; border-radius: 999px; background: var(--gold-soft); color: var(--gold); font-size: 10.5px; font-weight: 800; letter-spacing: .04em; align-self: center; }
+  .demo-badge[hidden] { display: none; }
 
   /* ---------- 넓은 창: 왼쪽 목록 + 오른쪽 상세 ---------- */
   @media (min-width: 900px) {
@@ -561,7 +566,7 @@
         <span class="mark" aria-hidden="true">
           <svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 10 L5 6 L8 8.5 L13 3" fill="none" stroke="#1a1406" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
-        <h1>StockTick</h1>
+        <h1>StockTick</h1><span class="demo-badge" id="demoBadge" hidden title="데모 모드: 모든 시세가 가상이에요">DEMO</span>
       </div>
       <div id="market" class="market"><span class="dot"></span><span id="marketText">확인 중</span></div>
     </div>
@@ -777,6 +782,7 @@
 
 <footer class="statusbar num" id="statusBar" role="status">
   <span class="sb-item"><span class="sb-dot" aria-hidden="true"></span><span id="sbConnText">연결 확인 중</span></span>
+  <span class="sb-item demo-note" id="sbDemo" hidden>데모 모드 · 가상 시세 (실제 시세 아님)</span>
   <span class="sb-item" id="sbLive" title="웹소켓으로 실시간 체결가를 받고 있는 관심종목 수 (장 마감 후에는 0)"></span>
   <span class="sb-item" id="sbUpd" title="마지막으로 시세를 받은 시각"></span>
   <span class="sb-sp"></span>
@@ -2231,6 +2237,14 @@ function renderStatusBar() {
 }
 renderStatusBar();
 setInterval(renderStatusBar, 1000);
+
+// 데모 모드(서버를 STOCKTICK_MOCK=1로 켠 경우): 화면 곳곳에 가상 시세임을 표시
+fetch("/api/mode").then(r => (r.ok ? r.json() : null)).then(d => {
+  if (!d || !d.mock) return;
+  $("demoBadge").hidden = false;
+  $("sbDemo").hidden = false;
+  document.title = "[DEMO] " + document.title;
+}).catch(() => {});
 
 // ---------- 시장 현황 / 미국 지수 접기 (영역마다 따로, 상태 저장 - 세로가 좁은 화면에서 관심종목을 더 보려고) ----------
 function makeFold(btnId, targetId, key) {

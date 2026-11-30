@@ -1,0 +1,608 @@
+# -*- coding: utf-8 -*-
+"""데모 모드 (STOCKTICK_MOCK=1): 한국투자증권(KIS)에 접속하지 않고 화면이 쓰는 시세를 가짜로 만들어 줌.
+
+- 회사처럼 KIS에 접속할 수 없는 곳에서 화면(UI)을 고치고 확인하려는 용도예요.
+- 모든 값은 가상입니다. 실제 시세가 아니므로 투자 판단에 쓰면 안 돼요.
+- 같은 종목은 항상 같은 과거 차트가 나오고(종목코드로 시드 고정), 오늘 시세만 조금씩 움직여요.
+- install(kis_client)가 kis_client의 함수를 이 파일의 함수로 바꿔 끼우고, 외부로 나가는 접속(토큰·웹소켓)을 막아요.
+"""
+import hashlib
+import math
+import random
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+
+KST = timezone(timedelta(hours=9))
+_lock = threading.RLock()
+
+# 데모에서 처음 보여줄 관심종목 (watchlists_demo.json이 없을 때만 사용)
+DEFAULT_WATCHLISTS = {
+    "groups": [
+        {"name": "보유종목", "items": [
+            {"code": "005930", "name": "삼성전자", "market": "KOSPI"},
+            {"code": "005935", "name": "삼성전자우", "market": "KOSPI"},
+            {"code": "009150", "name": "삼성전기", "market": "KOSPI"},
+            {"code": "353200", "name": "대덕전자", "market": "KOSPI"},
+            {"code": "326030", "name": "SK바이오팜", "market": "KOSPI"},
+            {"code": "329180", "name": "HD현대중공업", "market": "KOSPI"},
+            {"code": "005380", "name": "현대차", "market": "KOSPI"},
+            {"code": "004020", "name": "현대제철", "market": "KOSPI"},
+        ]},
+        {"name": "반도체", "items": [
+            {"code": "000660", "name": "SK하이닉스", "market": "KOSPI"},
+            {"code": "042700", "name": "한미반도체", "market": "KOSPI"},
+            {"code": "032500", "name": "케이엠더블유", "market": "KOSDAQ"},
+        ]},
+    ],
+    "active": 0,
+}
+
+# 알려진 종목의 대략적인 전일 종가 (그 밖의 종목은 코드로 만든 값)
+KNOWN_PRICE = {
+    "005930": 184800, "005935": 150200, "009150": 870000, "353200": 72900, "326030": 97500,
+    "329180": 250500, "005380": 275000, "004020": 27250, "007310": 291000, "000660": 520000,
+    "042700": 95000, "032500": 26150,
+}
+KNOWN_SECTOR = {
+    "005930": "전기·전자", "005935": "전기·전자", "009150": "전기·전자", "353200": "전기·전자", "000660": "전기·전자",
+    "326030": "제약", "329180": "운송장비·부품", "005380": "운송장비·부품", "004020": "금속", "007310": "음식료·담배",
+    "042700": "기계·장비", "032500": "통신장비",
+}
+SECTORS = ["전기·전자", "화학", "운송장비·부품", "제약", "금속", "음식료·담배", "기계·장비", "통신장비", "건설", "유통"]
+
+# 지수: (이름은 kis_client 쪽 것을 씀) 전일 종가 기준값
+KR_INDEX_BASE = {"kospi": 4915.68, "kosdaq": 708.99}
+US_INDEX_BASE = {"dji": 50182.95, "spx": 7182.78, "comp": 23585.80, "sox": 8774.86}
+KR_INDEX_VOL = {"kospi": 0.011, "kosdaq": 0.014}
+US_INDEX_VOL = {"dji": 0.009, "spx": 0.010, "comp": 0.013, "sox": 0.020}
+
+
+# ---------- 공통 도구 ----------
+def _now():
+    return datetime.now(KST)
+
+
+def today_date():
+    return _now().date()
+
+
+def _compact(d):
+    return d.strftime("%Y%m%d")
+
+
+def _dash(d):
+    return d.strftime("%Y-%m-%d")
+
+
+def _rng(*parts):
+    """같은 인자면 항상 같은 난수열 (과거 차트가 매번 같게)"""
+    h = hashlib.sha256("|".join(str(p) for p in parts).encode("utf-8")).digest()
+    return random.Random(int.from_bytes(h[:8], "big"))
+
+
+def _tick(price):
+    """코스피 호가 단위"""
+    if price < 2000:
+        return 1
+    if price < 5000:
+        return 5
+    if price < 20000:
+        return 10
+    if price < 50000:
+        return 50
+    if price < 200000:
+        return 100
+    if price < 500000:
+        return 500
+    return 1000
+
+
+def _round_px(price):
+    t = _tick(price)
+    return float(max(t, int(round(price / t)) * t))
+
+
+def _progress():
+    """오늘 장이 얼마나 진행됐는지(거래량 누적용): 장 시작 전 ~0.03, 마감 후·주말 1.0"""
+    n = _now()
+    m = n.hour * 60 + n.minute + n.second / 60
+    if n.weekday() >= 5 or m >= 930:
+        return 1.0
+    if m < 540:
+        return 0.03
+    return 0.03 + 0.97 * ((m - 540) / 390) ** 0.75
+
+
+def _prev_weekdays(n, before):
+    """before(날짜) 이전의 평일 n개 (최신 -> 오래된 순). 공휴일은 고려하지 않아요"""
+    out, d = [], before
+    while len(out) < n:
+        d -= timedelta(days=1)
+        if d.weekday() < 5:
+            out.append(d)
+    return out
+
+
+def _series(key, last_close, vol, n, tick_fn, vol_base=0.0, end_excl=None):
+    """마지막 종가가 last_close로 끝나는 일봉 n개를 거꾸로 만들어 오래된 순으로 반환"""
+    r = _rng("series", key)
+    dates = list(reversed(_prev_weekdays(n, end_excl or today_date())))
+    closes = [0.0] * n
+    closes[-1] = last_close
+    for i in range(n - 2, -1, -1):
+        ret = max(-0.2, min(0.2, r.gauss(0.0004, vol)))
+        closes[i] = max(tick_fn(1), closes[i + 1] / (1 + ret))
+
+    def rnd(v):
+        t = tick_fn(v)
+        return round(round(v / t) * t, 2)
+
+    bars = []
+    for i, d in enumerate(dates):
+        c = last_close if i == n - 1 else rnd(closes[i])
+        o = rnd((closes[i - 1] if i else closes[i]) * (1 + r.gauss(0, vol * 0.5)))
+        hi = rnd(max(o, c) * (1 + abs(r.gauss(0, vol * 0.5))))
+        lo = rnd(min(o, c) * (1 - abs(r.gauss(0, vol * 0.5))))
+        hi, lo = max(hi, o, c), min(lo, o, c)
+        ret_abs = abs(c / closes[i - 1] - 1) if i else 0.0
+        v = int(vol_base * math.exp(r.gauss(0, 0.45)) * (1 + 4 * ret_abs)) if vol_base else 0
+        bars.append({"time": _dash(d), "open": o, "high": hi, "low": lo, "close": c, "volume": v})
+    return bars
+
+
+def _agg(bars, period):
+    """일봉 -> 주·월·년봉 (기간의 마지막 거래일 날짜를 씀)"""
+    if period == "D":
+        return bars
+    groups, order = {}, []
+    for b in bars:
+        d = datetime.strptime(b["time"], "%Y-%m-%d").date()
+        k = (d.isocalendar()[0], d.isocalendar()[1]) if period == "W" else (d.year, d.month) if period == "M" else (d.year,)
+        if k not in groups:
+            groups[k] = []
+            order.append(k)
+        groups[k].append(b)
+    out = []
+    for k in order:
+        g = groups[k]
+        out.append({"time": g[-1]["time"], "open": g[0]["open"], "high": max(x["high"] for x in g),
+                    "low": min(x["low"] for x in g), "close": g[-1]["close"], "volume": sum(x["volume"] for x in g)})
+    return out
+
+
+# ---------- 오늘 시세를 조금씩 움직이는 랜덤워크 ----------
+class _Walk:
+    def __init__(self, key, base, tick_fn, anchor_rng=0.03, sigma=0.0003, clamp=0.30):
+        today = today_date()
+        r = _rng("walk", key, today)
+        self.date, self.base, self.tick_fn, self.clamp = today, base, tick_fn, clamp
+        self.anchor = base * (1 + r.uniform(-anchor_rng, anchor_rng * 1.3))   # 오늘 하루 향하는 방향
+        self.sigma = sigma * r.uniform(0.7, 1.4)
+        self.fp = base * (1 + r.gauss(0, anchor_rng / 4))
+        self.rnd = random.Random(r.random())
+        self.t = time.time()
+        self.open = self.price = self._r(self.fp)
+        self.high = self.low = self.open
+
+    def _r(self, v):
+        t = self.tick_fn(v)
+        return round(round(v / t) * t, 2)
+
+    def step(self):
+        now = time.time()
+        dt = now - self.t
+        n = int(min(dt, 30))
+        if n < 1:
+            return
+        self.t = now - (dt - n)
+        for _ in range(n):
+            self.fp += (self.anchor - self.fp) * 0.003
+            self.fp *= 1 + self.rnd.gauss(0, self.sigma)
+        self.fp = min(max(self.fp, self.base * (1 - self.clamp)), self.base * (1 + self.clamp))
+        self.price = self._r(self.fp)
+        self.high, self.low = max(self.high, self.price), min(self.low, self.price)
+
+
+class _Stock(_Walk):
+    def __init__(self, code):
+        super().__init__("S" + code, _prev_close(code), _tick, anchor_rng=0.04, sigma=0.00035)
+        recent = _hist(code)[-20:]
+        self.avgv = sum(b["volume"] for b in recent) / len(recent)
+        self.vmult = _rng("vm", code, self.date).uniform(0.6, 1.6)
+        self.volume = int(self.avgv * self.vmult * _progress())
+        self.amount = self.volume * (self.open + self.price) / 2
+
+    def step(self):
+        super().step()
+        v = int(self.avgv * self.vmult * _progress())
+        if v > self.volume:
+            self.amount += (v - self.volume) * self.price
+            self.volume = v
+
+
+_WALKS = {}
+
+
+def _walk(key, factory):
+    with _lock:
+        w = _WALKS.get(key)
+        if w is None or w.date != today_date():
+            w = _WALKS[key] = factory()
+        w.step()
+        return w
+
+
+def _stock(code):
+    return _walk("S" + code, lambda: _Stock(code))
+
+
+# ---------- 종목 과거 데이터 ----------
+_HIST = {}
+
+
+def _base_price(code):
+    if code in KNOWN_PRICE:
+        return float(KNOWN_PRICE[code])
+    r = _rng("base", code)
+    return _round_px(math.exp(r.uniform(math.log(3000), math.log(400000))))
+
+
+def _hist(code):
+    """오늘 이전 일봉 약 4년치(오래된 순). 마지막 종가가 전일 종가"""
+    today = today_date()
+    with _lock:
+        h = _HIST.get(code)
+        if h and h[0] == today:
+            return h[1]
+        r = _rng("hv", code)
+        bars = _series("H" + code, _base_price(code), r.uniform(0.014, 0.03), 1000, _tick,
+                       vol_base=10 ** r.uniform(5.0, 6.8))
+        _HIST[code] = (today, bars)
+        return bars
+
+
+def _prev_close(code):
+    return _hist(code)[-1]["close"]
+
+
+def _shares(code):
+    return int(10 ** _rng("sh", code).uniform(7.3, 9.0))
+
+
+def _today_bar(code):
+    w = _stock(code)
+    return {"time": _dash(today_date()), "open": w.open, "high": w.high, "low": w.low,
+            "close": w.price, "volume": w.volume}
+
+
+# ---------- kis_client 대체 함수: 종목 ----------
+def get_quote(code):
+    with _lock:
+        w = _stock(code)
+        change = w.price - w.base
+        return {"code": code, "price": w.price, "change": change, "rate": round(change / w.base * 100, 2),
+                "open": w.open, "high": w.high, "low": w.low, "volume": float(w.volume), "amount": float(w.amount),
+                "sign": "2" if change > 0 else "5" if change < 0 else "3", "ts": _now().strftime("%H%M%S"), "live": True}
+
+
+def get_rest_quotes(codes):
+    out = {}
+    for c in codes:
+        q = get_quote(c)
+        q["live"], q["ts"] = False, None
+        out[c] = q
+    return out
+
+
+def get_history(code, start, end, period="D", adj="0"):
+    bars = list(_hist(code))
+    if end >= _compact(today_date()):
+        bars.append(_today_bar(code))
+    bars = [b for b in bars if start <= b["time"].replace("-", "") <= end]
+    return {"name": None, "bars": _agg(bars, period), "pages": 1}
+
+
+def get_sparks(codes):
+    return {c: [{"time": b["time"], "close": b["close"]} for b in _hist(c)[-21:]] for c in codes}
+
+
+def get_stock_info(code):
+    r = _rng("info", code)
+    w = _stock(code)
+    last = _hist(code)[-250:]
+    hi_b = max(last, key=lambda b: b["high"])
+    lo_b = min(last, key=lambda b: b["low"])
+    hi, lo = max(hi_b["high"], w.high), min(lo_b["low"], w.low)
+    shares = _shares(code)
+    eps = round(w.base / r.uniform(6, 45))
+    bps = round(w.base / r.uniform(0.4, 6))
+    return {
+        "sector": KNOWN_SECTOR.get(code) or SECTORS[int(r.random() * len(SECTORS))],
+        "base": w.base,
+        "w52_high": hi, "w52_high_date": _compact(datetime.strptime(hi_b["time"], "%Y-%m-%d")) if hi > w.high else _compact(today_date()),
+        "w52_low": lo, "w52_low_date": _compact(datetime.strptime(lo_b["time"], "%Y-%m-%d")) if lo < w.low else _compact(today_date()),
+        "amount": float(w.amount),
+        "market_cap_eok": float(round(w.price * shares / 1e8)),
+        "foreign_ratio": round(r.uniform(5, 45), 2),
+        "per": round(w.price / eps, 2), "pbr": round(w.price / bps, 2), "eps": float(eps), "bps": float(bps),
+        "listed_shares": float(shares),
+    }
+
+
+_INV = {}
+
+
+def _inv(code):
+    """일봉과 나란히 만든 투자자별 순매수(주)와 외국인 보유율 (최근 30거래일만 보유율 있음)"""
+    bars = _hist(code)
+    key = (code, bars[-1]["time"])
+    with _lock:
+        if key in _INV:
+            return _INV[key]
+        r = _rng("inv", code)
+        shares = _shares(code)
+        foreign, inst, indiv = [], [], []
+        for b in bars:
+            v = b["volume"]
+            f, o = int(v * r.uniform(-0.12, 0.12)), int(v * r.uniform(-0.10, 0.10))
+            foreign.append(f)
+            inst.append(o)
+            indiv.append(-(f + o) + int(v * r.gauss(0, 0.015)))
+        ratios = [None] * len(bars)
+        cur = r.uniform(8, 40)
+        for i in range(len(bars) - 1, len(bars) - 31, -1):
+            ratios[i] = round(min(max(cur, 0.1), 99.9), 2)
+            cur -= foreign[i] / shares * 100     # 하루 전 보유율 = 오늘 보유율 - 오늘 외국인 순매수 / 상장주식수
+        _INV[key] = (foreign, inst, indiv, ratios)
+        return _INV[key]
+
+
+def get_investor_daily(code, date):
+    bars = _hist(code)
+    foreign, inst, indiv, ratios = _inv(code)
+    idx = [i for i, b in enumerate(bars) if b["time"].replace("-", "") <= date]
+    rows = [{"date": bars[i]["time"], "close": bars[i]["close"], "individual": float(indiv[i]),
+             "foreign": float(foreign[i]), "institution": float(inst[i]), "foreign_ratio": ratios[i]}
+            for i in reversed(idx[-30:])]
+    return {"rows": rows, "market": "UN"}
+
+
+def get_nxt_quote(code):
+    w = _stock(code)
+    r = _rng("nxt", code, int(time.time() // 30))
+    p = _round_px(w.price * (1 + r.gauss(0, 0.002)))
+    return {"available": True, "price": p, "volume": float(int(w.volume * 0.03)),
+            "high": max(p, _round_px(p * 1.003)), "low": min(p, _round_px(p * 0.997)),
+            "base": w.base, "change": p - w.base, "rate": round((p - w.base) / w.base * 100, 2)}
+
+
+def get_expected(code):
+    n = _now()
+    m = n.hour * 60 + n.minute
+    if n.weekday() >= 5 or not (510 <= m < 540 or 920 <= m < 930):   # 08:30~09:00, 15:20~15:30
+        return {"available": False, "msg": "데모: 동시호가 시간(08:30~09:00, 15:20~15:30)에만 나와요"}
+    w = _stock(code)
+    p = _round_px(w.price * (1 + _rng("exp", code, int(time.time() // 5)).gauss(0, 0.003)))
+    return {"available": True, "price": p, "change": p - w.base, "rate": round((p - w.base) / w.base * 100, 2),
+            "volume": float(int(w.avgv * 0.02)), "vi": False}
+
+
+def get_stock_name(code):
+    return f"데모종목{code}"
+
+
+# ---------- kis_client 대체 함수: 지수·환율·시장 ----------
+_ISER = {}
+
+
+def _idx_series(key, last_close, vol, end_excl=None):
+    ck = (key, last_close, end_excl, today_date())
+    with _lock:
+        if ck not in _ISER:
+            if len(_ISER) > 50:
+                _ISER.clear()
+            _ISER[ck] = _series("I" + key, last_close, vol, 400, lambda v: 0.01, 0.0, end_excl)
+        return _ISER[ck]
+
+
+def _kr_walk(key):
+    return _walk("K" + key, lambda: _Walk("K" + key, KR_INDEX_BASE[key], lambda v: 0.01, anchor_rng=0.015, sigma=0.00006, clamp=0.1))
+
+
+def get_kr_indices(names=None):
+    names = names or {"kospi": "코스피", "kosdaq": "코스닥"}
+    out = []
+    for key in ("kospi", "kosdaq"):
+        w = _kr_walk(key)
+        hist = _idx_series(key, KR_INDEX_BASE[key], KR_INDEX_VOL[key])
+        change = round(w.price - w.base, 2)
+        rate = round(change / w.base * 100, 2)
+        r = _rng("breadth", key, today_date())
+        total = 960 if key == "kospi" else 1750
+        up_share = min(max(0.5 + rate / 6 + r.uniform(-0.06, 0.06), 0.08), 0.92)
+        up, down = int(total * up_share * 0.9), int(total * (1 - up_share) * 0.9)
+        year = hist[-250:]
+        yh, yl = max(year, key=lambda b: b["high"]), min(year, key=lambda b: b["low"])
+        out.append({
+            "key": key, "name": names[key], "price": w.price, "change": change, "rate": rate,
+            "closes": [b["close"] for b in hist[-17:]],
+            "detail": {"open": w.open, "high": w.high, "low": w.low, "up": float(up), "down": float(down),
+                       "flat": float(total - up - down), "upper": float(r.randint(0, 6)), "lower": float(r.randint(0, 3)),
+                       "amount_mil": float(int((12_000_000 if key == "kospi" else 8_000_000) * _progress())),
+                       "year_high": yh["high"], "year_high_date": _compact(datetime.strptime(yh["time"], "%Y-%m-%d")),
+                       "year_low": yl["low"], "year_low_date": _compact(datetime.strptime(yl["time"], "%Y-%m-%d"))},
+        })
+    return out
+
+
+def _us_last(key):
+    """미국 지수는 직전 거래일 종가 하나를 날짜로 고정 (장이 끝난 뒤 값처럼)"""
+    last_day = _prev_weekdays(1, today_date())[0]
+    chg = _rng("us", key, last_day).uniform(-0.015, 0.022)
+    return last_day, round(US_INDEX_BASE[key] * (1 + chg), 2)
+
+
+def get_us_indices(items=None):
+    names = {"dji": "다우", "spx": "S&P500", "comp": "나스닥", "sox": "필라델피아 반도체"}
+    out = []
+    for key in ("dji", "spx", "comp", "sox"):
+        last_day, last = _us_last(key)
+        bars = _idx_series(key, last, US_INDEX_VOL[key], end_excl=last_day + timedelta(days=1))
+        change = round(last - bars[-2]["close"], 2)
+        out.append({"key": key, "name": names[key], "price": last, "change": change,
+                    "rate": round(change / bars[-2]["close"] * 100, 2), "date": _compact(last_day),
+                    "closes": [b["close"] for b in bars[-17:]],
+                    "detail": {"open": bars[-1]["open"], "high": bars[-1]["high"], "low": bars[-1]["low"]}})
+    return out
+
+
+def get_index_history(key, start, end, period="D"):
+    kr_names = {"kospi": "코스피", "kosdaq": "코스닥"}
+    us_names = {"dji": "다우", "spx": "S&P500", "comp": "나스닥", "sox": "필라델피아 반도체"}
+    if key in KR_INDEX_BASE:
+        bars = _idx_series(key, KR_INDEX_BASE[key], KR_INDEX_VOL[key])
+        w = _kr_walk(key)
+        if end >= _compact(today_date()):
+            bars = bars + [{"time": _dash(today_date()), "open": w.open, "high": w.high, "low": w.low, "close": w.price, "volume": 0}]
+        name = kr_names[key]
+    elif key in US_INDEX_BASE:
+        last_day, last = _us_last(key)
+        bars = _idx_series(key, last, US_INDEX_VOL[key], end_excl=last_day + timedelta(days=1))
+        name = us_names[key]
+    else:
+        raise ValueError("지원하지 않는 지수예요.")
+    bars = [b for b in bars if start <= b["time"].replace("-", "") <= end]
+    return {"name": name, "bars": _agg(bars, period)}
+
+
+def get_qqq():
+    w = _walk("QQQ", lambda: _Walk("QQQ", 633.93, lambda v: 0.01, anchor_rng=0.02, sigma=0.00005, clamp=0.1))
+    change = round(w.price - w.base, 2)
+    return {"price": w.price, "change": change, "rate": round(change / w.base * 100, 2), "base": w.base,
+            "session": "데모", "market": "BAQ"}
+
+
+def get_fx():
+    w = _walk("FX", lambda: _Walk("FX", 1334.5, lambda v: 0.1, anchor_rng=0.004, sigma=0.00002, clamp=0.05))
+    change = round(w.price - w.base, 2)
+    return {"price": w.price, "change": change, "rate": round(change / w.base * 100, 2), "date": _compact(today_date())}
+
+
+_FLOW = {}
+
+
+def _flow(key, scale):
+    """투자자 순매수·프로그램매매처럼 시간이 지나며 천천히 쌓이는 값"""
+    with _lock:
+        today = today_date()
+        st = _FLOW.get(key)
+        if st is None or st["date"] != today:
+            r = _rng("flow", key, today)
+            st = _FLOW[key] = {"date": today, "v": r.gauss(0, scale), "t": time.time(), "rnd": random.Random(r.random())}
+        n = int(min(time.time() - st["t"], 60))
+        if n >= 1:
+            st["t"] += n
+            for _ in range(n):
+                st["v"] += st["rnd"].gauss(0, scale * 0.01)
+        return st["v"]
+
+
+def get_market_investor():
+    out = {"time": _now().strftime("%H:%M")}
+    for key, scale in (("kospi", 1800.0), ("kosdaq", 600.0)):
+        f, i = _flow(key + "f", scale), _flow(key + "i", scale * 0.6)
+        out[key] = {"foreign": round(f), "inst": round(i), "person": round(-(f + i) * 0.97 + _flow(key + "p", scale * 0.1))}
+    return out
+
+
+def get_program_trade():
+    t = (_now() - timedelta(minutes=1)).strftime("%H:%M")
+    out = {}
+    for key, scale in (("kospi", 1500.0), ("kosdaq", 500.0)):
+        arb, non = _flow(key + "a", scale * 0.1), _flow(key + "n", scale)
+        out[key] = {"total": round(arb + non), "arb": round(arb), "nonarb": round(non), "time": t}
+    return out
+
+
+# ---------- 연결·상태 (실제 접속은 하지 않음) ----------
+def get_status():
+    return {"phase": "mock", "mock": True, "ws_ready": True, "subscribed_codes": [], "sub_cap": None,
+            "priority_code": None, "blocked": [], "rest_speed": {}}
+
+
+def ensure_subscribed(code):
+    pass
+
+
+def set_priority(code):
+    pass
+
+
+def set_background(flag):
+    pass
+
+
+def _blocked(*args, **kwargs):
+    raise RuntimeError("데모 모드라서 KIS에 접속하지 않아요")
+
+
+# 데모 모드에서 브라우저가 쓸 로컬 파일 (평소에는 cdn.jsdelivr.net에서 받는 것들)
+CDN_PRETENDARD = "https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css"
+CDN_CHARTS = "https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"
+LOCAL_PRETENDARD = "/static/vendor/pretendard/pretendardvariable.css"
+LOCAL_CHARTS = "/static/vendor/lightweight-charts.standalone.production.js"
+VENDOR_FILES = ["static/vendor/lightweight-charts.standalone.production.js",
+                "static/vendor/pretendard/pretendardvariable.css",
+                "static/vendor/pretendard/woff2/PretendardVariable.woff2"]
+
+
+def localize_html(html):
+    """화면 파일이 부르는 외부 주소(CDN)를 로컬 파일 주소로 바꿈 -> 브라우저도 외부에 접속하지 않음"""
+    return html.replace(CDN_PRETENDARD, LOCAL_PRETENDARD).replace(CDN_CHARTS, LOCAL_CHARTS)
+
+
+def block_outbound():
+    """이 서버 프로세스의 외부 접속을 소켓 수준에서 막음 (127.0.0.1·localhost만 허용).
+    어떤 코드 경로(진단용 주소 포함)든 DNS 조회와 연결 시도 자체가 실패해요."""
+    import errno
+    import socket
+
+    def allowed(host):
+        h = (host.decode() if isinstance(host, bytes) else str(host or "")).lower()
+        return h in ("", "localhost", "::1", "0.0.0.0", "::") or h.startswith("127.")
+
+    def host_of(addr):
+        return addr[0] if isinstance(addr, tuple) else addr
+
+    orig_connect, orig_connect_ex, orig_gai = socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo
+
+    def connect(self, address):
+        if self.family in (socket.AF_INET, socket.AF_INET6) and not allowed(host_of(address)):
+            raise OSError(errno.ECONNREFUSED, f"데모 모드: 외부 접속 차단 ({host_of(address)})")
+        return orig_connect(self, address)
+
+    def connect_ex(self, address):
+        if self.family in (socket.AF_INET, socket.AF_INET6) and not allowed(host_of(address)):
+            return errno.ECONNREFUSED
+        return orig_connect_ex(self, address)
+
+    def getaddrinfo(host, *args, **kwargs):
+        if not allowed(host):
+            raise socket.gaierror(socket.EAI_NONAME, f"데모 모드: 외부 이름 조회 차단 ({host})")
+        return orig_gai(host, *args, **kwargs)
+
+    socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo = connect, connect_ex, getaddrinfo
+
+
+def install(kc):
+    """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
+    for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
+                 "get_nxt_quote", "get_expected", "get_stock_name", "get_kr_indices", "get_us_indices",
+                 "get_index_history", "get_qqq", "get_fx", "get_market_investor", "get_program_trade",
+                 "get_status", "ensure_subscribed", "set_priority", "set_background"):
+        setattr(kc, name, globals()[name])
+    kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)
+    kc.restart = lambda: print("[데모] 데모 모드라서 KIS 연결을 다시 시작하지 않아요", flush=True)
+    kc._get_access_token = _blocked
+    kc._get_approval_key = _blocked

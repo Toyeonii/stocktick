@@ -125,6 +125,17 @@ from flask import Flask, jsonify, request, Response
 
 import kis_client
 
+# 데모 모드: STOCKTICK_MOCK=1 이면 KIS에 접속하지 않고 가짜 시세로 동작 (회사처럼 KIS에 접속할 수 없는 곳에서 화면 작업용)
+MOCK = os.environ.get("STOCKTICK_MOCK", "").strip() == "1"
+if MOCK:
+    import mock_kis
+    mock_kis.install(kis_client)
+    mock_kis.block_outbound()   # 이 프로세스는 127.0.0.1 말고는 어디에도 접속하지 못하게 (진단용 주소를 열어도 안전)
+    for _rel in mock_kis.VENDOR_FILES:
+        if not os.path.exists(res_path(_rel)):
+            print(f"[데모] 경고: {_rel} 파일이 없어요. 차트·글꼴이 안 나올 수 있어요 (데모는 외부에서 내려받지 않고 이 파일을 써요).", flush=True)
+    print("[데모] 데모 모드로 시작해요. 모든 시세는 가상이고, 한국투자증권에는 접속하지 않아요.", flush=True)
+
 app = Flask(__name__, static_folder=res_path("static"))
 
 
@@ -155,7 +166,8 @@ def _load_master():
         print("[MASTER] 마스터를 못 받아 내장 stock_list.json으로 검색합니다.", flush=True)
 
 
-threading.Thread(target=_load_master, daemon=True).start()
+if not MOCK:   # 데모 모드는 종목 목록 내려받기도 하지 않고 내장 stock_list.json만 씀
+    threading.Thread(target=_load_master, daemon=True).start()
 
 
 def _norm(t):
@@ -522,7 +534,7 @@ def expected_debug():
 
 
 # ---------- 관심종목 그룹 (서버 파일에 저장: 브라우저/프로필이 바뀌어도 유지) ----------
-WATCH_FILE = app_path("watchlists.json")
+WATCH_FILE = app_path("watchlists_demo.json" if MOCK else "watchlists.json")   # 데모 목록은 실제 목록과 섞이지 않게 다른 파일
 
 
 def _valid_watchlists(d):
@@ -550,6 +562,8 @@ def watchlists():
             with open(WATCH_FILE, encoding="utf-8") as f:
                 return jsonify(json.load(f))
         except FileNotFoundError:
+            if MOCK:
+                return jsonify(mock_kis.DEFAULT_WATCHLISTS)   # 데모는 처음부터 종목이 채워져 있게
             return jsonify({})   # 아직 저장된 적 없음 -> 브라우저에 있던 목록을 올려 보내게 됨
         except Exception as e:
             return jsonify({"error": f"관심종목 파일을 읽지 못했어요: {e}"}), 500
@@ -961,6 +975,12 @@ def net_test():
     return jsonify(results)
 
 
+@app.route("/api/mode")
+def mode():
+    """화면에 DEMO 표시를 띄우기 위한 현재 실행 모드"""
+    return jsonify({"mock": MOCK})
+
+
 @app.route("/api/kis-status")
 def kis_status():
     """진단용: 웹소켓 연결 단계, 마지막 에러, 캐시 원본을 그대로 보여줌"""
@@ -983,7 +1003,10 @@ def service_worker():
 @app.route("/")
 def index():
     with open(res_path("index.html"), encoding="utf-8") as f:
-        return Response(f.read(), mimetype="text/html")
+        html = f.read()
+    if MOCK:
+        html = mock_kis.localize_html(html)   # CDN 주소를 로컬 파일로 바꿔 브라우저도 외부에 접속하지 않게
+    return Response(html, mimetype="text/html")
 
 
 kis_client.start_background()
@@ -1000,4 +1023,4 @@ if __name__ == "__main__":
     # debug=True의 자동 재시작 기능은 프로세스를 두 번 띄워서
     # KIS 웹소켓 세션도 두 번 생성되는 문제가 있어 reloader는 꺼둠.
     # 실행 파일에서는 디버그 모드를 끔 (오류 화면에 내부 정보가 노출되지 않게)
-    app.run(host="0.0.0.0", port=PORT, debug=not FROZEN, use_reloader=False)
+    app.run(host="127.0.0.1" if MOCK else "0.0.0.0", port=PORT, debug=not FROZEN, use_reloader=False)
