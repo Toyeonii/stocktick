@@ -50,6 +50,7 @@
   /* 왼쪽 영역: 위쪽(검색·지수·그룹 탭)은 고정, 종목 목록만 스크롤 */
   .side { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
   .side > * { flex: none; }
+  .side-split { display: none; }
   .side-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
   .side-scroll .list { flex: none; }
   .top {
@@ -138,6 +139,21 @@
   .ucell.qqq .ses { margin-left: 4px; font-size: 10.5px; color: var(--gold); }
   .ucell.qqq .qrow { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; }
   .usidx-note { margin-top: 6px; font-size: 10.5px; color: var(--faint); }
+  /* 시장 현황: 상승·보합·하락 종목 수 + 투자자 순매수 */
+  .mkt { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--panel); }
+  .mkt + .usidx-grid:not(:empty) { margin-top: 6px; }
+  .mkt-head { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--dim); }
+  .mkt-tabs { display: flex; gap: 2px; margin-left: auto; }
+  .mkt-tabs button {
+    font: inherit; font-size: 11px; padding: 1px 7px; border-radius: 6px; border: 0; cursor: pointer;
+    background: transparent; color: var(--faint);
+  }
+  .mkt-tabs button.on { background: var(--raised); color: var(--text); font-weight: 600; }
+  .mkt-time { font-size: 10.5px; color: var(--faint); }
+  .mkt-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-top: 6px; }
+  .mkt-row .k { font-size: 10.5px; color: var(--faint); }
+  .mkt-row .v { font-size: 13px; font-weight: 700; white-space: nowrap; }
+  .mkt-row .v small { font-size: 10.5px; font-weight: 600; }
   .groups { display: flex; gap: 6px; padding: 0 18px 10px; align-items: center; }
   .glist { display: flex; gap: 6px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .glist::-webkit-scrollbar { display: none; }
@@ -445,8 +461,20 @@
 
   /* ---------- 넓은 창: 왼쪽 목록 + 오른쪽 상세 ---------- */
   @media (min-width: 900px) {
-    body { display: grid; grid-template-columns: 300px minmax(0, 1fr); height: 100vh; overflow: hidden; }
+    body { display: grid; grid-template-columns: var(--side-w, 300px) minmax(0, 1fr); height: 100vh; overflow: hidden; }
     .side { height: 100vh; min-height: 0; border-right: 1px solid var(--line); }
+    /* 왼쪽 목록 | 상세 경계: 끌어서 폭 조절, 더블클릭하면 기본 폭 */
+    .side-split {
+      display: block; position: fixed; top: 0; bottom: 0; width: 12px; z-index: 20;
+      left: calc(var(--side-w, 300px) - 6px); cursor: col-resize;   /* 왼쪽 칸의 오른쪽 테두리 위 */
+    }
+    .side-split::after {
+      content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%);
+      background: transparent; transition: background .15s;
+    }
+    .side-split:hover::after, body.side-resizing .side-split::after { background: var(--gold); }
+    body.side-resizing { cursor: col-resize; user-select: none; }
+    body.side-resizing iframe, body.side-resizing .chart-box { pointer-events: none; }
     .detail { position: relative; inset: auto; z-index: auto; display: block; height: 100vh; }
     .detail-backdrop, .d-close { display: none; }
     .detail-panel {
@@ -491,6 +519,7 @@
 </head>
 <body>
 
+<div class="side-split" id="sideSplit" title="끌어서 폭 조절 · 더블클릭하면 기본 폭"></div>
 <aside class="side">
   <header class="top">
     <div class="brand-row">
@@ -513,6 +542,13 @@
 
   <div class="usidx" id="usIdx" hidden>
     <div class="usidx-grid" id="krIdxGrid"></div>
+    <div class="mkt num" id="mktBox" hidden>
+      <div class="mkt-head">시장 현황 <span class="mkt-time" id="mktTime"></span>
+        <div class="mkt-tabs" id="mktTabs"><button data-m="kospi">코스피</button><button data-m="kosdaq">코스닥</button></div>
+      </div>
+      <div class="mkt-row" id="mktBreadth"></div>
+      <div class="mkt-row" id="mktInv"></div>
+    </div>
     <div class="usidx-grid" id="usIdxGrid"></div>
     <div class="ucell qqq num" id="qqqCell" hidden title="나스닥100을 따라가는 ETF. 한국 낮에는 주간거래, 저녁에는 프리마켓, 밤에는 정규장 가격이에요">
       <div class="nm">나스닥100 <b>QQQ</b> <span class="ses" id="qqqSes"></span></div>
@@ -889,7 +925,7 @@ function renderList() {
   $("list").innerHTML = watchlist.map(item => `
     <li class="row${item.code === sel ? " sel" : ""}" id="row-${item.code}" data-code="${item.code}" tabindex="0">
       <div class="r-name">
-        <div class="nm">${esc(item.name)}</div>
+        <div class="nm" title="${esc(item.name)}">${esc(item.name)}</div>
         <div class="cd num"><span>${item.code}</span>${marketSpan(item.market)}</div>
       </div>
       <div class="r-spark-box">
@@ -924,7 +960,9 @@ function staleTag() {
   const open = now.getDay() >= 1 && now.getDay() <= 5 && min >= 540 && min < 1200;
   return open
     ? `<span class="tag-close" title="실시간 구독 한도 때문에 5초마다 조회한 값이에요">지연</span>`
-    : `<span class="tag-close">종가</span>`;
+    : `<span class="tag-close" title="${now.getDay() >= 1 && now.getDay() <= 5 && min >= 480 && min < 540
+        ? "개장 전이라 오늘 기준가(전일 정규장 종가)예요"
+        : "KRX 애프터마켓(20:00 마감)까지 반영된 마지막 체결가예요. 정규장 종가와 다를 수 있고, ETF·ETN은 정규장 종가예요"}">종가</span>`;
 }
 function applyQuoteToRow(q, animate) {
   const priceEl = $(`price-${q.code}`), chEl = $(`change-${q.code}`), row = $(`row-${q.code}`);
@@ -1894,9 +1932,15 @@ function renderNxt() {
   const ses = nxtSession();
   const q = chartState && lastQuotes[chartState.code];
   if (!ses || !nxtData || !nxtData.available || !q || !q.price) { line.hidden = true; return; }
-  const basePrice = ses.useChange ? q.price - (q.change || 0) : q.price;
-  if (!basePrice) { line.hidden = true; return; }
-  const diff = nxtData.price - basePrice, rate = diff / basePrice * 100;
+  // KIS가 준 NXT 등락(기준가 = 전일 정규장 종가 대비)을 그대로 씀. 예전에 저장된 캐시처럼 값이 없을 때만 직접 계산
+  let diff, rate;
+  if (nxtData.base && nxtData.change != null && nxtData.rate != null) {
+    diff = nxtData.change; rate = nxtData.rate;
+  } else {
+    const basePrice = ses.useChange ? q.price - (q.change || 0) : q.price;
+    if (!basePrice) { line.hidden = true; return; }
+    diff = nxtData.price - basePrice; rate = diff / basePrice * 100;
+  }
   const d = dirOf(diff);
   $("nxtLabel").textContent = ses.label;
   $("nxtPrice").textContent = fmtNum(nxtData.price);
@@ -2077,6 +2121,7 @@ async function loadKrIndices() {
     if (!Array.isArray(list) || !list.some(i => i.price)) return;
     list.forEach(i => { i.kind = "kr"; });
     $("krIdxGrid").innerHTML = list.map(i => idxCell(i, i.name)).join("");
+    renderMarket();
     // 지수 차트를 보고 있으면 헤더와 마지막 봉도 갱신
     const cur = chartState && chartState.kind === "index" && list.find(i => i.key === chartState.code);
     if (cur) { renderIndexQuote(cur); updateIndexBar(cur); }
@@ -2090,6 +2135,57 @@ function krIndexLoop() {
   setTimeout(krIndexLoop, open ? 10000 : 60000);
 }
 krIndexLoop();
+
+// ---------- 시장 현황 (상승·보합·하락 종목 수는 국내 지수 응답에서, 투자자 순매수는 1분마다) ----------
+const MKT_KEY = "stocktick_mkt_tab";
+let mktTab = localStorage.getItem(MKT_KEY) === "kosdaq" ? "kosdaq" : "kospi";
+let mktInv = null;
+function mktCell(label, html) { return `<div><div class="k">${label}</div><div class="v">${html}</div></div>`; }
+function eokText(v) {
+  if (v == null) return `<span class="flat">-</span>`;
+  const d = dirOf(v);
+  return `<span class="${d}">${v > 0 ? "+" : ""}${fmtNum(v)}억</span>`;
+}
+function renderMarket() {
+  const box = $("mktBox");
+  document.querySelectorAll("#mktTabs button").forEach(b => b.classList.toggle("on", b.dataset.m === mktTab));
+  const d = idxData[mktTab] && idxData[mktTab].detail;
+  const hasBreadth = d && (d.up || d.down || d.flat);
+  $("mktBreadth").innerHTML = hasBreadth
+    ? mktCell("상승", `<span class="up">${fmtNum(d.up)}<small>(${fmtNum(d.upper || 0)})</small></span>`)
+      + mktCell("보합", `<span class="flat">${fmtNum(d.flat)}</span>`)
+      + mktCell("하락", `<span class="down">${fmtNum(d.down)}<small>(${fmtNum(d.lower || 0)})</small></span>`)
+    : mktCell("상승", "-") + mktCell("보합", "-") + mktCell("하락", "-");
+  const inv = mktInv && mktInv[mktTab];
+  const hasInv = inv && (inv.foreign || inv.inst || inv.person);   // 개장 전에는 모두 0
+  $("mktInv").innerHTML = mktCell("외국인", hasInv ? eokText(inv.foreign) : "-")
+    + mktCell("기관", hasInv ? eokText(inv.inst) : "-") + mktCell("개인", hasInv ? eokText(inv.person) : "-");
+  $("mktTime").textContent = hasInv && mktInv.time ? mktInv.time : "";
+  $("mktTime").title = "투자자 순매수는 거래소 잠정치라 몇 분 간격으로 바뀌어요";
+  box.hidden = !hasBreadth && !hasInv;
+}
+$("mktTabs").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b) return;
+  mktTab = b.dataset.m;
+  try { localStorage.setItem(MKT_KEY, mktTab); } catch (err) {}
+  renderMarket();
+});
+async function loadMarketInvestor() {
+  try {
+    const r = await fetch("/api/market-investor");
+    if (!r.ok) return;
+    const d = await r.json();
+    if (d && !d.error) { mktInv = d; renderMarket(); }
+  } catch (e) { /* 없어도 나머지 동작에 지장 없음 */ }
+}
+// 평일 09:00~16:00은 1분마다, 그 밖에는 5분마다 (장 마감 후에는 서버가 파일에 저장해 둔 값을 줌)
+function marketLoop() {
+  loadMarketInvestor();
+  const now = getKST(), min = now.getHours() * 60 + now.getMinutes();
+  const open = now.getDay() >= 1 && now.getDay() <= 5 && min >= 540 && min < 960;
+  setTimeout(marketLoop, open ? 60000 : 300000);
+}
+marketLoop();
 
 async function loadUsIndices() {
   try {
@@ -2160,6 +2256,40 @@ setInterval(loadQqq, 60000);
   // 창이 작아져서 저장된 폭이 절반을 넘으면 맞춰 줄임
   addEventListener("resize", () => {
     const cur = parseInt(main.style.getPropertyValue("--info-w"));
+    if (cur && cur !== clampW(cur)) apply(clampW(cur));
+  });
+})();
+
+// ---------- 왼쪽 목록 | 상세 경계 끌어서 폭 조절 ----------
+(() => {
+  const split = $("sideSplit"), body = document.body;
+  const KEY = "stocktick_side_w", MIN = 260, DEF = 300;
+  const clampW = w => Math.round(Math.max(MIN, Math.min(w, 560, innerWidth * 0.45)));
+  const apply = w => body.style.setProperty("--side-w", w + "px");
+  try { const saved = Number(localStorage.getItem(KEY)); if (saved >= MIN) apply(clampW(saved)); } catch (e) {}
+  let dragging = false;
+  split.addEventListener("pointerdown", e => {
+    dragging = true; split.setPointerCapture(e.pointerId);
+    body.classList.add("side-resizing"); e.preventDefault();
+  });
+  split.addEventListener("pointermove", e => {
+    if (dragging) apply(clampW(e.clientX));
+  });
+  const end = () => {
+    if (!dragging) return;
+    dragging = false; body.classList.remove("side-resizing");
+    const w = parseInt(body.style.getPropertyValue("--side-w")) || DEF;
+    try { localStorage.setItem(KEY, String(w)); } catch (e) {}
+  };
+  split.addEventListener("pointerup", end);
+  split.addEventListener("pointercancel", end);
+  split.addEventListener("dblclick", () => {
+    body.style.removeProperty("--side-w");
+    try { localStorage.removeItem(KEY); } catch (e) {}
+  });
+  // 창이 작아져서 저장된 폭이 너무 넓으면 맞춰 줄임
+  addEventListener("resize", () => {
+    const cur = parseInt(body.style.getPropertyValue("--side-w"));
     if (cur && cur !== clampW(cur)) apply(clampW(cur));
   });
 })();

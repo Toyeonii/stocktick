@@ -129,7 +129,7 @@ app = Flask(__name__, static_folder=res_path("static"))
 
 
 # 2초·10초·1분마다 자동으로 오는 갱신 요청. KIS 호출 순서에서 화면 요청(차트·종목 정보 등)보다 뒤로 미룸
-_BACKGROUND_PATHS = ("/api/quotes", "/api/kr-indices", "/api/us-indices", "/api/sparks")
+_BACKGROUND_PATHS = ("/api/quotes", "/api/kr-indices", "/api/us-indices", "/api/sparks", "/api/market-investor")
 
 
 @app.before_request
@@ -437,6 +437,47 @@ def multi_quote_debug():
                              "누적거래대금": o.get("acml_tr_pbmn")}
     except Exception as e:
         out["비교용 단일 시세"] = {"error": f"{type(e).__name__}: {e}"}
+    return jsonify(out)
+
+
+@app.route("/api/market-investor")
+def market_investor():
+    """시장 현황용 코스피·코스닥 투자자 순매수(억원). 상승·하락 종목 수는 /api/kr-indices의 detail에 있음"""
+    try:
+        return jsonify(kis_client.get_market_investor())
+    except Exception as e:
+        return jsonify({"error": f"투자자 동향 조회 실패: {e}"}), 502
+
+
+@app.route("/api/market-debug")
+def market_debug():
+    """[확인용] 시장 현황: 상승·보합·하락 종목 수(업종 현재지수 응답) + 시장별 투자자 순매수
+    투자자 동향은 시장/업종 코드 조합을 정확히 몰라서 후보 몇 개를 함께 조회"""
+    out = {"확인시각": time.strftime("%H:%M:%S")}
+    breadth_keys = {"상승": "ascn_issu_cnt", "상한": "uplm_issu_cnt", "보합": "stnr_issu_cnt",
+                    "하락": "down_issu_cnt", "하한": "lslm_issu_cnt", "지수": "bstp_nmix_prpr", "거래대금": "acml_tr_pbmn"}
+    for name, code in (("코스피", "0001"), ("코스닥", "1001")):
+        try:
+            status, body = kis_client._fetch_kr_index_raw(code)
+            o = body.get("output") or {}
+            out[f"종목수 {name}"] = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": body.get("msg1"),
+                                   **{k: o.get(f) for k, f in breadth_keys.items()},
+                                   "issu 들어간 필드": {k: v for k, v in o.items() if "issu" in k}}
+        except Exception as e:
+            out[f"종목수 {name}"] = {"error": f"{type(e).__name__}: {e}"}
+    inv_keys = {"외국인 순매수대금": "frgn_ntby_tr_pbmn", "기관 순매수대금": "orgn_ntby_tr_pbmn",
+                "개인 순매수대금": "prsn_ntby_tr_pbmn", "외국인 순매수수량": "frgn_ntby_qty"}
+    for market, sector in (("999", "S001"), ("KSP", "0001"), ("KSQ", "1001"), ("0001", "0001"), ("1001", "1001")):
+        key = f"투자자 {market}/{sector}"
+        try:
+            status, body = kis_client._fetch_market_investor_raw(market, sector)
+            o = body.get("output")
+            first = (o[0] if isinstance(o, list) and o else o) or {}
+            out[key] = {"http": status, "rt_cd": body.get("rt_cd"), "msg_cd": body.get("msg_cd"), "msg1": body.get("msg1"),
+                        "행수": len(o) if isinstance(o, list) else None,
+                        **{k: first.get(f) for k, f in inv_keys.items()}, "첫 행 전체": first}
+        except Exception as e:
+            out[key] = {"error": f"{type(e).__name__}: {e}"}
     return jsonify(out)
 
 

@@ -812,7 +812,7 @@ def _fetch_price_raw(code, market):
 
 
 def get_nxt_quote(code):
-    """NXT 현재가 -> {"available": True, "price", "volume", "high", "low"} 또는 {"available": False, "msg"}"""
+    """NXT 현재가 -> {"available": True, "price", "volume", "high", "low", "base", "change", "rate"} 또는 {"available": False, "msg"}"""
     frozen = closed_cache_get("nxt", code)
     if frozen:
         return frozen
@@ -826,8 +826,12 @@ def get_nxt_quote(code):
     if status != 200 or body.get("rt_cd") != "0" or not price:
         data = {"available": False, "msg": body.get("msg1")}   # NXT 미거래 종목 등
     else:
+        # base·change·rate: KIS가 계산한 기준가(전일 정규장 종가)와 그 대비 등락. 부호 포함
+        # (11/30 08:11 실측: 기준가 821000, 전일대비 17000, 등락률 2.07 -> 날짜가 바뀐 직후에도 KIS 값이 정확)
         data = {"available": True, "price": price, "volume": _num(out.get("acml_vol")),
-                "high": _num(out.get("stck_hgpr")), "low": _num(out.get("stck_lwpr"))}
+                "high": _num(out.get("stck_hgpr")), "low": _num(out.get("stck_lwpr")),
+                "base": _num(out.get("stck_sdpr")), "change": _num(out.get("prdy_vrss")),
+                "rate": _num(out.get("prdy_ctrt"))}
     NXT_CACHE[code] = {"data": data, "fetched_at": now}
     if status == 200 and body.get("rt_cd") == "0":   # NXT 미거래 종목(available False)도 저장, 일시 오류는 저장 안 함
         closed_cache_put("nxt", code, data)
@@ -909,6 +913,13 @@ def _fetch_kr_index_raw(code):
                     {"FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": code})
 
 
+def _fetch_market_investor_raw(market, sector):
+    """시장별 투자자매매동향(시세)(FHPTJ04030000): 외국인·개인·기관 순매수 수량/대금
+    KIS 공식 예제(examples_llm/domestic_stock/inquire_investor_time_by_market) 기준. 예제 값: 999 / S001"""
+    return _kis_get("FHPTJ04030000", "/uapi/domestic-stock/v1/quotations/inquire-investor-time-by-market",
+                    {"FID_INPUT_ISCD": market, "FID_INPUT_ISCD_2": sector})
+
+
 def _fetch_kr_index_daily_raw(code, start, end):
     """국내주식업종기간별시세(FHKUP03500100)"""
     return _kis_get("FHKUP03500100", "/uapi/domestic-stock/v1/quotations/inquire-daily-indexchartprice",
@@ -983,6 +994,44 @@ def get_kr_indices():
         KR_INDEX_CACHE.update(data=result, fetched_at=now)
         if all(i["price"] and i["closes"] for i in result):
             closed_cache_put("kr_indices", None, result)
+    return result
+
+
+# ---------- 시장별 투자자 순매수 (시장 현황) ----------
+# 시장/업종 코드는 11/30 실측으로 확정: KSP/0001 = 코스피, KSQ/1001 = 코스닥 (0001/0001 등은 오류 없이 0만 옴)
+# 금액 단위 백만원 (11/30 09:07 네이버 증권과 비교: 외국인 240429 -> +2,404억 vs 네이버 +2,348억)
+MARKET_INVESTOR_CODES = [("kospi", "KSP", "0001"), ("kosdaq", "KSQ", "1001")]
+MARKET_INV_CACHE = {"data": None, "fetched_at": 0.0}
+MARKET_INV_TTL = 50
+
+
+def get_market_investor():
+    """{"kospi": {"foreign", "inst", "person"}, "kosdaq": {...}, "time": "HH:MM"} 금액은 억원. 실패한 시장은 None"""
+    frozen = closed_cache_get("market_inv")
+    if frozen:
+        return frozen
+    now = time.time()
+    if MARKET_INV_CACHE["data"] and now - MARKET_INV_CACHE["fetched_at"] < MARKET_INV_TTL:
+        return MARKET_INV_CACHE["data"]
+    result = {"time": datetime.now(KST).strftime("%H:%M")}
+    ok = True
+    for key, market, sector in MARKET_INVESTOR_CODES:
+        try:
+            status, body = _fetch_market_investor_raw(market, sector)
+            o = body.get("output")
+            o = (o[0] if isinstance(o, list) and o else o) or {}
+            if status != 200 or body.get("rt_cd") != "0":
+                raise RuntimeError(f"HTTP {status} [{body.get('msg_cd')}] {body.get('msg1')}")
+            to_eok = lambda f: round((_num(o.get(f)) or 0.0) / 100)   # 백만원 -> 억원
+            result[key] = {"foreign": to_eok("frgn_ntby_tr_pbmn"), "inst": to_eok("orgn_ntby_tr_pbmn"),
+                           "person": to_eok("prsn_ntby_tr_pbmn")}
+        except Exception as e:
+            print(f"[KIS REST] 시장 투자자 동향 조회 실패 ({key}): {type(e).__name__}: {e}", flush=True)
+            result[key] = None
+            ok = False
+    MARKET_INV_CACHE.update(data=result, fetched_at=now)
+    if ok and any(any(v for v in result[k].values()) for k, _, _ in MARKET_INVESTOR_CODES):
+        closed_cache_put("market_inv", None, result)
     return result
 
 
