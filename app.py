@@ -649,7 +649,7 @@ def index_history():
     start = request.args.get("start", "")
     end = request.args.get("end", "") or kis_client.today_kst()
     period = request.args.get("period", "D").upper()
-    if not (re.fullmatch(r"\d{8}", start) and re.fullmatch(r"\d{8}", end)) or start > end or period not in ("D", "W", "M"):
+    if not (re.fullmatch(r"\d{8}", start) and re.fullmatch(r"\d{8}", end)) or start > end or period not in ("D", "W", "M", "Y"):
         return jsonify({"error": "기간 형식이 올바르지 않아요."}), 400
     try:
         return jsonify(kis_client.get_index_history(key, start, end, period))

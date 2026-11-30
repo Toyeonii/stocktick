@@ -501,8 +501,30 @@
   .seg.ma button.on { box-shadow: none; }
   .ma-info { font-size: 11.5px; color: var(--dim); min-height: 17px; margin-bottom: 4px; display: flex; flex-wrap: wrap; gap: 2px 14px; }
   .ma-info b { color: var(--text); font-weight: 600; margin-left: 4px; }
-  .ohlc { font-size: 11.5px; color: var(--dim); min-height: 17px; margin: 4px 0 6px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  /* 시·고·저·종·거래량: 폭이 모자라면 항목 단위로 줄바꿈 (예전에는 한 줄로 두고 ...으로 잘렸음) */
+  .ohlc { font-size: 11.5px; color: var(--dim); min-height: 17px; margin: 4px 0 6px; display: flex; flex-wrap: wrap; gap: 2px 0; }
+  .ohlc .oh-d { margin-right: 14px; white-space: nowrap; }
+  .ohlc .oh-i { white-space: nowrap; }   /* "시 182,200"이 중간에서 끊기지 않게 */
   .ohlc b { color: var(--text); font-weight: 600; margin: 0 12px 0 4px; }
+  .date-toggle { display: none; }
+  /* 폰 세로: 차트 위 컨트롤이 7줄이라 화면의 1/4을 차지했음 -> 줄 수를 줄이고 차트를 키움 */
+  @media (max-width: 480px) {
+    .ctrl-row { gap: 6px; margin-bottom: 8px; }
+    .seg button { padding: 6px 8px; font-size: 12px; }              /* 기간 버튼과 일·주·월이 한 줄에 들어가게 */
+    .seg.ma button { padding: 6px 7px; }
+    .date-toggle { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 32px; margin-left: auto; border: 0; border-radius: 10px; background: var(--bg); color: var(--dim); cursor: pointer; }
+    .date-toggle[aria-expanded="true"] { color: var(--gold); }
+    .date-row { display: none; flex-basis: 100%; margin-left: 0; }      /* 날짜 입력줄은 달력 버튼을 눌렀을 때만 */
+    .ctrl-row.dates-open .date-row { display: flex; }
+    /* 시·고·저·종·거래량과 이평 값: 줄을 차지하지 않고 차트 위에 겹쳐서, 차트를 짚고 있는 동안만 보임 */
+    .ohlc, .ma-info { height: 0; min-height: 0; margin: 0; overflow: visible; position: relative; z-index: 4; pointer-events: none; opacity: 0; transition: opacity .12s; }
+    .ohlc { top: 6px; padding-left: 6px; align-content: flex-start; }
+    .ma-info { top: 42px; padding-left: 6px; }
+    .chart-col.xh .ohlc, .chart-col.xh .ma-info { opacity: 1; }
+    .ohlc .oh-i, .ohlc .oh-d, .ma-info > span { background: rgba(18, 21, 31, .84); border-radius: 3px; padding: 0 3px; }
+    .ohlc b { margin-right: 6px; }
+    .chart-col .chart-box { height: clamp(340px, 48vh, 460px); }
+  }
   .chart-box { position: relative; flex: 1 1 auto; min-height: 240px; }
   .chart-msg {
     position: absolute; inset: 0; z-index: 2; display: none;
@@ -704,6 +726,7 @@
               <button data-p="D" class="on">일</button>
               <button data-p="W">주</button>
               <button data-p="M">월</button>
+              <button data-p="Y">년</button>
             </div>
             <div class="seg ma" id="maSeg">
               <span class="lbl">이평</span>
@@ -712,6 +735,7 @@
               <button data-n="60" style="--c:#f48416">60</button>
               <button data-n="120" style="--c:#9e5ccd">120</button>
             </div>
+            <button class="date-toggle" id="dateToggle" type="button" aria-expanded="false" aria-label="날짜로 기간 직접 설정" title="날짜로 기간 직접 설정"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg></button>
             <div class="date-row">
               <input type="date" id="startDate" aria-label="시작일">
               <span class="tilde">~</span>
@@ -1366,6 +1390,7 @@ function ensureChart() {
   chart.subscribeCrosshairMove(param => {
     const key = param.time ? tkey(param.time) : null;
     hoverTime = key;
+    chartBox.parentElement.classList.toggle("xh", key !== null);   // 폰: 차트를 짚고 있을 때만 범례를 보여줌
     const bar = key ? chartState?.bars.find(b => b.time === key) : chartState?.bars.at(-1);
     renderOhlc(bar);
     renderMAInfo(bar?.time);
@@ -1415,7 +1440,8 @@ function chartNum(v) {
 }
 function renderOhlc(b) {
   if (!b) { ohlcEl.textContent = ""; return; }
-  ohlcEl.innerHTML = `${b.time}　　시<b>${chartNum(b.open)}</b>고<b>${chartNum(b.high)}</b>저<b>${chartNum(b.low)}</b>종<b>${chartNum(b.close)}</b>량<b>${fmtNum(b.volume)}</b>`;
+  const it = (label, v) => `<span class="oh-i">${label}<b>${v}</b></span>`;
+  ohlcEl.innerHTML = `<span class="oh-d">${b.time}</span>${it("시", chartNum(b.open))}${it("고", chartNum(b.high))}${it("저", chartNum(b.low))}${it("종", chartNum(b.close))}${it("량", fmtNum(b.volume))}`;
 }
 
 // 기준가 대비 색 (시가/고가/저가를 증권사 앱처럼 빨강/파랑으로)
@@ -2037,10 +2063,24 @@ $("quickRange").addEventListener("click", e => {
   endInput.value = kstDate();
   loadHistory();
 });
+var rangeBeforeYear = null;   // 연봉으로 바꾸기 전의 조회 기간 (일·주·월로 돌아올 때 복원)
 $("periodSeg").addEventListener("click", e => {
   const btn = e.target.closest("button"); if (!btn || !chartState) return;
+  const prev = currentPeriod, next = btn.dataset.p;
+  const quicks = document.querySelectorAll("#quickRange button");
+  if (next === "Y" && prev !== "Y") {
+    // 연봉은 기간이 짧으면 봉이 0~1개라서, 20년으로 넓혀서 조회 (KIS에 있는 만큼만 옴)
+    const on = document.querySelector("#quickRange button.on");
+    rangeBeforeYear = { start: startInput.value, end: endInput.value, months: on ? on.dataset.months : null };
+    startInput.value = kstDate(240); endInput.value = kstDate();
+    quicks.forEach(b => b.classList.remove("on"));
+  } else if (prev === "Y" && next !== "Y" && rangeBeforeYear) {
+    startInput.value = rangeBeforeYear.start; endInput.value = rangeBeforeYear.end;
+    quicks.forEach(b => b.classList.toggle("on", b.dataset.months === rangeBeforeYear.months));
+    rangeBeforeYear = null;
+  }
   document.querySelectorAll("#periodSeg button").forEach(b => b.classList.toggle("on", b === btn));
-  chartState.period = currentPeriod = btn.dataset.p;
+  chartState.period = currentPeriod = next;
   loadHistory();
 });
 $("maSeg").addEventListener("click", e => {
@@ -2409,6 +2449,10 @@ function makeFold(btnId, targetId, key) {
 }
 makeFold("mktFold", "mktBox", "stocktick_fold_mkt");
 makeFold("usToggle", "usMore", "stocktick_fold_us");
+$("dateToggle").addEventListener("click", () => {   // 폰: 날짜로 기간 직접 설정하는 줄을 여닫음
+  const open = document.querySelector(".ctrl-row").classList.toggle("dates-open");
+  $("dateToggle").setAttribute("aria-expanded", String(open));
+});
 
 // ---------- 시장 현황 (상승·보합·하락 종목 수는 국내 지수 응답에서, 투자자 순매수는 1분마다) ----------
 const MKT_KEY = "stocktick_mkt_tab";
@@ -2647,7 +2691,7 @@ async function printChart() {
   const img = await captureChartForPrint();
   const chEl = $("dChange");
   const chCls = chEl.classList.contains("up") ? "pa-up" : chEl.classList.contains("down") ? "pa-down" : "";
-  const periodName = { D: "일봉", W: "주봉", M: "월봉" }[chartState.period] || "";
+  const periodName = { D: "일봉", W: "주봉", M: "월봉", Y: "연봉" }[chartState.period] || "";
   const maText = MA_DEFS.filter(d => maOn.includes(d.n)).map(d => d.n).join("/") || "없음";
   const now = getKST(), p2 = n => String(n).padStart(2, "0");
   const stamp = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`;
