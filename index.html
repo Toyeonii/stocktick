@@ -1273,13 +1273,19 @@ $("list").addEventListener("keydown", e => {
 
 // 실시간 체결이 아닌 값 표시: KRX가 열려 있는 시간(평일 09:00~20:00, 애프터마켓 포함)에는 '지연'(5초마다 조회), 그 밖에는 '종가'
 function staleTag() {
-  const now = getKST(), min = now.getHours() * 60 + now.getMinutes();
-  const open = now.getDay() >= 1 && now.getDay() <= 5 && min >= 540 && min < 1200;
-  return open
-    ? `<span class="tag-close" title="실시간 구독 한도 때문에 5초마다 조회한 값이에요">지연</span>`
-    : `<span class="tag-close" title="${now.getDay() >= 1 && now.getDay() <= 5 && min >= 480 && min < 540
-        ? "개장 전이라 오늘 기준가(전일 정규장 종가)예요"
-        : "KRX 애프터마켓(20:00 마감)까지 반영된 마지막 체결가예요. 정규장 종가와 다를 수 있고, ETF·ETN은 정규장 종가예요"}">종가</span>`;
+  const now = getKST(), wk = now.getDay() >= 1 && now.getDay() <= 5, min = now.getHours() * 60 + now.getMinutes();
+  const open = wk && min >= 540 && min < 1200;
+  // 장 마감 동시호가(15:20~15:30)에는 체결이 없어서 실시간 체결이 오지 않음 -> 그 사실을 그대로 보여줌
+  if (wk && min >= 920 && min < 930) return `<span class="tag-close" title="장 마감 동시호가(15:20~15:30)에는 체결이 없어서 실시간 체결가가 오지 않아요. 5초마다 조회한 마지막 체결가예요">동시호가</span>`;
+  if (open) {
+    const why = min >= 930
+      ? "정규장이 끝난 뒤(애프터마켓)에는 실시간 체결이 오지 않아서 5초마다 조회한 값이에요"
+      : "실시간 체결이 아직 서버에 오지 않아서 5초마다 조회한 값이에요. 서버를 막 켰거나, 체결이 드문 종목이거나, 실시간 구독 한도(약 40개)를 넘은 종목일 때 이렇게 보여요";
+    return `<span class="tag-close" title="${why}">지연</span>`;
+  }
+  return `<span class="tag-close" title="${wk && min >= 480 && min < 540
+      ? "개장 전이라 오늘 기준가(전일 정규장 종가)예요"
+      : "KRX 애프터마켓(20:00 마감)까지 반영된 마지막 체결가예요. 정규장 종가와 다를 수 있고, ETF·ETN은 정규장 종가예요"}">종가</span>`;
 }
 function applyQuoteToRow(q, animate) {
   if (listSrc === "NXT") return;   // NXT 보기에서는 목록에 NXT 시세만 표시
