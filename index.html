@@ -253,17 +253,16 @@
   .pill.up { background: var(--up-soft); color: var(--up); }
   .pill.down { background: var(--down-soft); color: var(--down); }
 
-  /* 삭제 버튼: 스파크라인 자리에 겹쳐 있다가 마우스를 올리면 나타남 (터치 기기는 작게 항상 표시) */
+  /* 삭제 버튼: 종목명 줄 끝(K 배지 옆)에 작게. 마우스를 올린 행에서만 보이고, 막대·가격은 가리지 않음 */
   .r-del {
-    position: absolute; top: -4px; left: -6px;   /* 터치 화면: 최신 값이 있는 오른쪽 끝을 가리지 않게 왼쪽 위에 */
-    background: var(--raised); border: 1px solid var(--line); padding: 0; cursor: pointer;
-    color: var(--dim); font-size: 14px; line-height: 1; width: 20px; height: 20px; border-radius: 50%;
+    flex: none; display: inline-grid; place-items: center; width: 18px; height: 18px; margin-left: 2px; padding: 0;
+    background: none; border: 0; border-radius: 4px; cursor: pointer;
+    color: var(--faint); font-size: 15px; font-weight: 400; line-height: 1;
   }
-  .r-del:hover { color: var(--text); border-color: var(--dim); }
+  .r-del:hover { color: #fff; background: var(--up); }
   @media (hover: hover) {
-    .r-del { top: 50%; right: auto; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; font-size: 17px; opacity: 0; transition: opacity .15s; }
+    .r-del { opacity: 0; transition: opacity .15s; }
     .row:hover .r-del, .r-del:focus-visible { opacity: 1; }
-    .row:hover .r-spark { opacity: .15; }
   }
 
   .empty { text-align: center; color: var(--dim); padding: 64px 24px 40px; font-size: 14px; line-height: 1.7; }
@@ -379,9 +378,9 @@
   .r-name .nm-t { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
   .mk, .hd, .r-cndl, .r-vol, .r-chg { display: none; }
   .list.broker { padding: 0 4px; }
-  .list.broker .row { grid-template-columns: minmax(0, 1fr) var(--mid-w, 84px) var(--px-w, 104px); gap: 8px; padding: 9px 8px 9px 10px; border-radius: 0; }   /* 막대·가격 칸 폭을 고정해서 행마다 막대가 세로로 정렬되게 */
+  .list.broker .row { grid-template-columns: minmax(0, 1fr) var(--mid-w, 92px) var(--px-w, 112px); gap: 8px; padding: 9px 8px 9px 10px; border-radius: 0; }   /* 막대·가격 칸 폭을 고정해서 행마다 막대가 세로로 정렬되게 */
   @media (min-width: 900px) and (min-height: 500px) {   /* PC 목록은 폭이 좁아서 조금 줄임 */
-    .list.broker { --mid-w: 72px; --px-w: 96px; }
+    .list.broker { --mid-w: 88px; --px-w: 108px; }
     .list.broker .r-name .nm { font-size: 15px; }
     .list.broker .hd { gap: 5px; font-size: 11.5px; }
   }
@@ -403,19 +402,20 @@
   .list.broker .r-cndl svg { display: block; width: 100%; height: 100%; }
   .list.broker .r-vol { display: block; margin-top: 0; line-height: 1.15; font-size: 11px; color: var(--dim); text-align: right; white-space: nowrap; }
   .list.broker .r-quote { gap: 2px; }
-  .list.broker .r-price { font-size: 18px; font-weight: 800; }
+  .list.broker .r-price { font-size: 17px; font-weight: 800; }
+  .list.broker .r-price.long { font-size: 15px; }   /* 1,000,000 이상처럼 자릿수가 긴 가격은 줄여서 막대와 안 겹치게 */
+  .list.broker .tag-close { font-size: 9px; padding: 0 3px; margin-left: 3px; }
   .list.broker .r-price.up { color: var(--up); }
   .list.broker .r-price.down { color: var(--down); }
   .list.broker .pill { display: none; }
   .list.broker .r-chg { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; color: var(--dim); }
   .list.broker .r-chg.up { color: var(--up); }
   .list.broker .r-chg.down { color: var(--down); }
-  @media (hover: hover) { .list.broker .row:hover .r-cndl, .list.broker .row:hover .r-vol { opacity: .15; } }
   @media (hover: none) { .list.broker:not(.editing) .r-del { display: none; } }   /* 터치 화면은 깔끔하게, 삭제 버튼은 ⋯ 메뉴의 "삭제 버튼 표시"로 */
   body.broker-list { --side-w: 390px; }
   .side-scroll { container-type: inline-size; }
   @container (max-width: 380px) {   /* 작은 폰: 막대·가격 칸을 조금 줄이고 보유 줄 글자를 줄여서 긴 금액도 안 잘리게 */
-    .list.broker { --mid-w: 64px; --px-w: 92px; }
+    .list.broker { --mid-w: 66px; --px-w: 100px; }
     .list.broker .hd { gap: 5px; font-size: 11.5px; }
   }
   @container (max-width: 345px) {   /* 목록을 많이 좁히면(PC에서 끌어서 줄인 경우 등) 막대·거래량 칸을 접고 이름·보유·가격만 */
@@ -1227,7 +1227,7 @@ function renderList() {
   $("list").innerHTML = watchlist.map(item => `
     <li class="row${item.code === sel ? " sel" : ""}" id="row-${item.code}" data-code="${item.code}" tabindex="0">
       <div class="r-name">
-        <div class="nm" title="${esc(item.name)}"><span class="nm-t">${esc(item.name)}</span><span class="mk">${mkLetter(item.market)}</span></div>
+        <div class="nm" title="${esc(item.name)}"><span class="nm-t">${esc(item.name)}</span><span class="mk">${mkLetter(item.market)}</span><button class="r-del" data-del="${item.code}" aria-label="${esc(item.name)} 삭제" title="목록에서 삭제">×</button></div>
         <div class="cd num"><span>${item.code}</span>${marketSpan(item.market)}</div>
         <div class="hd num" id="hd-${item.code}"></div>
       </div>
@@ -1235,7 +1235,6 @@ function renderList() {
         <div class="r-spark" id="spark-${item.code}" title="최근 1개월 종가"></div>
         <div class="r-cndl" id="cndl-${item.code}" title="전일 종가를 가운데로, 위로 오른쪽(상승)·아래로 왼쪽(하락). 막대 끝이 ±30%(상·하한가)예요"></div>
         <div class="r-vol num" id="vol-${item.code}" title="거래량"></div>
-        <button class="r-del" data-del="${item.code}" aria-label="${esc(item.name)} 삭제">×</button>
       </div>
       <div class="r-quote">
         <div class="r-price num" id="price-${item.code}">-</div>
@@ -1295,6 +1294,7 @@ function applyQuoteToRow(q, animate) {
   const e = expFor(q.code);
   if (e) q = { ...q, price: e.price, change: e.change, rate: e.rate };
   priceEl.innerHTML = fmtNum(q.price) + (e ? expTag() : q.live === false ? staleTag() : "");
+  priceEl.classList.toggle("long", fmtNum(q.price).length >= 9);
   chEl.className = `pill ${dirOf(q.change)} num`;
   chEl.textContent = fmtRate(q.rate);
   paintBroker(q.code, q);
