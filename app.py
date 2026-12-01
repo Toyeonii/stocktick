@@ -498,21 +498,6 @@ def after_debug():
     return jsonify(out)
 
 
-@app.route("/api/after-probe")
-def after_probe():
-    """[확인용] 16:00~20:00 KRX 애프터마켓 체결이 어느 실시간 채널로 오는지 비교.
-    ?code=005930 시작(H0UNCNT0 통합·H0NXCNT0 NXT 추가 구독), ?stop=1 해지, 인자 없으면 기록만 봄"""
-    if request.args.get("stop"):
-        kis_client.probe_stop()
-    elif request.args.get("code"):
-        code = request.args["code"].strip()
-        if not re.fullmatch(r"[0-9A-Z]{6}", code):
-            return jsonify({"error": "종목코드 6자리"}), 400
-        kis_client.ensure_subscribed(code)   # KRX(H0STCNT0)도 비교해야 하므로 구독
-        if kis_client._probe["code"] != code:
-            kis_client.probe_start(code)
-    return jsonify({"확인시각": time.strftime("%H:%M:%S"), **kis_client.probe_status()})
-
 
 @app.route("/api/multi-quote-debug")
 def multi_quote_debug():

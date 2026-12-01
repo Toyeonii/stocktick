@@ -127,7 +127,7 @@ def _get_approval_key():
     return resp.json()["approval_key"]
 
 
-def _subscribe_frame(approval_key, code, tr_type="1", tr_id="H0STCNT0"):
+def _subscribe_frame(approval_key, code, tr_type="1"):
     return json.dumps({
         "header": {
             "approval_key": approval_key,
@@ -137,7 +137,7 @@ def _subscribe_frame(approval_key, code, tr_type="1", tr_id="H0STCNT0"):
         },
         "body": {
             "input": {
-                "tr_id": tr_id,  # 기본 H0STCNT0 실시간 국내주식 체결가(KRX). 확인용 구독만 다른 채널
+                "tr_id": "H0STCNT0",  # 실시간 국내주식 체결가 (KRX, 16:00~20:00 애프터마켓 체결도 이 채널로 옴 - 2026-12-01 실측)
                 "tr_key": code,
             }
         },
@@ -145,41 +145,7 @@ def _subscribe_frame(approval_key, code, tr_type="1", tr_id="H0STCNT0"):
 
 
 LAST_RAW_TICK = {}  # code -> raw fields 리스트 (디버그용, 부호 규칙 검증용)
-LAST_TICK_RECV = {}  # code -> 서버가 H0STCNT0 틱을 마지막으로 받은 시각 (확인용)
-
-# [확인용] 16:00~20:00 KRX 애프터마켓 체결이 어느 실시간 채널로 오는지 비교.
-# H0STCNT0(KRX)은 원래 구독으로 보고, 아래 채널만 한 종목 추가 구독해서 틱을 기록 (시세 캐시에는 안 넣음)
-PROBE_TRS = ("H0UNCNT0", "H0NXCNT0")   # 통합 체결 / NXT 체결
-_probe = {"code": None, "started_at": None, "tr": {}}
-_probe_queue = queue.Queue()
-
-
-def _probe_tr_box(tr_id):
-    return _probe["tr"].setdefault(tr_id, {"구독응답": None, "틱수": 0, "마지막수신": None, "체결시각": None, "현재가": None})
-
-
-def probe_start(code):
-    if _probe["code"] and _probe["code"] != code:
-        probe_stop()
-    _probe.update(code=code, started_at=_now(), tr={})
-    for tr in PROBE_TRS:
-        _probe_tr_box(tr)
-        _probe_queue.put((tr, code, "1"))
-
-
-def probe_stop():
-    code = _probe["code"]
-    if code:
-        for tr in PROBE_TRS:
-            _probe_queue.put((tr, code, "2"))
-    _probe["code"] = None
-
-
-def probe_status():
-    code = _probe["code"]
-    raw = LAST_RAW_TICK.get(code) if code else None
-    return {"종목": code, "시작": _probe["started_at"], "추가 채널": _probe["tr"],
-            "H0STCNT0(KRX)": {"마지막수신": LAST_TICK_RECV.get(code), "체결시각": raw[1], "현재가": raw[2]} if raw else "틱 없음"}
+LAST_TICK_RECV = {}  # code -> 서버가 H0STCNT0 틱을 마지막으로 받은 시각 (/api/after-debug 표시용)
 
 
 def _parse_tick(raw_fields):
@@ -1691,9 +1657,6 @@ def _run_forever():
             _blocked_until.clear()
             if _priority_code:
                 _pending_queue.put(("prio", _priority_code))   # 재연결하면 보던 종목부터
-            if _probe["code"]:
-                for tr in PROBE_TRS:
-                    _probe_queue.put((tr, _probe["code"], "1"))   # 확인용 구독도 다시
             last_sub_at = 0.0   # 마지막 구독 신청 시각 (간격 조절용)
             _ws_ready.set()
             _status["phase"] = "looping"
@@ -1732,11 +1695,6 @@ def _run_forever():
                     last_sub_at = time.monotonic()
                     print(f"[KIS WS] 구독 신청: {code}", flush=True)
 
-                while not _probe_queue.empty():
-                    tr, pcode, tt = _probe_queue.get()
-                    ws.send(_subscribe_frame(_approval_key, pcode, tr_type=tt, tr_id=tr))
-                    print(f"[KIS WS] 확인용 {'구독' if tt == '1' else '해지'}: {tr} {pcode}", flush=True)
-
                 try:
                     data = ws.recv()
                 except websocket.WebSocketTimeoutException:
@@ -1750,13 +1708,6 @@ def _run_forever():
                     if len(parts) < 4:
                         continue
                     tr_id = parts[1]
-                    if tr_id in PROBE_TRS:
-                        f = parts[3].split("^")
-                        if len(f) > 2 and f[0] == _probe["code"]:
-                            b = _probe_tr_box(tr_id)
-                            b["틱수"] += 1
-                            b.update(마지막수신=_now(), 체결시각=f[1], 현재가=f[2])
-                        continue
                     if tr_id != "H0STCNT0":
                         continue
                     # 여러 건이 한 번에 올 수 있음 (^로 필드 구분, 종목 단위 반복)
@@ -1772,10 +1723,6 @@ def _run_forever():
                         msg = json.loads(data)
                         if msg.get("header", {}).get("tr_id") == "PINGPONG":
                             ws.send(data)  # 그대로 되돌려줘야 연결 유지됨
-                        elif (msg.get("header") or {}).get("tr_id") in PROBE_TRS:
-                            h, b = msg.get("header") or {}, msg.get("body") or {}
-                            if h.get("tr_key") == _probe["code"] and b.get("msg1"):
-                                _probe_tr_box(h["tr_id"])["구독응답"] = f"[{b.get('msg_cd')}] {b['msg1'].strip()} ({_now()[11:]})"
                         else:
                             _handle_control(msg)
                     except json.JSONDecodeError:
