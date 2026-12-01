@@ -303,6 +303,26 @@
     .d-nav:not([hidden]) { display: flex; }
     .d-print { display: none; }   /* 폰에서는 인쇄를 거의 안 써서 그 자리에 이동 버튼을 둠 */
   }
+  /* 폰: 스크롤해서 위의 큰 헤더가 사라지면 한 줄짜리 작은 헤더가 위에 붙음 (높이 0인 sticky라 레이아웃·스크롤 위치에 영향 없음) */
+  .d-dock { display: none; }
+  @media (max-width: 899px), (max-height: 499px) {
+    .detail-body { --dock-h: 52px; }
+    .d-dock { display: block; position: sticky; top: 0; z-index: 30; height: 0; }
+    .d-dock-in {
+      position: absolute; left: 0; right: 0; top: 0; height: 52px; box-sizing: border-box;
+      display: flex; align-items: center; gap: 8px;
+      background: var(--panel); border-bottom: 1px solid var(--line);
+      opacity: 0; transform: translateY(-8px); pointer-events: none; transition: opacity .15s, transform .15s;
+    }
+    .d-dock.on .d-dock-in { opacity: 1; transform: none; pointer-events: auto; }
+    .dk-name { flex: 1 1 auto; min-width: 0; text-align: left; background: none; border: 0; padding: 0; font: inherit; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; cursor: pointer; }
+    .dk-price { flex: none; font-size: 17px; font-weight: 800; letter-spacing: -0.02em; }
+    .d-dock .pill { flex: none; font-size: 12px; padding: 2px 6px; }
+    .dk-nav { flex: none; display: flex; gap: 2px; }
+    .dk-nav[hidden] { display: none; }
+    .dk-btn { flex: none; width: 30px; height: 30px; padding: 0; border: 0; border-radius: 9px; background: var(--raised); color: var(--dim); font-size: 19px; line-height: 1; cursor: pointer; }
+    .dk-btn:disabled { opacity: .3; cursor: default; }
+  }
   @keyframes slideNext { from { transform: translateX(28px); opacity: .25; } }
   @keyframes slidePrev { from { transform: translateX(-28px); opacity: .25; } }
   .detail-body.slide-next { animation: slideNext .2s ease-out; }
@@ -311,6 +331,7 @@
   /* ---------- 인쇄 ---------- */
   #printArea { display: none; }
   @media print {
+    .d-dock { display: none !important; }
     @page { size: A4 portrait; margin: 12mm; }
     html, body { background: #fff !important; height: auto !important; overflow: visible !important; display: block !important; }
     body > *:not(#printArea) { display: none !important; }
@@ -366,7 +387,7 @@
   .info-col { min-width: 0; overflow-x: clip; }
   .col-split { display: none; }   /* 좁은 창에서는 쓰지 않음 */
   .tabs {
-    position: sticky; top: 0; z-index: 3;
+    position: sticky; top: var(--dock-h, 0px); z-index: 3;   /* 폰: 위에 붙는 작은 헤더 바로 아래 */
     display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 2px;   /* 탭 개수만큼 한 줄로 */
     padding: 3px; margin-bottom: 20px; border-radius: 10px; background: var(--raised);
   }
@@ -402,7 +423,7 @@
   .dtable th:last-child, .dtable td:last-child { padding-right: 34px; }  /* 화살표 버튼 자리 */
   /* 높이 0인 sticky 막대: 세로로 스크롤해도 화살표가 탭 바로 아래에 붙어 있음 */
   .dnav-bar {
-    position: sticky; top: calc(var(--tabs-h, 40px) + 4px); z-index: 4;
+    position: sticky; top: calc(var(--dock-h, 0px) + var(--tabs-h, 40px) + 4px); z-index: 4;
     height: 0; display: flex; justify-content: flex-end;
   }
   .dnav {
@@ -433,7 +454,8 @@
   .inv-sum div { display: flex; flex-direction: column; gap: 4px; padding: 8px 8px; border-radius: 10px; background: var(--raised); min-width: 0; }
   .inv-sum span { font-size: 11px; color: var(--dim); }
   .inv-sum b { font-size: 12.5px; font-weight: 700; white-space: nowrap; letter-spacing: -0.02em; }
-  .info-note.top { margin: 0 0 10px; }
+  .info-note.lead {   /* 예전 이름 "top"은 페이지 맨 위 헤더용 .top 규칙(z-index 20, 안쪽 여백, 배경)이 같이 적용되어 탭 바를 가렸음 */
+   margin: 0 0 10px; }
   .info-note { margin: 10px 0 0; font-size: 11px; color: var(--faint); line-height: 1.6; }
 
   .w52 { margin-bottom: 18px; }
@@ -701,6 +723,18 @@
   <div class="detail-panel" role="dialog" aria-labelledby="dName">
     <div id="detailEmpty" class="detail-empty" hidden>종목을 추가하면 여기에 차트가 보여요.</div>
     <div id="detailBody" class="detail-body">
+      <div class="d-dock" id="dDock">
+        <div class="d-dock-in">
+          <button type="button" class="dk-name" id="dkName" title="맨 위로"></button>
+          <span class="dk-price num" id="dkPrice">-</span>
+          <span class="pill flat num" id="dkChange">-</span>
+          <span class="dk-nav" id="dkNav" hidden>
+            <button type="button" class="dk-btn" id="dkPrev" aria-label="이전 종목">‹</button>
+            <button type="button" class="dk-btn" id="dkNext" aria-label="다음 종목">›</button>
+          </span>
+          <button type="button" class="dk-btn" onclick="closeChart()" aria-label="차트 닫기">×</button>
+        </div>
+      </div>
       <div class="d-head">
         <div>
           <h2 id="dName">-</h2>
@@ -838,7 +872,7 @@
               </div>
             </div>
             <div class="inv-sum" id="invSum"></div>
-            <p class="info-note top" id="invNote"></p>
+            <p class="info-note lead" id="invNote"></p>
             <div class="dwrap">
               <div class="dnav-bar"><button class="dnav" id="invNav" aria-label="오른쪽 열 보기">›</button></div>
               <div class="dscroll" id="invScroll">
@@ -855,7 +889,7 @@
           <div class="tab-panel" data-panel="daily" hidden>
           <section class="info-sec">
             <h3>일별 시세<span class="h3-sub" id="dailyCount"></span></h3>
-            <p class="info-note top" id="dailyNote"></p>
+            <p class="info-note lead" id="dailyNote"></p>
             <div class="dwrap">
               <div class="dnav-bar"><button class="dnav" id="dailyNav" aria-label="오른쪽 열 보기">›</button></div>
               <div class="dscroll" id="dailyScroll">
@@ -1287,10 +1321,11 @@ function updateDetailNav() {
   const nav = $("dNav");
   const idx = chartState && chartState.kind !== "index" ? watchlist.findIndex(w => w.code === chartState.code) : -1;
   nav.hidden = idx < 0 || watchlist.length < 2;
+  $("dkNav").hidden = nav.hidden;
   if (nav.hidden) return;
   $("dPos").textContent = `${idx + 1}/${watchlist.length}`;
-  $("dPrev").disabled = idx === 0;
-  $("dNext").disabled = idx === watchlist.length - 1;
+  $("dPrev").disabled = $("dkPrev").disabled = idx === 0;
+  $("dNext").disabled = $("dkNext").disabled = idx === watchlist.length - 1;
 }
 function stepStock(dir) {   // dir: +1 다음 종목, -1 이전 종목 (목록 순서대로, 끝에서는 멈춤)
   if (!chartState || chartState.kind === "index") return;
@@ -1313,10 +1348,29 @@ $("dNext").addEventListener("click", () => stepStock(1));
     const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
     if (Math.abs(dx) > 56 && Math.abs(dx) > 1.6 * Math.abs(dy) && Date.now() - st < 800) stepStock(dx < 0 ? 1 : -1);
   };
-  document.querySelectorAll("#detailBody .d-head, #detailBody .d-quote, #detailBody .nxt-line").forEach(el => {
+  document.querySelectorAll("#detailBody .d-head, #detailBody .d-quote, #detailBody .nxt-line, #detailBody .d-dock-in").forEach(el => {
     el.addEventListener("touchstart", down, { passive: true });
     el.addEventListener("touchend", up, { passive: true });
   });
+})();
+
+// ---------- 폰: 스크롤하면 위에 붙는 작은 헤더 (종목명·가격·이전/다음·닫기) ----------
+(function () {
+  const dock = $("dDock");
+  const sync = () => {   // 큰 헤더의 값이 바뀔 때마다(실시간 가격 포함) 작은 헤더에 그대로 복사
+    $("dkName").textContent = $("dName").textContent;
+    $("dkPrice").textContent = $("dPrice").textContent;
+    const ch = $("dChange"), dir = (ch.className.match(/\b(up|down|flat)\b/) || [null, "flat"])[1];
+    $("dkChange").className = `pill ${dir} num`;
+    $("dkChange").textContent = (ch.textContent.match(/[+\-−]?\d[\d.,]*%/) || [ch.textContent])[0];   // 좁은 자리라 등락 금액은 빼고 등락률만
+  };
+  ["dName", "dPrice", "dChange"].forEach(id => new MutationObserver(sync).observe($(id), { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class"] }));
+  sync();
+  // 큰 가격이 스크롤로 완전히 사라지면 작은 헤더를 보임
+  new IntersectionObserver(([e]) => dock.classList.toggle("on", !e.isIntersecting), { root: $("detailBody") }).observe(document.querySelector("#detailBody .d-quote"));
+  $("dkName").addEventListener("click", () => $("detailBody").scrollTo({ top: 0, behavior: "smooth" }));
+  $("dkPrev").addEventListener("click", () => stepStock(-1));
+  $("dkNext").addEventListener("click", () => stepStock(1));
 })();
 
 // ---------- 검색 ----------
@@ -2013,29 +2067,31 @@ function loadTab(tab, code) {
 // 폰: 탭마다 내용 높이가 크게 달라서(불러오는 중 ~200px, 호가 ~600px, 일별 시세 ~1100px) 바꾸는 순간 페이지가 짧아지면
 // 스크롤 위치가 강제로 줄어 탭 바가 아래로 밀려났음(사파리는 자동 보정이 없어 그대로 남음). 바꾸기 직전 높이를 고정했다가,
 // 풀어도 스크롤 위치가 줄지 않을 때(안전할 때) 자동으로 풀어줌
-const infoColEl = document.querySelector(".info-col"), detailScrollEl = $("detailBody");
+// 고정 대상은 차트·시세정보 영역(.chart-col)과 탭 영역(.info-col) 둘 다: 종목을 바꿀 때는 시세정보도 비워지면서 줄어들기 때문
+const infoColEl = document.querySelector(".info-col"), lockEls = [document.querySelector(".chart-col"), infoColEl], detailScrollEl = $("detailBody");
 let infoLockTimer = null, infoLockAt = 0, infoScrollT = null;
+const infoLocked = () => lockEls.some(el => el.style.minHeight);
+function unlockInfo() { lockEls.forEach(el => { el.style.minHeight = ""; }); clearInterval(infoLockTimer); }
 function lockInfoHeight() {
   if (isWide()) return;   // PC 넓은 화면은 칸 안에서 따로 스크롤되므로 해당 없음
   infoLockAt = detailScrollEl.scrollTop;
-  infoColEl.style.minHeight = infoColEl.offsetHeight + "px";
+  lockEls.forEach(el => { el.style.minHeight = el.offsetHeight + "px"; });
   clearInterval(infoLockTimer);
   infoLockTimer = setInterval(tryReleaseInfoLock, 400);
 }
 function tryReleaseInfoLock() {
-  const prev = infoColEl.style.minHeight;
-  if (!prev) { clearInterval(infoLockTimer); return; }
-  const st = detailScrollEl.scrollTop;
-  infoColEl.style.minHeight = "";   // 풀어 보고
+  if (!infoLocked()) { clearInterval(infoLockTimer); return; }
+  const prev = lockEls.map(el => el.style.minHeight), st = detailScrollEl.scrollTop;
+  lockEls.forEach(el => { el.style.minHeight = ""; });   // 풀어 보고
   if (st <= detailScrollEl.scrollHeight - detailScrollEl.clientHeight) { clearInterval(infoLockTimer); return; }   // 스크롤이 줄지 않으면 그대로 해제
-  infoColEl.style.minHeight = prev; detailScrollEl.scrollTop = st;   // 아직 위험하면 다시 고정 (화면에 그려지기 전이라 깜빡임 없음)
+  lockEls.forEach((el, i) => { el.style.minHeight = prev[i]; }); detailScrollEl.scrollTop = st;   // 아직 위험하면 다시 고정 (화면에 그려지기 전이라 깜빡임 없음)
 }
 // 탭을 바꾼 뒤 직접 스크롤하고 멈추면 고정을 풀어서, 짧은 패널 아래에 빈 공간이 남지 않게 함 (풀면 실제 내용의 끝으로 자연스럽게 맞춰짐)
 detailScrollEl.addEventListener("scroll", () => {
-  if (!infoColEl.style.minHeight) return;
+  if (!infoLocked()) return;
   clearTimeout(infoScrollT);
   infoScrollT = setTimeout(() => {
-    if (infoColEl.style.minHeight && Math.abs(detailScrollEl.scrollTop - infoLockAt) > 30) { infoColEl.style.minHeight = ""; clearInterval(infoLockTimer); }
+    if (infoLocked() && Math.abs(detailScrollEl.scrollTop - infoLockAt) > 30) unlockInfo();
   }, 200);
 }, { passive: true });
 function showTab(tab) {
@@ -2061,6 +2117,7 @@ $("infoTabs").addEventListener("click", e => {
 });
 
 function startInfo(code) {
+  lockInfoHeight();   // 종목을 바꾸면 시세정보·탭이 "불러오는 중"으로 짧아지므로, 비우기 전에 높이를 고정 (보던 위치 유지)
   stockInfo = null;
   renderInfo();
   $("w52Block").hidden = true;
@@ -2099,7 +2156,9 @@ function openChart(code) {
   $("liveTag").hidden = true;
 
   if (!isWide()) {
+    const wasOpen = detailEl.classList.contains("open");
     detailEl.classList.add("open");
+    if (!wasOpen) $("detailBody").scrollTop = 0;   // 목록에서 새로 열 때는 맨 위에서 시작 (이전/다음 이동처럼 이미 열린 상태에서는 보던 위치 유지)
     detailEl.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
   }
@@ -2122,7 +2181,7 @@ function closeChart() {
   document.body.style.overflow = "";
   document.querySelectorAll(".row.sel").forEach(r => r.classList.remove("sel"));
   chartState = null;
-  clearInterval(infoLockTimer); infoColEl.style.minHeight = "";   // 탭 높이 고정 해제
+  unlockInfo();   // 높이 고정 해제
   updateDetailNav();
   historyReq++;
   clearInterval(infoTimer);
@@ -2480,7 +2539,9 @@ function openIndexChart(key) {
   $("dCode").innerHTML = `<span>${i.kind === "kr" ? "국내 지수" : "미국 지수"}</span>`;
   renderIndexQuote(i);
   if (!isWide()) {
+    const wasOpen = detailEl.classList.contains("open");
     detailEl.classList.add("open");
+    if (!wasOpen) $("detailBody").scrollTop = 0;   // 목록에서 새로 열 때는 맨 위에서 시작 (이전/다음 이동처럼 이미 열린 상태에서는 보던 위치 유지)
     detailEl.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
   }
