@@ -40,7 +40,11 @@
   ::-webkit-scrollbar-thumb { background: #2e3547; border-radius: 4px; }
   ::-webkit-scrollbar-thumb:hover { background: #3c4560; }
   html, body { margin: 0; background: var(--bg); color: var(--text); font-family: var(--font); }
-  body { min-height: 100vh; -webkit-font-smoothing: antialiased; }
+  /* 아이폰(사파리·홈 화면 앱)에서는 100vh가 실제로 보이는 높이보다 커서, 100vh 상자의 맨 아래에 있는 합계 막대와 목록 끝이 화면 밖으로 잘렸음.
+     그래서 실제로 보이는 높이를 --app-h로 쓰고(아래 스크립트가 window.innerHeight로 갱신), 스크립트가 늦으면 dvh로 대신함 */
+  :root { --app-h: 100vh; }
+  @supports (height: 100dvh) { :root { --app-h: 100dvh; } }
+  body { min-height: var(--app-h); -webkit-font-smoothing: antialiased; }
   button { font-family: inherit; }
   .num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum"; }
   :focus-visible { outline: 2px solid var(--gold); outline-offset: 2px; }
@@ -48,7 +52,7 @@
 
   /* ---------- 왼쪽: 목록 ---------- */
   /* 왼쪽 영역: 위쪽(검색·지수·그룹 탭)은 고정, 종목 목록만 스크롤 */
-  .side { height: 100vh; display: flex; flex-direction: column; overflow: hidden; }
+  .side { height: var(--app-h); display: flex; flex-direction: column; overflow: hidden; }
   .side > * { flex: none; }
   .side-split { display: none; }
   .side-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; }
@@ -273,7 +277,7 @@
   .detail-backdrop { position: absolute; inset: 0; background: rgba(5, 7, 12, .6); }
   .detail-panel {
     position: absolute; left: 0; right: 0; bottom: 0;
-    height: 92vh; display: flex; flex-direction: column;
+    height: calc(var(--app-h) * .92); display: flex; flex-direction: column;
     background: var(--panel); border-radius: 20px 20px 0 0;
     padding: 20px 18px 16px;
     animation: sheetUp .22s ease-out;
@@ -1023,6 +1027,13 @@ const SEL_KEY = "stocktick_selected";
 // 관심종목 그룹: {groups: [{name, items: [{code,name,market}]}], active}
 // watchlist는 항상 '현재 그룹의 종목 배열'을 가리킴
 const GROUPS_KEY = "stocktick_groups";
+// 실제로 보이는 높이(--app-h): 회전, 홈 화면 앱으로 돌아올 때, 주소창·툴바가 바뀔 때마다 갱신
+(function () {
+  const fit = () => document.documentElement.style.setProperty("--app-h", window.innerHeight + "px");
+  fit();
+  ["resize", "orientationchange", "pageshow"].forEach(ev => addEventListener(ev, fit));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) fit(); });
+})();
 function loadGroupsLocal() {
   try {
     const d = JSON.parse(localStorage.getItem(GROUPS_KEY));
