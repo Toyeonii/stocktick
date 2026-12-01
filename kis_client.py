@@ -1505,6 +1505,84 @@ def _fetch_chart_page(code, start, end, period, adj):
     return resp.json()
 
 
+
+# ---------- KRX 정규장 종가 (애프터마켓 시간에 '정규장 종가' 줄로 표시) ----------
+# 16:00 이후 KRX 현재가·일봉 종가는 애프터마켓 체결가로 바뀌므로, 정규장 종가는 당일 분봉(FHKST03010200)의 15:30 봉에서 가져옴.
+# KIS 분봉은 당일 것만 주므로 한 번 받은 값은 파일에 저장해서 밤·다음 날 아침에도 씀
+_REG_FILE = app_path("regular_close.json")
+_reg_lock = threading.Lock()
+_reg = None                          # code -> {"date", "close", "prev_close", "hour"} (처음 쓸 때 파일에서 읽음)
+_reg_tried = {}                      # code -> 마지막 조회 시각 (실패·미확정 시 재시도 간격용)
+REG_RETRY = 120                      # 초
+
+
+def _fetch_regular_close(code):
+    """당일 분봉 15:30 기준 조회 -> {"date","close","prev_close","hour"} 또는 None"""
+    token = _get_access_token()
+    headers = {"authorization": f"Bearer {token}", "appkey": APP_KEY, "appsecret": APP_SECRET,
+               "tr_id": "FHKST03010200", "custtype": "P"}
+    params = {"FID_ETC_CLS_CODE": "", "FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code,
+              "FID_INPUT_HOUR_1": "153000", "FID_PW_DATA_INCU_YN": "N"}
+    resp = _rest_session.get(f"{REST_BASE}/uapi/domestic-stock/v1/quotations/inquire-time-itemchartprice",
+                             headers=headers, params=params, timeout=REST_TIMEOUT)
+    body = resp.json()
+    if resp.status_code != 200 or body.get("rt_cd") != "0":
+        return None, body
+    today = today_kst()
+    bars = [b for b in (body.get("output2") or [])
+            if b.get("stck_bsop_date") == today and (b.get("stck_cntg_hour") or "") <= "153059" and _num(b.get("stck_prpr"))]
+    if not bars:
+        return None, body
+    last = max(bars, key=lambda b: b["stck_cntg_hour"])
+    if last["stck_cntg_hour"] < "153000":   # 15:30 종가 봉이 아직 없음 (장중이거나 종가 동시호가 전)
+        return None, body
+    o1 = body.get("output1") or {}
+    return {"date": today, "close": _num(last["stck_prpr"]), "prev_close": _num(o1.get("stck_prdy_clpr")),
+            "hour": last["stck_cntg_hour"]}, body
+
+
+def regular_session_date(now=None):
+    """지금 보이는 KRX 가격이 속한 정규장 날짜: 평일 15:30 이후면 오늘, 그 전이면 직전 평일 (공휴일은 고려 안 함)"""
+    now = now or datetime.now(KST)
+    d = now.date()
+    if not (now.weekday() < 5 and now.hour * 60 + now.minute >= 930):
+        d -= timedelta(days=1)
+        while d.weekday() >= 5:
+            d -= timedelta(days=1)
+    return d.strftime("%Y%m%d")
+
+
+def get_regular_close(code, debug=False):
+    """-> {"available", "date", "close", "prev_close", "change", "rate"}
+    정규장 날짜(regular_session_date)의 값이 저장돼 있으면 그대로, 없고 오늘 15:31 이후면 분봉으로 조회"""
+    global _reg
+    want = regular_session_date()
+    raw = None
+    with _reg_lock:
+        if _reg is None:
+            _reg = _load_json(_REG_FILE, {})
+        r = _reg.get(code)
+    now = time.time()
+    if (not r or r.get("date") != want) and want == today_kst() and now - _reg_tried.get(code, 0) > (0 if debug else REG_RETRY):
+        _reg_tried[code] = now
+        got, raw = _fetch_regular_close(code)
+        if got:
+            with _reg_lock:
+                _reg[code] = r = got
+                _save_json(_REG_FILE, _reg)
+    if not r or r.get("date") != want or not r.get("close"):
+        out = {"available": False, "date": want}
+    else:
+        out = {"available": True, "date": r["date"], "close": r["close"], "prev_close": r.get("prev_close")}
+        if r.get("prev_close"):
+            out["change"] = r["close"] - r["prev_close"]
+            out["rate"] = round(out["change"] / r["prev_close"] * 100, 2)
+    if debug:
+        out["저장값"] = r
+        out["분봉 응답(앞 3개)"] = raw and {"rt_cd": raw.get("rt_cd"), "msg1": raw.get("msg1"),
+                                        "output1": raw.get("output1"), "output2": (raw.get("output2") or [])[:3]}
+    return out
+
 def get_history(code, start, end, period="D", adj="0"):
     """기간별 OHLCV를 오래된 순으로 반환 -> {"name", "bars": [{time, open, high, low, close, volume}], "pages"}
     실패 시 예외를 그대로 올림 (호출부에서 에러 메시지로 변환)."""

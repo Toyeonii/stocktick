@@ -410,6 +410,14 @@ def get_nxt_quote(code):
             "base": w.base, "change": p - w.base, "rate": round((p - w.base) / w.base * 100, 2)}
 
 
+def get_regular_close(code, debug=False):
+    """데모: 16:00 이후·개장 전에 정규장 종가를 현재가 근처 가상값으로"""
+    w = _stock(code)
+    c = _round_px(w.price * (1 + _rng("reg", code, today_date()).gauss(0, 0.008)))
+    return {"available": True, "date": _compact(today_date()), "close": c, "prev_close": w.base,
+            "change": c - w.base, "rate": round((c - w.base) / w.base * 100, 2)}
+
+
 def get_expected(code):
     n = _now()
     m = n.hour * 60 + n.minute
@@ -643,7 +651,7 @@ def block_outbound():
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
-                 "get_nxt_quote", "get_expected", "get_orderbook", "get_stock_name", "get_kr_indices", "get_us_indices",
+                 "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_stock_name", "get_kr_indices", "get_us_indices",
                  "get_index_history", "get_qqq", "get_fx", "get_market_investor", "get_program_trade",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])

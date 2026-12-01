@@ -423,6 +423,19 @@ def nxt_quote():
         return jsonify({"error": f"NXT 시세 조회 실패: {e}"}), 502
 
 
+@app.route("/api/regular-close")
+def regular_close():
+    """KRX 정규장 종가(15:30) - 애프터마켓 시간에 상세 화면 '정규장 종가' 줄 표시용. &debug=1 이면 분봉 응답 일부도 같이"""
+    code = request.args.get("code", "").strip().upper()
+    if not re.fullmatch(r"[0-9A-Z]{6}", code):
+        return jsonify({"error": "종목코드는 6자리여야 해요."}), 400
+    try:
+        return jsonify(kis_client.get_regular_close(code, debug=bool(request.args.get("debug"))))
+    except Exception as e:
+        print(f"[KIS REST] 정규장 종가 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"available": False, "error": str(e)})
+
+
 @app.route("/api/nxt-quotes")
 def nxt_quotes():
     """목록용: 여러 종목의 NXT 현재가를 한 번에. 종목별 조회 결과는 5초 캐시라 화면이 5초마다 불러도 KIS 호출은 늘지 않음"""

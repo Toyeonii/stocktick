@@ -365,8 +365,9 @@
   .d-quote { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin: 14px 0 18px; }
   .d-price { font-size: 36px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
   .pill.big { font-size: 13.5px; padding: 4px 9px; border-radius: 8px; }
-  .d-quote:has(+ .nxt-line:not([hidden])), .d-quote:has(+ .nxt-line[hidden] + .nxt-line:not([hidden])) { margin-bottom: 14px; }   /* 큰 가격의 쉼표 아랫부분과 겹치지 않게 */
-  .nxt-line:not([hidden]) + .nxt-line:not([hidden]) { margin-top: -8px; }   /* 두 줄이 모두 보일 때만 붙임 */
+  .d-quote:has(~ .nxt-line:not([hidden])) { margin-bottom: 14px; }   /* 큰 가격의 쉼표 아랫부분과 겹치지 않게 */
+  .nxt-line:not([hidden]) ~ .nxt-line:not([hidden]) { margin-top: -8px; }   /* 보이는 줄이 둘 이상이면 붙임 */
+  .nxt-tag.reg { background: var(--faint); }
   .nxt-tag.exp { background: var(--gold); }
   .vi-tag { font-size: 11px; font-weight: 800; color: var(--up); border: 1px solid var(--up); border-radius: 4px; padding: 0 5px; }
   .nxt-line { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; margin: 0 0 16px; font-size: 13px; color: var(--dim); }
@@ -856,6 +857,10 @@
         <span id="dPrice" class="d-price num">-</span>
         <span id="dChange" class="pill big flat num">-</span>
         <span id="liveTag" class="live-tag" hidden>실시간</span>
+      </div>
+      <div class="nxt-line num" id="rcLine" hidden>
+        <span class="nxt-tag reg">KRX</span><span>정규장 종가</span>
+        <b id="rcPrice"></b><span id="rcChange"></span><span class="nxt-sub" id="rcDate"></span>
       </div>
       <div class="nxt-line num" id="expLine" hidden>
         <span class="nxt-tag exp">예상</span><span>KRX 예상체결</span>
@@ -2366,7 +2371,7 @@ const anchorRO = new ResizeObserver(() => {
   const delta = tabsTopInScroll() - tabAnchor.y;
   if (Math.abs(delta) >= 1) { detailScrollEl.scrollTop += delta; infoLockAt += delta; }   // infoLockAt도 같이 옮겨서 "직접 스크롤함"으로 오해하지 않게
 });
-[".chart-col", ".info-col", ".d-head", ".d-quote", "#expLine", "#nxtLine"].forEach(sel => { const el = document.querySelector(sel); if (el) anchorRO.observe(el); });
+[".chart-col", ".info-col", ".d-head", ".d-quote", "#rcLine", "#expLine", "#nxtLine"].forEach(sel => { const el = document.querySelector(sel); if (el) anchorRO.observe(el); });
 ["touchstart", "wheel", "mousedown"].forEach(ev => detailScrollEl.addEventListener(ev, () => { tabAnchor = null; }, { passive: true }));
 
 // 탭을 바꾼 뒤 직접 스크롤하고 멈추면 고정을 풀어서, 짧은 패널 아래에 빈 공간이 남지 않게 함 (풀면 실제 내용의 끝으로 자연스럽게 맞춰짐)
@@ -2673,9 +2678,48 @@ async function loadNxt(code) {
 }
 function startNxt(code) {
   nxtData = null; renderNxt();
-  loadNxt(code);
+  rcData = null; renderRc();
+  loadNxt(code); loadRc(code);
   clearInterval(nxtTimer);
-  nxtTimer = setInterval(() => chartState && loadNxt(chartState.code), 10000);
+  nxtTimer = setInterval(() => { if (chartState) { loadNxt(chartState.code); loadRc(chartState.code); } }, 10000);
+}
+
+// ---------- KRX 정규장 종가 줄 ----------
+// 16:00 이후 KRX 현재가는 애프터마켓 체결가라서, 정규장(15:30) 종가를 따로 한 줄로 보여줌 (네이버 '정규장 종가'와 같은 값)
+// 보이는 시간: 평일 16:00 ~ 다음 날 09:00, 주말 (평일 09:00~16:00은 현재가가 곧 정규장 가격이라 숨김)
+let rcData = null, rcReq = 0;
+function rcWindow() {
+  const now = getKST(), wk = now.getDay() >= 1 && now.getDay() <= 5, min = now.getHours() * 60 + now.getMinutes();
+  return !(wk && min >= 540 && min < 960);
+}
+function renderRc() {
+  const line = $("rcLine"), q = chartState && lastQuotes[chartState.code];
+  if (!rcWindow() || !rcData || !rcData.available || !rcData.close) { line.hidden = true; return; }
+  let diff = rcData.change, rate = rcData.rate;
+  if (diff == null || rate == null) {   // 전일 종가가 없을 때만 현재 시세의 기준가로 계산
+    const base = q && q.price ? q.price - (q.change || 0) : 0;
+    if (!base) { diff = null; } else { diff = rcData.close - base; rate = diff / base * 100; }
+  }
+  $("rcPrice").textContent = fmtNum(rcData.close);
+  const ch = $("rcChange"), d = diff == null ? "" : dirOf(diff);
+  ch.className = d;
+  ch.textContent = diff == null ? "" : `${d === "up" ? "▲" : d === "down" ? "▼" : ""}${fmtNum(Math.abs(diff))} (${fmtRate(rate)})`;
+  $("rcDate").textContent = rcData.date ? `${rcData.date.slice(4, 6)}.${rcData.date.slice(6, 8)}.` : "";
+  line.hidden = false;
+}
+async function loadRc(code) {
+  if (!rcWindow()) { renderRc(); return; }
+  if (rcData && rcData.available && rcData.code === code && Date.now() - rcData.at < 600000) { renderRc(); return; }   // 하루 한 번 정해지는 값이라 10분에 한 번만
+  const reqId = ++rcReq;
+  try {
+    const r = await fetch(`/api/regular-close?code=${code}`);
+    const d = await r.json().catch(() => null);
+    if (reqId !== rcReq || !chartState || chartState.code !== code) return;
+    rcData = r.ok && d ? { ...d, code, at: Date.now() } : null;
+  } catch (e) {
+    if (reqId === rcReq) rcData = null;
+  }
+  renderRc();
 }
 
 // ---------- 호가 (매도·매수 10단) ----------
@@ -2820,7 +2864,7 @@ function openIndexChart(key) {
   const i = idxData[key]; if (!i) return;
   clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer); stopBook();   // 종목용 갱신 중지
   nxtData = null; expData = null;
-  $("nxtLine").hidden = true; $("expLine").hidden = true; $("liveTag").hidden = true;
+  $("nxtLine").hidden = true; $("expLine").hidden = true; $("rcLine").hidden = true; $("liveTag").hidden = true;
   document.querySelectorAll(".row.sel").forEach(r => r.classList.remove("sel"));
   document.querySelectorAll(".ucell").forEach(c => c.classList.toggle("sel", c.dataset.key === key));
   $("detailEmpty").hidden = true;
