@@ -1046,6 +1046,8 @@ gstate.active = Math.min(Math.max(0, gstate.active || 0), gstate.groups.length -
 let watchlist = gstate.groups[gstate.active].items;
 let selectedCode = localStorage.getItem(SEL_KEY);
 let lastPrices = {};   // code -> 직전 가격 (깜빡임 효과용)
+var lastShown = {};    // code -> 목록 행에 마지막으로 보여준 가격 (동시호가에는 예상체결가라서 원본 가격과 따로 기억)
+var expQuotes = {}, expListBusy = false;   // code -> 동시호가 예상체결 {available, price, change, rate}
 let lastQuotes = {};   // code -> 마지막 /api/quotes 응답
 let sparkBars = {};    // code -> 최근 1개월 일봉 (스파크라인용)
 var listStyle = (function () { try { return localStorage.getItem("stocktick_list_style") === "chart" ? "chart" : "broker"; } catch (e) { return "broker"; } })();   // 목록 모양: broker(증권사식, 기본) / chart(차트형)
@@ -1249,6 +1251,7 @@ function renderList() {
     if (listStyle === "chart") drawSpark(w.code);
   });
   if (listSrc === "NXT") { watchlist.forEach(w => applyNxtToRow(w.code, false)); fetchNxtList(); }
+  fetchExpList();   // 동시호가 시간이면 목록 종목의 예상체결가를 바로 받아옴 (그 밖의 시간에는 아무것도 안 함)
   updateSummary();
   updateDetailNav();   // 목록이 바뀌면 상세의 이전/다음 버튼도 갱신
 }
@@ -1291,16 +1294,20 @@ function applyQuoteToRow(q, animate) {
   if (listSrc === "NXT") return;   // NXT 보기에서는 목록에 NXT 시세만 표시
   const priceEl = $(`price-${q.code}`), chEl = $(`change-${q.code}`), row = $(`row-${q.code}`);
   if (!priceEl || q.price === null || q.price === undefined) return;
-  priceEl.innerHTML = fmtNum(q.price) + (q.live === false ? staleTag() : "");
+  // 동시호가 중에는 목록 가격을 예상체결가로 (종목 상세의 큰 가격은 그대로이고, 상세에는 그 아래 "예상" 줄이 따로 있음)
+  const e = expFor(q.code);
+  if (e) q = { ...q, price: e.price, change: e.change, rate: e.rate };
+  priceEl.innerHTML = fmtNum(q.price) + (e ? expTag() : q.live === false ? staleTag() : "");
   chEl.className = `pill ${dirOf(q.change)} num`;
   chEl.textContent = fmtRate(q.rate);
   paintBroker(q.code, q);
-  const prev = lastPrices[q.code];
+  const prev = lastShown[q.code];   // 보여준 값끼리 비교 (예상체결가와 원본 가격을 비교하면 갱신할 때마다 깜빡임)
   if (animate && row && prev !== undefined && prev !== q.price) {
     row.classList.remove("flash-up", "flash-down");
     void row.offsetWidth;
     row.classList.add(q.price > prev ? "flash-up" : "flash-down");
   }
+  lastShown[q.code] = q.price;
 }
 
 function removeStock(code) {
@@ -1385,6 +1392,30 @@ function drawSpark(code) {
       <polyline points="${line}" style="fill:none;stroke:${col};stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round;vector-effect:non-scaling-stroke"/>
     </svg><i class="r-dot" style="top:${(ly / h * 100).toFixed(1)}%;background:${col}"></i>`;
 }
+
+// ---------- 동시호가: 목록에도 예상체결가 (장 시작 08:30~09:00, 장 마감 15:20~15:30) ----------
+function expFor(code) {   // 지금 목록에 보여줄 예상체결가 (KRX 기준이고, 동시호가 시간이고, 값이 있을 때만)
+  const e = expQuotes[code];
+  return auctionSession() && listSrc === "KRX" && e && e.available === true && e.price > 0 ? e : null;
+}
+const expTag = () => `<span class="tag-close tag-after" title="${auctionSession() === "장 시작 동시호가" ? "장 시작" : "장 마감"} 동시호가 예상체결가예요. 아직 체결되기 전의 값이라 계속 바뀌어요. 종목을 열면 상세에도 예상 줄이 있어요">동시호가</span>`;
+async function fetchExpList() {
+  if (!auctionSession() || listSrc !== "KRX" || expListBusy || !watchlist.length) return;
+  expListBusy = true;
+  try {
+    const r = await fetch(`/api/expected-quotes?codes=${watchlist.map(w => w.code).join(",")}`);
+    if (r.ok) {
+      const list = await r.json();
+      if (Array.isArray(list)) list.forEach(q => { expQuotes[q.code] = q; if (lastQuotes[q.code]) applyQuoteToRow(lastQuotes[q.code], true); });
+    }
+  } catch (e) { /* 다음 주기에 다시 시도 */ }
+  expListBusy = false;
+}
+setInterval(() => {   // 3초마다: 동시호가 시간이면 받아오고, 끝나면 예상체결가를 비우고 원래 가격으로 되돌림
+  if (document.hidden) return;
+  if (auctionSession()) fetchExpList();
+  else if (Object.keys(expQuotes).length) { expQuotes = {}; watchlist.forEach(w => { if (lastQuotes[w.code]) applyQuoteToRow(lastQuotes[w.code], false); }); }
+}, 3000);
 
 // ---------- 목록 모양: 증권사식 (보유 수량·수익률, 캔들 막대, 합계 막대) ----------
 const mkLetter = m => ({ KOSPI: "K", KOSDAQ: "Q", KONEX: "N" })[String(m || "").toUpperCase()] || String(m || "?").slice(0, 1);
@@ -1603,7 +1634,9 @@ $("dNext").addEventListener("click", () => stepStock(1));
   ["dName", "dPrice", "dChange"].forEach(id => new MutationObserver(sync).observe($(id), { childList: true, characterData: true, subtree: true, attributes: true, attributeFilter: ["class"] }));
   sync();
   // 큰 가격이 스크롤로 완전히 사라지면 작은 헤더를 보임
-  new IntersectionObserver(([e]) => dock.classList.toggle("on", !e.isIntersecting), { root: $("detailBody") }).observe(document.querySelector("#detailBody .d-quote"));
+  // 관찰자가 한꺼번에 여러 항목을 줄 수 있으므로(화면 크기가 바뀌는 순간의 낡은 값 + 최신 값) 반드시 "마지막" 항목을 써야 함.
+  // 첫 항목만 쓰면 낡은 "안 보임" 값으로 작은 헤더가 켜진 채로 안 꺼져서 큰 헤더의 이전/다음 버튼을 가렸음
+  new IntersectionObserver(entries => { const e = entries[entries.length - 1]; dock.classList.toggle("on", !e.isIntersecting); }, { root: $("detailBody") }).observe(document.querySelector("#detailBody .d-quote"));
   $("dkName").addEventListener("click", () => $("detailBody").scrollTo({ top: 0, behavior: "smooth" }));
   $("dkPrev").addEventListener("click", () => stepStock(-1));
   $("dkNext").addEventListener("click", () => stepStock(1));
@@ -2415,7 +2448,7 @@ function openChart(code) {
   if (!isWide()) {
     const wasOpen = detailEl.classList.contains("open");
     detailEl.classList.add("open");
-    if (!wasOpen) $("detailBody").scrollTop = 0;   // 목록에서 새로 열 때는 맨 위에서 시작 (이전/다음 이동처럼 이미 열린 상태에서는 보던 위치 유지)
+    if (!wasOpen) { $("detailBody").scrollTop = 0; $("dDock").classList.remove("on"); }   // 목록에서 새로 열 때는 맨 위에서 시작하고 작은 헤더도 꺼 둠 (이전/다음 이동처럼 이미 열린 상태에서는 보던 위치 유지)
     detailEl.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
   }
@@ -2798,7 +2831,7 @@ function openIndexChart(key) {
   if (!isWide()) {
     const wasOpen = detailEl.classList.contains("open");
     detailEl.classList.add("open");
-    if (!wasOpen) $("detailBody").scrollTop = 0;   // 목록에서 새로 열 때는 맨 위에서 시작 (이전/다음 이동처럼 이미 열린 상태에서는 보던 위치 유지)
+    if (!wasOpen) { $("detailBody").scrollTop = 0; $("dDock").classList.remove("on"); }   // 목록에서 새로 열 때는 맨 위에서 시작하고 작은 헤더도 꺼 둠 (이전/다음 이동처럼 이미 열린 상태에서는 보던 위치 유지)
     detailEl.setAttribute("aria-hidden", "false");
     document.body.style.overflow = "hidden";
   }

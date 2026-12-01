@@ -581,6 +581,22 @@ def expected():
         return jsonify({"error": f"예상체결 조회 실패: {e}"}), 502
 
 
+@app.route("/api/expected-quotes")
+def expected_quotes():
+    """목록용: 여러 종목의 동시호가 예상체결가를 한 번에. 종목별 결과는 짧게 캐시되어 화면이 3초마다 불러도 KIS 호출은 그만큼만 늘어남"""
+    codes = [c.strip().upper() for c in request.args.get("codes", "").split(",") if c.strip()][:40]
+    out = []
+    for code in codes:
+        if not re.fullmatch(r"[0-9A-Z]{6}", code):
+            continue
+        try:
+            out.append({"code": code, **kis_client.get_expected(code)})
+        except Exception as e:
+            print(f"[KIS REST] 예상체결 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+            out.append({"code": code, "available": None, "error": str(e)})
+    return jsonify(out)
+
+
 @app.route("/api/orderbook")
 def orderbook():
     """호가창: 매도·매수 10단과 잔량 (선택한 종목만, 화면이 2초마다 조회)"""
