@@ -423,6 +423,22 @@ def nxt_quote():
         return jsonify({"error": f"NXT 시세 조회 실패: {e}"}), 502
 
 
+@app.route("/api/nxt-quotes")
+def nxt_quotes():
+    """목록용: 여러 종목의 NXT 현재가를 한 번에. 종목별 조회 결과는 5초 캐시라 화면이 5초마다 불러도 KIS 호출은 늘지 않음"""
+    codes = [c.strip().upper() for c in request.args.get("codes", "").split(",") if c.strip()][:40]
+    out = []
+    for code in codes:
+        if not re.fullmatch(r"[0-9A-Z]{6}", code):
+            continue
+        try:
+            out.append({"code": code, **kis_client.get_nxt_quote(code)})
+        except Exception as e:
+            print(f"[KIS REST] NXT 시세 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+            out.append({"code": code, "available": None, "error": str(e)})
+    return jsonify(out)
+
+
 @app.route("/api/nxt-debug")
 def nxt_debug():
     """[확인용] 같은 종목의 KRX(J) / NXT(NX) / 통합(UN) 현재가 비교"""
