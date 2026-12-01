@@ -399,9 +399,9 @@
   .list.broker .hd .hold-add:hover { color: var(--text); }
   .list.broker .r-spark { display: none; }
   .list.broker .r-spark-box { height: auto; min-height: 30px; display: flex; flex-direction: column; justify-content: center; }
-  .list.broker .r-cndl { display: block; height: 14px; }
+  .list.broker .r-cndl { display: block; height: var(--cndl-h, 26px); }   /* 막대 높이 (폭은 --mid-w). 더 키우려면 숫자만 바꾸면 됨 */
   .list.broker .r-cndl svg { display: block; width: 100%; height: 100%; }
-  .list.broker .r-vol { display: block; margin-top: 3px; font-size: 11px; color: var(--dim); text-align: right; white-space: nowrap; }
+  .list.broker .r-vol { display: block; margin-top: 0; line-height: 1.15; font-size: 11px; color: var(--dim); text-align: right; white-space: nowrap; }
   .list.broker .r-quote { gap: 2px; }
   .list.broker .r-price { font-size: 18px; font-weight: 800; }
   .list.broker .r-price.up { color: var(--up); }
@@ -1387,15 +1387,15 @@ const pnlDir = n => n > 0 ? "up" : n < 0 ? "down" : "flat";
 const fmtKrw = n => Math.round(Math.abs(n)).toLocaleString("en-US");
 // 가운데 선 = 전일 종가, 오른쪽 = 상승, 왼쪽 = 하락, 끝은 ±30%(상·하한가). 몸통 = 시가~현재가, 가는 선 = 저가~고가
 function candleSvg(d) {
-  const W = 84, H = 14, mid = W / 2, half = mid - 3, base = d.price - d.change;
+  const W = 84, H = 26, T = 15, y0 = (H - T) / 2, mid = W / 2, half = mid - 3, base = d.price - d.change;   // 세로는 CSS 높이(26px)와 1:1
   if (!(base > 0)) return "";
   const X = v => Math.max(2, Math.min(W - 2, mid + ((v / base - 1) / 0.30) * half)).toFixed(1);
   const col = d.change > 0 ? "var(--up)" : d.change < 0 ? "var(--down)" : "var(--dim)";
-  let s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="3" width="${W}" height="${H - 6}" rx="2" style="fill:rgba(140,150,175,.24)"/>`;
-  s += `<line x1="${mid}" y1="0" x2="${mid}" y2="${H}" style="stroke:var(--dim);stroke-width:1" vector-effect="non-scaling-stroke"/>`;
-  if (d.high > 0 && d.low > 0 && d.high >= d.low) s += `<line x1="${X(d.low)}" y1="${H / 2}" x2="${X(d.high)}" y2="${H / 2}" style="stroke:${col};stroke-width:1" vector-effect="non-scaling-stroke"/>`;
+  let s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="${y0}" width="${W}" height="${T}" style="fill:rgba(140,150,175,.24)"/>`;   // 회색 바탕 막대
+  if (d.high > 0 && d.low > 0 && d.high >= d.low) s += `<line x1="${X(d.low)}" y1="${H / 2}" x2="${X(d.high)}" y2="${H / 2}" style="stroke:${col};stroke-width:1.3" vector-effect="non-scaling-stroke"/>`;   // 저가~고가
   const o = d.open > 0 ? d.open : base, x1 = Number(X(Math.min(o, d.price))), x2 = Number(X(Math.max(o, d.price)));
-  return s + `<rect x="${x1}" y="2" width="${Math.max(2.5, x2 - x1).toFixed(1)}" height="${H - 4}" style="fill:${col}"/></svg>`;
+  s += `<rect x="${x1}" y="${y0}" width="${Math.max(3, x2 - x1).toFixed(1)}" height="${T}" style="fill:${col}"/>`;   // 캔들 몸통(시가~현재가): 높이는 회색 막대와 같게
+  return s + `<line x1="${mid}" y1="0" x2="${mid}" y2="${H}" style="stroke:var(--dim);stroke-width:1" vector-effect="non-scaling-stroke"/></svg>`;   // 중앙선(전일 종가): 막대 위아래로 길게
 }
 function paintBroker(code, d) {
   rowData[code] = d && Number(d.price) > 0 ? { price: Number(d.price), change: Number(d.change) || 0, rate: Number(d.rate) || 0, open: Number(d.open) || 0, high: Number(d.high) || 0, low: Number(d.low) || 0, volume: Number(d.volume) || 0 } : null;
