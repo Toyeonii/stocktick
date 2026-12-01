@@ -2010,7 +2010,36 @@ function loadTab(tab, code) {
   else if (tab === "daily") loadDaily(code);
   tabLoaded[tab] = true;
 }
+// 폰: 탭마다 내용 높이가 크게 달라서(불러오는 중 ~200px, 호가 ~600px, 일별 시세 ~1100px) 바꾸는 순간 페이지가 짧아지면
+// 스크롤 위치가 강제로 줄어 탭 바가 아래로 밀려났음(사파리는 자동 보정이 없어 그대로 남음). 바꾸기 직전 높이를 고정했다가,
+// 풀어도 스크롤 위치가 줄지 않을 때(안전할 때) 자동으로 풀어줌
+const infoColEl = document.querySelector(".info-col"), detailScrollEl = $("detailBody");
+let infoLockTimer = null, infoLockAt = 0, infoScrollT = null;
+function lockInfoHeight() {
+  if (isWide()) return;   // PC 넓은 화면은 칸 안에서 따로 스크롤되므로 해당 없음
+  infoLockAt = detailScrollEl.scrollTop;
+  infoColEl.style.minHeight = infoColEl.offsetHeight + "px";
+  clearInterval(infoLockTimer);
+  infoLockTimer = setInterval(tryReleaseInfoLock, 400);
+}
+function tryReleaseInfoLock() {
+  const prev = infoColEl.style.minHeight;
+  if (!prev) { clearInterval(infoLockTimer); return; }
+  const st = detailScrollEl.scrollTop;
+  infoColEl.style.minHeight = "";   // 풀어 보고
+  if (st <= detailScrollEl.scrollHeight - detailScrollEl.clientHeight) { clearInterval(infoLockTimer); return; }   // 스크롤이 줄지 않으면 그대로 해제
+  infoColEl.style.minHeight = prev; detailScrollEl.scrollTop = st;   // 아직 위험하면 다시 고정 (화면에 그려지기 전이라 깜빡임 없음)
+}
+// 탭을 바꾼 뒤 직접 스크롤하고 멈추면 고정을 풀어서, 짧은 패널 아래에 빈 공간이 남지 않게 함 (풀면 실제 내용의 끝으로 자연스럽게 맞춰짐)
+detailScrollEl.addEventListener("scroll", () => {
+  if (!infoColEl.style.minHeight) return;
+  clearTimeout(infoScrollT);
+  infoScrollT = setTimeout(() => {
+    if (infoColEl.style.minHeight && Math.abs(detailScrollEl.scrollTop - infoLockAt) > 30) { infoColEl.style.minHeight = ""; clearInterval(infoLockTimer); }
+  }, 200);
+}, { passive: true });
 function showTab(tab) {
+  lockInfoHeight();
   activeTab = tab;
   localStorage.setItem(TAB_KEY, tab);
   if (tab === "book") { if (chartState) startBook(chartState.code); } else stopBook();   // 호가는 보고 있을 때만 2초마다 조회
@@ -2093,6 +2122,7 @@ function closeChart() {
   document.body.style.overflow = "";
   document.querySelectorAll(".row.sel").forEach(r => r.classList.remove("sel"));
   chartState = null;
+  clearInterval(infoLockTimer); infoColEl.style.minHeight = "";   // 탭 높이 고정 해제
   updateDetailNav();
   historyReq++;
   clearInterval(infoTimer);
