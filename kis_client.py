@@ -127,7 +127,7 @@ def _get_approval_key():
     return resp.json()["approval_key"]
 
 
-def _subscribe_frame(approval_key, code, tr_type="1"):
+def _subscribe_frame(approval_key, code, tr_type="1", tr_id="H0STCNT0"):
     return json.dumps({
         "header": {
             "approval_key": approval_key,
@@ -137,7 +137,7 @@ def _subscribe_frame(approval_key, code, tr_type="1"):
         },
         "body": {
             "input": {
-                "tr_id": "H0STCNT0",  # 실시간 국내주식 체결가
+                "tr_id": tr_id,  # 기본 H0STCNT0 실시간 국내주식 체결가(KRX). 확인용 구독만 다른 채널
                 "tr_key": code,
             }
         },
@@ -145,6 +145,41 @@ def _subscribe_frame(approval_key, code, tr_type="1"):
 
 
 LAST_RAW_TICK = {}  # code -> raw fields 리스트 (디버그용, 부호 규칙 검증용)
+LAST_TICK_RECV = {}  # code -> 서버가 H0STCNT0 틱을 마지막으로 받은 시각 (확인용)
+
+# [확인용] 16:00~20:00 KRX 애프터마켓 체결이 어느 실시간 채널로 오는지 비교.
+# H0STCNT0(KRX)은 원래 구독으로 보고, 아래 채널만 한 종목 추가 구독해서 틱을 기록 (시세 캐시에는 안 넣음)
+PROBE_TRS = ("H0UNCNT0", "H0NXCNT0")   # 통합 체결 / NXT 체결
+_probe = {"code": None, "started_at": None, "tr": {}}
+_probe_queue = queue.Queue()
+
+
+def _probe_tr_box(tr_id):
+    return _probe["tr"].setdefault(tr_id, {"구독응답": None, "틱수": 0, "마지막수신": None, "체결시각": None, "현재가": None})
+
+
+def probe_start(code):
+    if _probe["code"] and _probe["code"] != code:
+        probe_stop()
+    _probe.update(code=code, started_at=_now(), tr={})
+    for tr in PROBE_TRS:
+        _probe_tr_box(tr)
+        _probe_queue.put((tr, code, "1"))
+
+
+def probe_stop():
+    code = _probe["code"]
+    if code:
+        for tr in PROBE_TRS:
+            _probe_queue.put((tr, code, "2"))
+    _probe["code"] = None
+
+
+def probe_status():
+    code = _probe["code"]
+    raw = LAST_RAW_TICK.get(code) if code else None
+    return {"종목": code, "시작": _probe["started_at"], "추가 채널": _probe["tr"],
+            "H0STCNT0(KRX)": {"마지막수신": LAST_TICK_RECV.get(code), "체결시각": raw[1], "현재가": raw[2]} if raw else "틱 없음"}
 
 
 def _parse_tick(raw_fields):
@@ -154,6 +189,7 @@ def _parse_tick(raw_fields):
     # 12:체결거래량 13:누적거래량 14:누적거래대금 ...
     code = raw_fields[0]
     LAST_RAW_TICK[code] = raw_fields  # 디버그용 원본 저장
+    LAST_TICK_RECV[code] = _now()
     sign = raw_fields[3]  # 1상한 2상승 3보합 4하한 5하락
     # 주의: raw_fields[4](전일대비), raw_fields[5](전일대비율)는 이미 부호(-)가 포함된 값.
     # sign으로 다시 곱하면 부호가 두 번 적용돼 뒤집힘 (REST와 동일한 실수였음).
@@ -181,6 +217,7 @@ def _parse_tick(raw_fields):
         "amount": amount,
         "sign": sign,
         "ts": raw_fields[1],
+        "recv": time.time(),   # 서버가 받은 시각 (오래된 틱을 거르는 데 씀, _tick_usable)
         "live": True,
     }
 
@@ -331,6 +368,7 @@ _access_token_lock = threading.Lock()
 _access_token = {"token": None, "expires_at": 0}
 
 REST_QUOTE_CACHE = {}          # code -> {"data": {...}, "fetched_at": ts}
+REST_QUOTE_TTL_AFTER = 2       # 초. 평일 16:00~20:00(KRX 애프터마켓) 조회 주기. 화면이 2초마다 물어서 실제로는 2~4초
 REST_QUOTE_TTL = 5             # 초. 멀티종목 시세로 여러 종목을 한 번에 받으므로 짧게 (실시간 구독 못 한 종목의 갱신 주기)
 REST_TIMEOUT = 5               # 초 (KIS 장애/점검 시 요청 스레드가 오래 안 묶이도록 짧게)
 
@@ -407,6 +445,13 @@ def _get_access_token():
 _multi_lock = threading.Lock()
 
 
+def _rest_ttl():
+    """평일 16:00~20:00(KRX 애프터마켓)이면 REST_QUOTE_TTL_AFTER, 아니면 REST_QUOTE_TTL"""
+    now = datetime.now(KST)
+    m = now.hour * 60 + now.minute
+    return REST_QUOTE_TTL_AFTER if now.weekday() < 5 and 960 <= m < 1200 else REST_QUOTE_TTL
+
+
 def _quote_from_multi_row(r):
     """멀티종목 시세 한 줄 -> 앱 시세 dict. 전일대비·등락률은 단일 시세처럼 이미 부호(-) 포함 (실측 확인: 오뚜기 -2000, -0.68)"""
     price = _num(r.get("inter2_prpr"))
@@ -438,7 +483,7 @@ def get_rest_quotes(codes):
         cached = REST_QUOTE_CACHE.get(c)
         if frozen:
             out[c] = frozen
-        elif cached and now - cached["fetched_at"] < REST_QUOTE_TTL:
+        elif cached and now - cached["fetched_at"] < _rest_ttl():
             if cached["data"]:
                 out[c] = cached["data"]
         else:
@@ -447,7 +492,7 @@ def get_rest_quotes(codes):
         return out
     with _multi_lock:   # 동시에 온 요청이 같은 종목을 또 조회하지 않게
         now = time.time()
-        todo = [c for c in need if not (REST_QUOTE_CACHE.get(c) and now - REST_QUOTE_CACHE[c]["fetched_at"] < REST_QUOTE_TTL)]
+        todo = [c for c in need if not (REST_QUOTE_CACHE.get(c) and now - REST_QUOTE_CACHE[c]["fetched_at"] < _rest_ttl())]
         got = {}
         for i in range(0, len(todo), 30):
             chunk = todo[i:i + 30]
@@ -483,14 +528,14 @@ def get_rest_quote(code):
         return frozen
     now = time.time()
     cached = REST_QUOTE_CACHE.get(code)
-    if cached and now - cached["fetched_at"] < REST_QUOTE_TTL:
+    if cached and now - cached["fetched_at"] < _rest_ttl():
         return cached["data"]
     # 같은 종목을 다른 요청이 조회 중이면 끝날 때까지 기다렸다가 그 결과를 씀 (중복 호출 방지)
     with _rest_quote_locks_guard:
         lock = _rest_quote_locks.setdefault(code, threading.Lock())
     with lock:
         cached = REST_QUOTE_CACHE.get(code)
-        if cached and time.time() - cached["fetched_at"] < REST_QUOTE_TTL:
+        if cached and time.time() - cached["fetched_at"] < _rest_ttl():
             return cached["data"]
         return _fetch_rest_quote(code)
 
@@ -1520,9 +1565,26 @@ def get_history(code, start, end, period="D", adj="0"):
     return result
 
 
+def _tick_usable(tick, now=None):
+    """웹소켓 틱을 지금 현재가로 써도 되는지.
+    - 평일 09:00~16:00: 오늘 받은 틱이면 사용 (정규장, 15:30 종가 체결 포함. 15:30~16:00 KRX는 종가로만 거래)
+    - 그 밖(16:00 이후, 개장 전, 주말): 오늘 16:00 이후에 받은 틱(KRX 애프터마켓 체결)만 사용.
+      16:00 이후 H0STCNT0 틱이 안 오면 15:30 종가 틱이 남아서 애프터마켓 가격이 멈춰 보이므로,
+      이때는 None을 돌려 REST 조회(KRX 현재가)로 넘김"""
+    now = now or datetime.now(KST)
+    got = datetime.fromtimestamp(tick.get("recv", 0), KST)
+    if got.date() != now.date():
+        return False
+    m = now.hour * 60 + now.minute
+    if now.weekday() < 5 and 540 <= m < 960:
+        return True
+    return got.hour * 60 + got.minute >= 960
+
+
 def get_quote(code):
     with _cache_lock:
-        return QUOTE_CACHE.get(code)
+        tick = QUOTE_CACHE.get(code)
+    return tick if tick and _tick_usable(tick) else None
 
 
 def _run_forever():
@@ -1551,6 +1613,9 @@ def _run_forever():
             _blocked_until.clear()
             if _priority_code:
                 _pending_queue.put(("prio", _priority_code))   # 재연결하면 보던 종목부터
+            if _probe["code"]:
+                for tr in PROBE_TRS:
+                    _probe_queue.put((tr, _probe["code"], "1"))   # 확인용 구독도 다시
             last_sub_at = 0.0   # 마지막 구독 신청 시각 (간격 조절용)
             _ws_ready.set()
             _status["phase"] = "looping"
@@ -1589,6 +1654,11 @@ def _run_forever():
                     last_sub_at = time.monotonic()
                     print(f"[KIS WS] 구독 신청: {code}", flush=True)
 
+                while not _probe_queue.empty():
+                    tr, pcode, tt = _probe_queue.get()
+                    ws.send(_subscribe_frame(_approval_key, pcode, tr_type=tt, tr_id=tr))
+                    print(f"[KIS WS] 확인용 {'구독' if tt == '1' else '해지'}: {tr} {pcode}", flush=True)
+
                 try:
                     data = ws.recv()
                 except websocket.WebSocketTimeoutException:
@@ -1602,6 +1672,13 @@ def _run_forever():
                     if len(parts) < 4:
                         continue
                     tr_id = parts[1]
+                    if tr_id in PROBE_TRS:
+                        f = parts[3].split("^")
+                        if len(f) > 2 and f[0] == _probe["code"]:
+                            b = _probe_tr_box(tr_id)
+                            b["틱수"] += 1
+                            b.update(마지막수신=_now(), 체결시각=f[1], 현재가=f[2])
+                        continue
                     if tr_id != "H0STCNT0":
                         continue
                     # 여러 건이 한 번에 올 수 있음 (^로 필드 구분, 종목 단위 반복)
@@ -1617,6 +1694,10 @@ def _run_forever():
                         msg = json.loads(data)
                         if msg.get("header", {}).get("tr_id") == "PINGPONG":
                             ws.send(data)  # 그대로 되돌려줘야 연결 유지됨
+                        elif (msg.get("header") or {}).get("tr_id") in PROBE_TRS:
+                            h, b = msg.get("header") or {}, msg.get("body") or {}
+                            if h.get("tr_key") == _probe["code"] and b.get("msg1"):
+                                _probe_tr_box(h["tr_id"])["구독응답"] = f"[{b.get('msg_cd')}] {b['msg1'].strip()} ({_now()[11:]})"
                         else:
                             _handle_control(msg)
                     except json.JSONDecodeError:

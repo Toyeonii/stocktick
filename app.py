@@ -477,9 +477,28 @@ def after_debug():
         except Exception as e:
             out[m] = {"error": f"{type(e).__name__}: {e}"}
     raw = kis_client.LAST_RAW_TICK.get(code)
-    out["실시간 틱"] = ({"체결시각": raw[1], "현재가": raw[2], "전일대비": raw[4], "누적거래량": raw[13]}
-                    if raw else "이 종목 실시간 틱 없음 (구독 안 됐거나 16시 이후 틱이 안 옴)")
+    out["실시간 틱"] = ({"체결시각": raw[1], "현재가": raw[2], "전일대비": raw[4], "누적거래량": raw[13],
+                     "서버수신": kis_client.LAST_TICK_RECV.get(code)}
+                    if raw else "이 종목 실시간 틱 없음 (서버를 켠 뒤 한 번도 안 옴)")
+    out["H0STCNT0 구독"] = {"구독중": code in kis_client.get_status()["subscribed_codes"],
+                          "구독응답": kis_client._status["sub_results"].get(code)}
     return jsonify(out)
+
+
+@app.route("/api/after-probe")
+def after_probe():
+    """[확인용] 16:00~20:00 KRX 애프터마켓 체결이 어느 실시간 채널로 오는지 비교.
+    ?code=005930 시작(H0UNCNT0 통합·H0NXCNT0 NXT 추가 구독), ?stop=1 해지, 인자 없으면 기록만 봄"""
+    if request.args.get("stop"):
+        kis_client.probe_stop()
+    elif request.args.get("code"):
+        code = request.args["code"].strip()
+        if not re.fullmatch(r"[0-9A-Z]{6}", code):
+            return jsonify({"error": "종목코드 6자리"}), 400
+        kis_client.ensure_subscribed(code)   # KRX(H0STCNT0)도 비교해야 하므로 구독
+        if kis_client._probe["code"] != code:
+            kis_client.probe_start(code)
+    return jsonify({"확인시각": time.strftime("%H:%M:%S"), **kis_client.probe_status()})
 
 
 @app.route("/api/multi-quote-debug")

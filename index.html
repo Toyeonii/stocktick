@@ -1274,21 +1274,18 @@ $("list").addEventListener("keydown", e => {
   if (row && e.target === row && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); openChart(row.dataset.code); }
 });
 
-// 실시간 체결이 아닌 값 표시: KRX가 열려 있는 시간(평일 09:00~20:00, 애프터마켓 포함)에는 '지연'(5초마다 조회), 그 밖에는 '종가'
+// 실시간 체결이 아닌 값(REST 조회)에 붙이는 태그. 시간대는 KRX 기준
+//  08:00~09:00 개장 전(동시호가 예상체결가가 있으면 그쪽이 우선) / 09:00~15:20 정규장 / 15:20~15:30 종가 동시호가
+//  15:30~16:00 체결 없음·장후 시간외 종가(종가로만 체결) / 16:00~20:00 애프터마켓(접속매매, ETF·ETN 등 제외) / 20:00~ 마감
 function staleTag() {
   const now = getKST(), wk = now.getDay() >= 1 && now.getDay() <= 5, min = now.getHours() * 60 + now.getMinutes();
-  const open = wk && min >= 540 && min < 1200;
-  // 장 마감 동시호가(15:20~15:30)에는 체결이 없어서 실시간 체결이 오지 않음 -> 그 사실을 그대로 보여줌
-  if (wk && min >= 920 && min < 930) return `<span class="tag-close" title="장 마감 동시호가(15:20~15:30)에는 체결이 없어서 실시간 체결가가 오지 않아요. 5초마다 조회한 마지막 체결가예요">동시호가</span>`;
-  if (open) {
-    const why = min >= 930
-      ? "정규장이 끝난 뒤(애프터마켓)에는 실시간 체결이 오지 않아서 5초마다 조회한 값이에요"
-      : "실시간 체결이 아직 서버에 오지 않아서 5초마다 조회한 값이에요. 서버를 막 켰거나, 체결이 드문 종목이거나, 실시간 구독 한도(약 40개)를 넘은 종목일 때 이렇게 보여요";
-    return `<span class="tag-close" title="${why}">지연</span>`;
-  }
-  return `<span class="tag-close" title="${wk && min >= 480 && min < 540
-      ? "개장 전이라 오늘 기준가(전일 정규장 종가)예요"
-      : "KRX 애프터마켓(20:00 마감)까지 반영된 마지막 체결가예요. 정규장 종가와 다를 수 있고, ETF·ETN은 정규장 종가예요"}">종가</span>`;
+  const tag = (text, why) => `<span class="tag-close" title="${why}">${text}</span>`;
+  if (wk && min >= 540 && min < 920) return tag("지연", "실시간 체결이 아직 서버에 오지 않아서 5초마다 조회한 값이에요. 서버를 막 켰거나, 체결이 드문 종목이거나, 실시간 구독 한도(약 40개)를 넘은 종목일 때 이렇게 보여요");
+  if (wk && min >= 920 && min < 930) return tag("동시호가", "장 마감 동시호가(15:20~15:30)에는 체결이 없어요. 마지막 체결가예요");
+  if (wk && min >= 930 && min < 960) return tag("종가", "정규장 종가예요. KRX는 16:00 애프터마켓 전까지 새 가격이 생기지 않아요 (15:40~16:00 시간외 종가는 이 종가로만 거래)");
+  if (wk && min >= 960 && min < 1200) return tag("지연", "KRX 애프터마켓(16:00~20:00) 가격을 2~4초마다 조회한 값이에요. ETF·ETN처럼 애프터마켓 거래 대상이 아닌 종목은 정규장 종가 그대로예요");
+  if (wk && min >= 480 && min < 540) return tag("종가", "개장 전이라 전날 마지막으로 조회한 KRX 가격이에요");
+  return tag("종가", "장 마감 후 마지막으로 조회한 KRX 가격이에요. ETF·ETN은 정규장 종가예요");
 }
 function applyQuoteToRow(q, animate) {
   if (listSrc === "NXT") return;   // NXT 보기에서는 목록에 NXT 시세만 표시
@@ -2626,12 +2623,16 @@ let nxtTimer = null, nxtReq = 0, nxtData = null;
 // KRX 정규장(09:00~15:30)이면 null, 아니면 표시할 이름과 등락 기준
 //  - 프리마켓(08:00~09:00): KRX 시세가 아직 전날 값이라 큰 가격 = 전일 종가
 //  - 15:30 이후~다음 날 08:00: 큰 가격의 전일 종가(현재가 - 전일대비)
+// NXT 시간: 프리마켓 08:00~08:50 / 휴장 08:50~09:00:30 / 메인마켓 09:00:30~15:20 / 휴장 15:20~15:30
+//          애프터마켓 시가 단일가 15:30~15:40(15:40에 첫 체결) / 애프터마켓 15:40~20:00
 function nxtSession() {
   const now = getKST(), day = now.getDay(), min = now.getHours() * 60 + now.getMinutes();
   const weekday = day >= 1 && day <= 5;
   if (weekday && min >= 540 && min < 930) return null;
-  if (weekday && min >= 480 && min < 540) return { label: "프리마켓", base: "전일 종가 대비", useChange: false };
-  if (weekday && min >= 930 && min < 1200) return { label: "애프터마켓", base: "전일 종가 대비", useChange: true };
+  if (weekday && min >= 480 && min < 530) return { label: "프리마켓", base: "전일 종가 대비", useChange: false };
+  if (weekday && min >= 530 && min < 540) return { label: "프리마켓 종가", base: "전일 종가 대비", useChange: false };
+  if (weekday && min >= 930 && min < 940) return { label: "메인마켓 종가 (애프터 15:40 시작)", base: "전일 종가 대비", useChange: true };
+  if (weekday && min >= 940 && min < 1200) return { label: "애프터마켓", base: "전일 종가 대비", useChange: true };
   return { label: "애프터마켓 종가", base: "전일 종가 대비", useChange: true };
 }
 function renderNxt() {
