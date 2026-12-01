@@ -480,6 +480,16 @@
     padding: 7px 6px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: var(--dim);
   }
   .tabs button:hover { color: var(--text); }
+  .t-chart { display: none; }   /* '차트' 탭은 폰 배치에서만 (PC 2열은 차트가 항상 왼쪽에 보임) */
+  /* 폰: 탭 바를 현재가 아래로 올리고 차트/호가/매매동향/일별을 한 화면씩 전환 (탭 바 이동은 JS placeTabs) */
+  @media (max-width: 899px), (max-height: 499px) {
+    .t-chart { display: block; }
+    .detail-body > .tabs { margin: 0 0 14px; }
+    .detail-body.index-mode > .tabs { display: none; }
+    .detail-body.m-chart .info-col { display: none; }
+    /* display:none 대신 높이만 0: 숨은 동안에도 차트 폭이 유지돼서 다시 열 때 차트가 틀어지지 않음 */
+    .detail-body.m-info:not(.index-mode) .chart-col { height: 0; min-height: 0 !important; overflow: hidden; visibility: hidden; padding: 0; margin-bottom: -26px; }
+  }
   .tabs button[aria-selected="true"] { background: var(--bg); color: var(--text); }
   /* 일별 시세: 날짜 열 고정 + 나머지 가로 이동 */
   .dwrap { position: relative; }
@@ -952,6 +962,7 @@
         <div class="col-split" id="colSplit" title="끌어서 폭 조절 · 더블클릭하면 기본 폭"></div>
         <aside class="info-col num">
           <div class="tabs" id="infoTabs" role="tablist">
+            <button role="tab" data-tab="chart" class="t-chart">차트</button>
             <button role="tab" data-tab="book">호가</button>
             <button role="tab" data-tab="inv" title="투자자 매매동향">매매동향</button>
             <button role="tab" data-tab="daily">일별 시세</button>
@@ -2327,8 +2338,9 @@ const syncInvNav = makeHScroll($("invScroll"), $("invNav"));
 
 // ---------- 정보 탭 ----------
 const TAB_KEY = "stocktick_info_tab";
-let activeTab = localStorage.getItem(TAB_KEY);
+let activeTab = localStorage.getItem(TAB_KEY);   // PC 2열에서 보는 정보 탭 (book/inv/daily)
 if (activeTab !== "book" && activeTab !== "inv" && activeTab !== "daily") activeTab = "inv";   // 예전 '시세·투자정보' 탭 저장값 정리
+let curTab = "chart";   // 지금 보는 탭. 폰은 chart 포함, PC는 chart가 없어서 activeTab과 같음. 종목을 넘겨도 유지
 let tabLoaded = {};   // 현재 종목에서 이미 불러온 탭
 function loadTab(tab, code) {
   if (tab === "inv") loadInvestor(code);
@@ -2382,26 +2394,39 @@ detailScrollEl.addEventListener("scroll", () => {
     if (infoLocked() && Math.abs(detailScrollEl.scrollTop - infoLockAt) > 30) unlockInfo();
   }, 200);
 }, { passive: true });
-function showTab(tab) {
-  lockInfoHeight();
-  activeTab = tab;
-  localStorage.setItem(TAB_KEY, tab);
+function showTab(tab, user) {   // user: 탭 버튼을 직접 누른 경우
+  const wide = isWide();
+  if (tab === "chart" && wide) tab = activeTab;   // PC에는 차트 탭이 없음
+  const isChart = tab === "chart";
+  if (user) unlockInfo(); else lockInfoHeight();   // 직접 바꿀 때는 높이를 고정하지 않음 (탭마다 새 화면으로 시작)
+  curTab = tab;
+  if (!isChart) { activeTab = tab; localStorage.setItem(TAB_KEY, tab); }
   if (tab === "book") { if (chartState) startBook(chartState.code); } else stopBook();   // 호가는 보고 있을 때만 2초마다 조회
+  detailScrollEl.classList.toggle("m-chart", !wide && isChart);
+  detailScrollEl.classList.toggle("m-info", !wide && !isChart);
   document.querySelectorAll("#infoTabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
   document.querySelectorAll(".tab-panel").forEach(p => { p.hidden = p.dataset.panel !== tab; });
   syncDailyNav();
   syncInvNav();
   if (tab === "daily") rearmDailyObserver();
   if (tab === "inv") rearmInvObserver();
-  if (chartState && !tabLoaded[tab]) loadTab(tab, chartState.code);
+  if (chartState && !isChart && !tabLoaded[tab]) loadTab(tab, chartState.code);
+  if (user && !wide) detailScrollEl.scrollTop = 0;
 }
+// 폰: 탭 바를 현재가 바로 아래(.d-main 위)로, PC: 오른쪽 칸 맨 위로
+function placeTabs() {
+  const t = $("infoTabs");
+  if (isWide()) { if (t.parentElement !== infoColEl) infoColEl.insertBefore(t, infoColEl.firstChild); }
+  else if (t.parentElement !== detailScrollEl) detailScrollEl.insertBefore(t, document.querySelector(".d-main"));
+}
+placeTabs();
 new ResizeObserver(() => {
   const t = $("infoTabs");
   t.parentElement.style.setProperty("--tabs-h", t.offsetHeight + "px");
 }).observe($("infoTabs"));
 $("infoTabs").addEventListener("click", e => {
   const btn = e.target.closest("button[data-tab]");
-  if (btn) showTab(btn.dataset.tab);
+  if (btn) showTab(btn.dataset.tab, true);
 });
 
 function startInfo(code) {
@@ -2415,13 +2440,13 @@ function startInfo(code) {
   renderInvestor("매매동향을 불러오는 중…");
   daily = { code: null, bars: [], loading: false, done: false, error: null };
   renderDaily("일별 시세를 불러오는 중…");
-  showTab(activeTab);
+  showTab(curTab);
   clearInterval(infoTimer);
   // 1분마다: 종목 정보 + 지금 보고 있는 탭만 갱신
   infoTimer = setInterval(() => {
     if (!chartState) return;
     loadInfo(chartState.code);
-    loadTab(activeTab, chartState.code);
+    loadTab(curTab, chartState.code);
   }, 60000);
 }
 
@@ -2611,6 +2636,9 @@ document.addEventListener("keydown", e => {
 
 // 창 크기가 바뀌어 2단 <-> 시트 모드가 전환될 때
 wideMQ.addEventListener("change", e => {
+  placeTabs();
+  curTab = e.matches ? activeTab : "chart";
+  if (e.matches) detailScrollEl.classList.remove("m-chart", "m-info");
   if (e.matches) {
     detailEl.classList.remove("open");
     document.body.style.overflow = "";
@@ -2764,7 +2792,7 @@ async function loadBook(code) {
   } catch (e) {
     d = { available: false, msg: "서버에 연결하지 못했어요." };
   }
-  if (reqId !== bookReq || !chartState || chartState.code !== code || activeTab !== "book") return;
+  if (reqId !== bookReq || !chartState || chartState.code !== code || curTab !== "book") return;
   bookData = d;
   renderBook();
 }
@@ -2772,7 +2800,7 @@ function startBook(code) {
   clearInterval(bookTimer);
   bookData = undefined; renderBook();
   loadBook(code);
-  bookTimer = setInterval(() => { if (!document.hidden && chartState && activeTab === "book") loadBook(chartState.code); }, 2000);
+  bookTimer = setInterval(() => { if (!document.hidden && chartState && curTab === "book") loadBook(chartState.code); }, 2000);
 }
 function stopBook() { clearInterval(bookTimer); bookTimer = null; bookReq++; }
 
