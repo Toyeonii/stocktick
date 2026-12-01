@@ -20,14 +20,14 @@ _lock = threading.RLock()
 DEFAULT_WATCHLISTS = {
     "groups": [
         {"name": "보유종목", "items": [
-            {"code": "005930", "name": "삼성전자", "market": "KOSPI"},
-            {"code": "005935", "name": "삼성전자우", "market": "KOSPI"},
-            {"code": "009150", "name": "삼성전기", "market": "KOSPI"},
-            {"code": "353200", "name": "대덕전자", "market": "KOSPI"},
-            {"code": "326030", "name": "SK바이오팜", "market": "KOSPI"},
-            {"code": "329180", "name": "HD현대중공업", "market": "KOSPI"},
-            {"code": "005380", "name": "현대차", "market": "KOSPI"},
-            {"code": "004020", "name": "현대제철", "market": "KOSPI"},
+            {"code": "005930", "name": "삼성전자", "market": "KOSPI", "qty": 44, "avg": 175000},
+            {"code": "005935", "name": "삼성전자우", "market": "KOSPI", "qty": 103, "avg": 98000},
+            {"code": "009150", "name": "삼성전기", "market": "KOSPI", "qty": 25, "avg": 110000},
+            {"code": "353200", "name": "대덕전자", "market": "KOSPI", "qty": 254, "avg": 103000},
+            {"code": "326030", "name": "SK바이오팜", "market": "KOSPI", "qty": 60, "avg": 172000},
+            {"code": "329180", "name": "HD현대중공업", "market": "KOSPI", "qty": 24, "avg": 226000},
+            {"code": "005380", "name": "현대차", "market": "KOSPI", "qty": 18, "avg": 640000},
+            {"code": "004020", "name": "현대제철", "market": "KOSPI", "qty": 101, "avg": 71000},
         ]},
         {"name": "반도체", "items": [
             {"code": "000660", "name": "SK하이닉스", "market": "KOSPI"},
