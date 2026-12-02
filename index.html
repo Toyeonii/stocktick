@@ -129,9 +129,11 @@
   @media (max-width: 380px) { .ucell .ohl { font-size: 9.5px; gap: 2px; letter-spacing: -.2px; } }   /* 좁은 폰의 아래 한 줄: 5자리 지수(다우·나스닥)도 안 잘리게 */
   @container idx (min-width: 350px) {
     .ucell.has-ohl .ohl { position: absolute; top: 8px; right: 10px; margin: 0; flex-direction: column; align-items: flex-end; gap: 1px; font-size: 10.5px; letter-spacing: 0; line-height: 1.35; overflow: visible; }
-    .ucell.has-ohl .ohl span { display: flex; gap: 3px; }
-    .ucell.has-ohl .nm { padding-right: 54px; }
+    .ucell.has-ohl .ohl span { display: flex; align-items: baseline; gap: 3px; }
+    .ucell.has-ohl .ohl b { font-size: 11.5px; }   /* 시·고·저 글자는 그대로, 숫자만 조금 크게 */
+    .ucell.has-ohl .nm { padding-right: 60px; }
     .ucell.has-ohl .rt { font-size: 10.5px; white-space: nowrap; }
+    .ucell.has-ohl .rt.long { font-size: 9.5px; }   /* 변동액이 네 자리(▼1234.56(-2.46%))로 길어지면 시·고·저와 안 겹치게 줄임 */
   }
   .ucell .ohl b.up { color: var(--up); } .ucell .ohl b.down { color: var(--down); }
   .ucell .idx-stale { margin-left: 5px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; font-size: 10px; font-weight: 700; color: var(--gold); }   /* 이 지수만 날짜가 오래됐을 때 */
@@ -3131,7 +3133,7 @@ function idxCell(i, short, title) {
   const sel = chartState && chartState.kind === "index" && chartState.code === i.key ? " sel" : "";
   return `<div class="ucell num${sel}${ohl ? " has-ohl" : ""}" data-key="${i.key}">
     <div class="nm">${esc(short)}${i.stale ? `<span class="idx-stale" title="${esc(i.name || short)} 값은 ${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))}(마지막으로 받은 거래일) 기준이에요. 한국투자증권이 아직 최신 값을 주지 않았어요">${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))}</span>` : ""}</div>
-    <div class="pr">${price}</div><div class="rt ${d}">${chg}</div>${ohl}
+    <div class="pr">${price}</div><div class="rt ${d}${chg.length >= 16 ? " long" : ""}">${chg}</div>${ohl}
   </div>`;
 }
 // 국내 지수: 장중 10초, 그 외 1분
