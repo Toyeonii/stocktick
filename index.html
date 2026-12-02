@@ -121,7 +121,11 @@
   .usidx-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
   .usidx-grid + .usidx-grid:not(:empty) { margin-top: 6px; }
   .ucell { position: relative; padding: 8px 10px; border-radius: 10px; background: var(--panel); overflow: hidden; }
-  .ucell .nm { font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-right: 40px; }
+  .ucell .nm { font-size: 11.5px; color: var(--dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .ucell .ohl { display: flex; justify-content: space-between; gap: 4px; margin-top: 3px; font-size: 10.5px; color: var(--faint); white-space: nowrap; overflow: hidden; }
+  .ucell .ohl b { font-weight: 600; color: var(--dim); }
+  @media (max-width: 380px) { .ucell .ohl { font-size: 9.5px; gap: 2px; letter-spacing: -.2px; } }   /* 작은 폰: 5자리 지수(다우·나스닥)도 안 잘리게 */
+  .ucell .ohl b.up { color: var(--up); } .ucell .ohl b.down { color: var(--down); }
   .ucell .idx-stale { margin-left: 5px; padding: 0 4px; border: 1px solid currentColor; border-radius: 4px; font-size: 10px; font-weight: 700; color: var(--gold); }   /* 이 지수만 날짜가 오래됐을 때 */
   .ucell .pr { font-size: 13.5px; font-weight: 700; margin-top: 2px; }
   .ucell .rt { font-size: 11.5px; font-weight: 700; }
@@ -3101,6 +3105,14 @@ function miniSpark(vals, w = 36, h = 16) {
   return `<svg width="${w}" height="${h}" viewBox="0 0 ${w} ${h}" aria-hidden="true"><polyline points="${pts}" style="fill:none;stroke:${col};stroke-width:1.3;stroke-linejoin:round"/></svg>`;
 }
 let idxData = {};   // key -> 지수 정보 (마우스 올림·차트용)
+function ohlLine(i) {   // 시·고·저: 전일 종가보다 높으면 빨강, 낮으면 파랑. 값이 하나도 없으면(개장 전 등) 줄을 빼서 칸 높이를 아낌
+  const d = i.detail || {};
+  if (!(d.open > 0 || d.high > 0 || d.low > 0)) return "";
+  const prev = i.price != null && i.change != null ? i.price - i.change : null;
+  const fmt = v => Number(v).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: v >= 1000 ? 0 : 1 });   // 폭이 좁아서 천 이상은 소수점 없이
+  const one = (label, v) => `<span>${label}<b class="${prev == null || !(v > 0) ? "" : v > prev ? "up" : v < prev ? "down" : ""}">${v > 0 ? fmt(v) : "-"}</b></span>`;
+  return `<div class="ohl">${one("시", d.open)}${one("고", d.high)}${one("저", d.low)}</div>`;
+}
 function idxCell(i, short, title) {
   idxData[i.key] = i;
   const d = dirOf(i.rate || 0);
@@ -3109,8 +3121,8 @@ function idxCell(i, short, title) {
     : `${d === "up" ? "▲" : d === "down" ? "▼" : ""}${i.change == null ? "" : Math.abs(i.change).toFixed(2)}(${fmtRate(i.rate)})`;
   const sel = chartState && chartState.kind === "index" && chartState.code === i.key ? " sel" : "";
   return `<div class="ucell num${sel}" data-key="${i.key}">
-    <div class="nm">${esc(short)}${i.stale ? `<span class="idx-stale" title="${esc(i.name || short)} 값은 ${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))}(마지막으로 받은 거래일) 기준이에요. 한국투자증권이 아직 최신 값을 주지 않았어요">${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))}</span>` : ""}</div>${miniSpark(i.closes.slice(-10))}
-    <div class="pr">${price}</div><div class="rt ${d}">${chg}</div>
+    <div class="nm">${esc(short)}${i.stale ? `<span class="idx-stale" title="${esc(i.name || short)} 값은 ${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))}(마지막으로 받은 거래일) 기준이에요. 한국투자증권이 아직 최신 값을 주지 않았어요">${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))}</span>` : ""}</div>
+    <div class="pr">${price}</div><div class="rt ${d}">${chg}</div>${ohlLine(i)}
   </div>`;
 }
 // 국내 지수: 장중 10초, 그 외 1분
