@@ -194,6 +194,19 @@
   .gbtn:hover { color: var(--text); border-color: var(--dim); }
   .gbtn.gsrc { width: auto; padding: 0 8px; border-style: solid; font-size: 11px; font-weight: 800; letter-spacing: .03em; }   /* 목록 가격 기준 KRX/NXT */
   .gbtn.gsrc.nxt { color: var(--gold); border-color: var(--gold); }
+  .gbtn.gsort { border-style: solid; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
+  .gbtn.gsort.on { color: var(--gold); border-color: var(--gold); }
+  /* 정렬 선택 시트 (아래에서 올라오는 목록) */
+  .sheet-back { position: fixed; inset: 0; z-index: 90; display: flex; align-items: flex-end; justify-content: center; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); background: rgba(5, 7, 12, .62); }
+  .sheet { width: min(420px, 100%); display: flex; flex-direction: column; gap: 8px; }
+  .sheet-card { background: var(--panel); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
+  .sheet-title { padding: 14px 16px 2px; text-align: center; font-size: 14px; font-weight: 700; color: var(--dim); }
+  .sheet-sub { padding: 0 16px 10px; text-align: center; font-size: 12px; color: var(--faint); }
+  .sheet-opt { display: flex; align-items: center; justify-content: center; position: relative; width: 100%; padding: 14px 16px; background: none; border: 0; border-top: 1px solid var(--line); color: var(--text); font-size: 16px; font-weight: 600; cursor: pointer; }
+  .sheet-opt:active { background: var(--raised); }
+  .sheet-opt.on { color: var(--gold); }
+  .sheet-opt .sk { position: absolute; right: 18px; font-size: 13px; }
+  .sheet-cancel { padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; color: var(--text); font-size: 16px; font-weight: 700; cursor: pointer; }
   .gmenu-wrap { position: relative; flex: none; }
   .gmenu {
     position: fixed; z-index: 60; min-width: 130px; padding: 4px; border-radius: 10px;
@@ -480,10 +493,10 @@
     padding: 7px 6px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: var(--dim);
   }
   .tabs button:hover { color: var(--text); }
-  .t-chart { display: none; }   /* '차트' 탭은 폰 배치에서만 (PC 2열은 차트가 항상 왼쪽에 보임) */
+  .t-chart, .t-info { display: none; }   /* '차트'·'정보' 탭은 폰 배치에서만 (PC 2열은 차트와 시세·투자정보가 항상 왼쪽에 보임) */
   /* 폰: 탭 바를 현재가 아래로 올리고 차트/호가/매매동향/일별을 한 화면씩 전환 (탭 바 이동은 JS placeTabs) */
   @media (max-width: 899px), (max-height: 499px) {
-    .t-chart { display: block; }
+    .t-chart, .t-info { display: block; }
     .detail-body > .tabs { margin: 0 0 14px; }
     .detail-body.index-mode > .tabs { display: none; }
     .detail-body.m-chart .info-col { display: none; }
@@ -582,6 +595,32 @@
   .bk-e { color: var(--faint); font-size: 11px; padding: 0 6px; }
   .bk-row.bid .bk-e { text-align: right; }
   .bk-row.now .bk-p { outline: 1px solid var(--gold); border-radius: 4px; }
+  /* 호가 오른쪽 위 코너 패널 (시가·고가·저가 / 기준가·상한가·하한가 / 상승VI·하락VI).
+     호가 영역 폭이 330px 이상이면 매도 호가 오른쪽 칸(위 10줄)에 겹쳐 놓고, 좁으면 호가 위에 시가·고가·저가 한 줄 띠로 */
+  [data-panel="book"] .info-sec { container: bk / inline-size; }
+  .book { position: relative; }
+  .bk-side { margin-bottom: 8px; padding: 7px 10px; border-radius: 10px; background: var(--raised); font-size: 12px; }
+  .bk-side .bs-g.a { display: flex; justify-content: space-between; gap: 8px; }
+  .bk-side .bs-g:not(.a) { display: none; }
+  .bk-side .bs-r { display: flex; align-items: baseline; gap: 5px; white-space: nowrap; }
+  .bk-side .l { color: var(--faint); font-weight: 500; }
+  .bk-side b { font-weight: 700; }
+  .bk-side small { display: none; font-size: 10.5px; color: var(--faint); }   /* 한 줄 띠에서는 %를 빼서 안 잘리게 */
+  .bk-side .up { color: var(--up); } .bk-side .down { color: var(--down); }
+  @container bk (min-width: 330px) {
+    .bk-row { grid-template-columns: 1fr 70px 48px 1fr; }
+    .bk-row > * { grid-row: 1; }
+    .bk-row .bk-p { grid-column: 2; }
+    .bk-row .bk-e, .bk-row.bid .bk-e { grid-column: 3; text-align: left; padding: 0 0 0 4px; }
+    .bk-row.ask .bk-q { grid-column: 1; }
+    .bk-row.bid .bk-q { grid-column: 4; }
+    .bk-side { position: absolute; z-index: 1; top: 0; right: 0; width: calc((100% - 118px) / 2); height: 260px; margin: 0; padding: 4px 0 4px 8px; overflow: hidden; background: var(--panel); border-left: 1px solid var(--line); border-radius: 0; display: flex; flex-direction: column; justify-content: space-between; }
+    .bk-side .bs-g, .bk-side .bs-g.a { display: flex; flex-direction: column; gap: 3px; }
+    .bk-side .bs-g:not(.a) { display: flex; border-top: 1px solid var(--line); padding-top: 5px; }
+    .bk-side .bs-r { justify-content: space-between; align-items: flex-start; gap: 4px; }
+    .bk-side .v { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
+    .bk-side small { display: block; }
+  }
   .bk-total { display: flex; justify-content: space-between; padding: 10px 6px 4px; font-weight: 700; }
   .bk-total em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--faint); align-self: center; }
   .bk-total .a { color: var(--down); } .bk-total .b { color: var(--up); }
@@ -796,9 +835,20 @@
   </div>
   <div class="groups" id="groups">
     <div class="glist" id="gList"></div>
+    <button class="gbtn gsort" id="sortBtn" type="button" title="목록 정렬" aria-label="목록 정렬"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg></button>
     <button class="gbtn gsrc" id="srcBtn" type="button" title="목록 가격 기준: KRX / NXT" aria-label="목록 가격 기준 바꾸기">KRX</button>
     <button class="gbtn" id="gMenuBtn" title="그룹 관리" aria-label="그룹 관리">⋯</button>
     <button class="gbtn" id="gAdd" title="새 그룹" aria-label="새 그룹 만들기">+</button>
+  </div>
+  <div class="sheet-back" id="sortSheet" hidden>
+    <div class="sheet" role="dialog" aria-label="관심목록 정렬">
+      <div class="sheet-card">
+        <div class="sheet-title">관심목록 정렬</div>
+        <div class="sheet-sub">같은 항목을 다시 누르면 내림·오름이 바뀌어요</div>
+        <div id="sortOpts"></div>
+      </div>
+      <button class="sheet-cancel" id="sortCancel" type="button">취소</button>
+    </div>
   </div>
   <div class="list-head" id="listHead"><span id="groupName">관심종목</span> <span class="count num" id="count"></span></div>
   <!-- 여기부터 아래만 스크롤 (위의 검색창·지수·그룹 탭은 고정) -->
@@ -963,10 +1013,13 @@
         <aside class="info-col num">
           <div class="tabs" id="infoTabs" role="tablist">
             <button role="tab" data-tab="chart" class="t-chart">차트</button>
+            <button role="tab" data-tab="info" class="t-info">정보</button>
             <button role="tab" data-tab="book">호가</button>
             <button role="tab" data-tab="inv" title="투자자 매매동향">매매동향</button>
             <button role="tab" data-tab="daily">일별 시세</button>
           </div>
+
+          <div class="tab-panel" data-panel="info" hidden></div>   <!-- 폰: 시세정보·투자정보(.info-grid)가 여기로 옮겨 옴 (placeInfoGrid) -->
 
           <div class="tab-panel" data-panel="book" hidden>
           <section class="info-sec">
@@ -1068,6 +1121,10 @@ let lastQuotes = {};   // code -> 마지막 /api/quotes 응답
 let sparkBars = {};    // code -> 최근 1개월 일봉 (스파크라인용)
 var listStyle = (function () { try { return localStorage.getItem("stocktick_list_style") === "chart" ? "chart" : "broker"; } catch (e) { return "broker"; } })();   // 목록 모양: broker(증권사식, 기본) / chart(차트형)
 var listEditing = false;   // 증권사식에서 터치 화면의 삭제 버튼 표시 여부
+// 정렬: 화면 표시 순서만 바꾸고 저장된 목록(watchlist) 순서는 그대로. 고를 때(와 그룹 전환 뒤 첫 시세 도착 때)만 정렬하고 시세가 바뀌어도 다시 정렬하지 않음
+var sortState = (function () { try { const d = JSON.parse(localStorage.getItem("stocktick_sort")); if (d && typeof d.key === "string") return { key: d.key, dir: d.dir === "asc" ? "asc" : "desc" }; } catch (e) {} return { key: null, dir: "desc" }; })();
+var viewOrder = [];        // 정렬된 종목 코드 순서 (정렬 안 함이면 빈 배열)
+var resortSoon = !!sortState.key;   // 첫 시세가 오면 한 번 정렬
 var rowData = {};          // code -> 목록에 표시 중인 값 {price, change, rate, open, high, low, volume} (수익 계산용)
 let pollTimer = null;
 
@@ -1122,6 +1179,7 @@ function applyActiveGroup() {
   localStorage.setItem(GROUPS_KEY, JSON.stringify(gstate));
   localStorage.setItem(STORAGE_KEY, JSON.stringify(watchlist));
   renderGroups();
+  if (sortState.key) { computeViewOrder(); resortSoon = true; }   // 그룹이 바뀌면 지금 값으로 먼저 정렬하고, 새 시세가 오면 한 번 더
   renderList();
   fetchQuotes();
   loadSparks(watchlist.map(w => w.code));
@@ -1235,12 +1293,81 @@ function updateMarketStatus() {
 }
 
 // ---------- 목록 ----------
+const SORT_OPTS = [
+  ["rate", "등락률", w => { const r = rowData[w.code]; return r ? r.rate : null; }],
+  ["change", "등락", w => { const r = rowData[w.code]; return r ? r.change : null; }],
+  ["amount", "거래대금", w => { const r = rowData[w.code]; return r ? r.amount : null; }],
+  ["volume", "거래량", w => { const r = rowData[w.code]; return r ? r.volume : null; }],
+  ["price", "가격", w => { const r = rowData[w.code]; return r ? r.price : null; }],
+  ["pnlRate", "수익률", w => { const r = rowData[w.code]; return r && w.qty > 0 && w.avg > 0 ? (r.price / w.avg - 1) * 100 : null; }],
+  ["pnl", "수익금", w => { const r = rowData[w.code]; return r && w.qty > 0 && w.avg > 0 ? (r.price - w.avg) * w.qty : null; }],
+];
+function computeViewOrder() {
+  const opt = SORT_OPTS.find(o => o[0] === sortState.key);
+  if (!opt) { viewOrder = []; return; }
+  const sign = sortState.dir === "asc" ? 1 : -1;
+  const rows = watchlist.map((w, i) => ({ code: w.code, i, v: opt[2](w) }));
+  rows.sort((a, b) => {
+    if (a.v == null && b.v == null) return a.i - b.i;
+    if (a.v == null) return 1;   // 값이 없는 종목(시세 없음, 보유 입력 없음)은 방향과 상관없이 맨 아래
+    if (b.v == null) return -1;
+    return (a.v - b.v) * sign || a.i - b.i;
+  });
+  viewOrder = rows.map(r => r.code);
+}
+function displayList() {   // 화면에 보이는 순서 (정렬 안 함이면 저장된 순서)
+  if (!sortState.key || !viewOrder.length) return watchlist;
+  const m = new Map(watchlist.map(w => [w.code, w])), out = [];
+  viewOrder.forEach(c => { if (m.has(c)) { out.push(m.get(c)); m.delete(c); } });
+  m.forEach(w => out.push(w));   // 정렬 뒤에 새로 추가한 종목은 맨 끝에
+  return out;
+}
+function maybeResort(codesKey) {   // 첫 시세가 도착한 뒤 한 번만 (요청했던 종목이 지금 목록과 같을 때)
+  if (!resortSoon || !sortState.key || codesKey !== watchlist.map(w => w.code).join(",")) return;
+  resortSoon = false;
+  computeViewOrder();
+  renderList();
+}
+function syncSortBtn() {
+  const o = SORT_OPTS.find(x => x[0] === sortState.key);
+  $("sortBtn").classList.toggle("on", !!o);
+  $("sortBtn").title = o ? `정렬: ${o[1]} ${sortState.dir === "desc" ? "내림차순" : "오름차순"}` : "목록 정렬";
+}
+function openSortSheet() {
+  $("sortOpts").innerHTML = [["", "정렬안함"], ...SORT_OPTS.map(o => [o[0], o[1]])].map(([k, label]) => {
+    const on = (sortState.key || "") === k;
+    const mk = !on ? "" : !k ? "✓" : sortState.dir === "desc" ? "내림 ▼" : "오름 ▲";
+    return `<button type="button" class="sheet-opt${on ? " on" : ""}" data-k="${k}">${label}<span class="sk">${mk}</span></button>`;
+  }).join("");
+  $("sortSheet").hidden = false;
+}
+function closeSortSheet() { $("sortSheet").hidden = true; }
+$("sortBtn").addEventListener("click", openSortSheet);
+$("sortCancel").addEventListener("click", closeSortSheet);
+$("sortSheet").addEventListener("click", e => {
+  if (e.target.id === "sortSheet") { closeSortSheet(); return; }
+  const b = e.target.closest(".sheet-opt");
+  if (!b) return;
+  const k = b.dataset.k;
+  if (!k) sortState = { key: null, dir: "desc" };
+  else if (sortState.key === k) sortState.dir = sortState.dir === "desc" ? "asc" : "desc";
+  else sortState = { key: k, dir: "desc" };
+  try { localStorage.setItem("stocktick_sort", JSON.stringify(sortState)); } catch (err) { /* 저장이 막혀도 이번 화면에서는 동작 */ }
+  resortSoon = false;
+  computeViewOrder();
+  closeSortSheet();
+  renderList();
+  syncSortBtn();
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sortSheet").hidden) closeSortSheet(); });
+syncSortBtn();
+
 function renderList() {
   $("count").textContent = watchlist.length || "";
   $("emptyState").hidden = watchlist.length > 0;
   $("listHead").hidden = watchlist.length === 0;
   const sel = chartState ? chartState.code : null;
-  $("list").innerHTML = watchlist.map(item => `
+  $("list").innerHTML = displayList().map(item => `
     <li class="row${item.code === sel ? " sel" : ""}" id="row-${item.code}" data-code="${item.code}" tabindex="0">
       <div class="r-name">
         <div class="nm" title="${esc(item.name)}"><span class="nm-t">${esc(item.name)}</span><span class="mk">${mkLetter(item.market)}</span><button class="r-del" data-del="${item.code}" aria-label="${esc(item.name)} 삭제" title="목록에서 삭제">×</button></div>
@@ -1330,7 +1457,7 @@ function removeStock(code) {
   const wasOpen = chartState && chartState.code === code;
   renderList();
   if (wasOpen) {
-    if (isWide()) watchlist.length ? openChart(watchlist[0].code) : showDetailEmpty();
+    if (isWide()) watchlist.length ? openChart(displayList()[0].code) : showDetailEmpty();
     else closeChart();
   }
   renderSearchResults();
@@ -1448,7 +1575,7 @@ function candleSvg(d) {
   return s + `<line x1="${mid}" y1="0" x2="${mid}" y2="${H}" style="stroke:var(--dim);stroke-width:1" vector-effect="non-scaling-stroke"/></svg>`;   // 중앙선(전일 종가): 막대 위아래로 길게
 }
 function paintBroker(code, d) {
-  rowData[code] = d && Number(d.price) > 0 ? { price: Number(d.price), change: Number(d.change) || 0, rate: Number(d.rate) || 0, open: Number(d.open) || 0, high: Number(d.high) || 0, low: Number(d.low) || 0, volume: Number(d.volume) || 0 } : null;
+  rowData[code] = d && Number(d.price) > 0 ? { price: Number(d.price), change: Number(d.change) || 0, rate: Number(d.rate) || 0, open: Number(d.open) || 0, high: Number(d.high) || 0, low: Number(d.low) || 0, volume: Number(d.volume) || 0, amount: Number(d.amount) || 0 } : null;
   const priceEl = $(`price-${code}`), chg = $(`chg-${code}`), vol = $(`vol-${code}`), cn = $(`cndl-${code}`), r = rowData[code];
   if (!priceEl) return;
   if (!r) { priceEl.className = "r-price num"; chg.textContent = ""; vol.textContent = ""; cn.innerHTML = ""; }
@@ -1569,10 +1696,14 @@ async function fetchNxtList() {
   if (listSrc !== "NXT" || nxtListBusy || !watchlist.length) return;
   nxtListBusy = true;
   try {
-    const r = await fetch(`/api/nxt-quotes?codes=${watchlist.map(w => w.code).join(",")}`);
+    const reqKey = watchlist.map(w => w.code).join(",");
+    const r = await fetch(`/api/nxt-quotes?codes=${reqKey}`);
     if (r.ok) {
       const list = await r.json();
-      if (Array.isArray(list)) list.forEach(q => { nxtQuotes[q.code] = q; if (listSrc === "NXT") applyNxtToRow(q.code, true); });
+      if (Array.isArray(list)) {
+        list.forEach(q => { nxtQuotes[q.code] = q; if (listSrc === "NXT") applyNxtToRow(q.code, true); });
+        if (listSrc === "NXT") maybeResort(reqKey);
+      }
     }
   } catch (e) { /* 다음 주기에 다시 시도 */ }
   nxtListBusy = false;
@@ -1599,7 +1730,8 @@ startNxtList();
 // ---------- 상세에서 이전/다음 종목으로 이동 (폰) ----------
 function updateDetailNav() {
   const nav = $("dNav");
-  const idx = chartState && chartState.kind !== "index" ? watchlist.findIndex(w => w.code === chartState.code) : -1;
+  const dl = displayList();
+  const idx = chartState && chartState.kind !== "index" ? dl.findIndex(w => w.code === chartState.code) : -1;
   nav.hidden = idx < 0 || watchlist.length < 2;
   $("dkNav").hidden = nav.hidden;
   if (nav.hidden) return;
@@ -1609,12 +1741,12 @@ function updateDetailNav() {
 }
 function stepStock(dir) {   // dir: +1 다음 종목, -1 이전 종목 (목록 순서대로, 끝에서는 멈춤)
   if (!chartState || chartState.kind === "index") return;
-  const idx = watchlist.findIndex(w => w.code === chartState.code), nx = idx + dir;
-  if (idx < 0 || nx < 0 || nx >= watchlist.length) return;
+  const dl = displayList(), idx = dl.findIndex(w => w.code === chartState.code), nx = idx + dir;
+  if (idx < 0 || nx < 0 || nx >= dl.length) return;
   const body = $("detailBody");
   body.classList.remove("slide-next", "slide-prev"); void body.offsetWidth;
   body.classList.add(dir > 0 ? "slide-next" : "slide-prev");
-  openChart(watchlist[nx].code);
+  openChart(dl[nx].code);
 }
 $("dPrev").addEventListener("click", () => stepStock(-1));
 $("dNext").addEventListener("click", () => stepStock(1));
@@ -1702,7 +1834,8 @@ async function fetchQuotes() {
   if (quotesBusy) { quotesAgain = true; return; }   // 그룹 전환 등은 지금 요청이 끝나면 바로 한 번 더
   quotesBusy = true; quotesAgain = false;
   try {
-    const res = await fetch(`/api/quotes?codes=${watchlist.map(w => w.code).join(",")}`);
+    const reqKey = watchlist.map(w => w.code).join(",");
+    const res = await fetch(`/api/quotes?codes=${reqKey}`);
     const data = await res.json();
     if (!Array.isArray(data)) return;
     lastQuoteOk = Date.now();
@@ -1714,6 +1847,7 @@ async function fetchQuotes() {
       drawSpark(q.code);
       if (chartState && chartState.code === q.code) { renderDetailQuote(q); updateLiveBar(q); updateDailyLive(); renderNxt(); }
     });
+    if (listSrc !== "NXT") maybeResort(reqKey);
   } catch (e) { console.error("quote fetch failed", e); }
   finally {
     quotesBusy = false;
@@ -2002,6 +2136,7 @@ async function loadInfo(code) {
     if (reqId !== infoReq || !chartState || chartState.code !== code) return;
     if (!r.ok) { $("infoNote").textContent = d.error || "종목 정보를 불러오지 못했어요."; return; }
     stockInfo = d;
+    if (curTab === "book" && bookData && bookData.available) renderBook();   // 코너 패널의 상·하한가 갱신
     if (inv.code === code && inv.rows.length) renderInvestor();   // 상장주식수가 와야 보유율 추정 가능
     $("infoNote").textContent = window.IS_DEMO ? "데모 값이에요. 실제 종목 정보가 아닌 가상 데이터예요." : "한국투자증권 현재가 조회 기준(KRX), 1분마다 갱신돼요. PER·EPS·PBR·BPS는 증권사마다 실적 기준이 달라 다른 앱과 차이가 날 수 있어요.";
     renderInfo();
@@ -2396,11 +2531,11 @@ detailScrollEl.addEventListener("scroll", () => {
 }, { passive: true });
 function showTab(tab, user) {   // user: 탭 버튼을 직접 누른 경우
   const wide = isWide();
-  if (tab === "chart" && wide) tab = activeTab;   // PC에는 차트 탭이 없음
-  const isChart = tab === "chart";
+  if ((tab === "chart" || tab === "info") && wide) tab = activeTab;   // PC에는 차트·정보 탭이 없음
+  const isChart = tab === "chart", phoneOnly = isChart || tab === "info";
   if (user) unlockInfo(); else lockInfoHeight();   // 직접 바꿀 때는 높이를 고정하지 않음 (탭마다 새 화면으로 시작)
   curTab = tab;
-  if (!isChart) { activeTab = tab; localStorage.setItem(TAB_KEY, tab); }
+  if (!phoneOnly) { activeTab = tab; localStorage.setItem(TAB_KEY, tab); }   // PC에서 쓰는 마지막 탭만 저장
   if (tab === "book") { if (chartState) startBook(chartState.code); } else stopBook();   // 호가는 보고 있을 때만 2초마다 조회
   detailScrollEl.classList.toggle("m-chart", !wide && isChart);
   detailScrollEl.classList.toggle("m-info", !wide && !isChart);
@@ -2410,7 +2545,7 @@ function showTab(tab, user) {   // user: 탭 버튼을 직접 누른 경우
   syncInvNav();
   if (tab === "daily") rearmDailyObserver();
   if (tab === "inv") rearmInvObserver();
-  if (chartState && !isChart && !tabLoaded[tab]) loadTab(tab, chartState.code);
+  if (chartState && !phoneOnly && !tabLoaded[tab]) loadTab(tab, chartState.code);
   if (user && !wide) detailScrollEl.scrollTop = 0;
 }
 // 폰: 탭 바를 현재가 바로 아래(.d-main 위)로, PC: 오른쪽 칸 맨 위로
@@ -2419,6 +2554,14 @@ function placeTabs() {
   if (isWide()) { if (t.parentElement !== infoColEl) infoColEl.insertBefore(t, infoColEl.firstChild); }
   else if (t.parentElement !== detailScrollEl) detailScrollEl.insertBefore(t, document.querySelector(".d-main"));
 }
+// 폰: 시세정보·투자정보를 '정보' 탭 안으로, PC: 차트 아래로 (요소 id는 그대로라 값 채우는 코드는 변경 없음)
+function placeInfoGrid() {
+  const g = document.querySelector(".info-grid"), panel = document.querySelector('.tab-panel[data-panel="info"]');
+  if (!g || !panel) return;
+  if (isWide()) { const cc = document.querySelector(".chart-col"); if (g.parentElement !== cc) cc.appendChild(g); }
+  else if (g.parentElement !== panel) panel.appendChild(g);
+}
+placeInfoGrid();
 placeTabs();
 new ResizeObserver(() => {
   const t = $("infoTabs");
@@ -2637,6 +2780,7 @@ document.addEventListener("keydown", e => {
 // 창 크기가 바뀌어 2단 <-> 시트 모드가 전환될 때
 wideMQ.addEventListener("change", e => {
   placeTabs();
+  placeInfoGrid();
   curTab = e.matches ? activeTab : "chart";
   if (e.matches) detailScrollEl.classList.remove("m-chart", "m-info");
   if (e.matches) {
@@ -2753,6 +2897,26 @@ async function loadRc(code) {
 // ---------- 호가 (매도·매수 10단) ----------
 // var로 선언: showTab이 처음 불릴 때(스크립트 초기 실행 중)도 안전하게 쓰려고
 var bookTimer = null, bookReq = 0, bookData;   // bookData: undefined=불러오는 중, {available:false}=없음
+// 호가 단위(코스피·코스닥 공통). ETF·ETN은 단위가 달라서 VI·상하한가 계산 값이 한두 호가 어긋날 수 있음
+function krTick(p) { return p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000; }
+const tickUp = raw => { const t = krTick(raw); return Math.ceil(raw / t) * t; };
+const tickDown = raw => { const t = krTick(raw); return Math.floor(raw / t) * t; };
+function bookSideHtml(base, q) {   // 코너 패널: 시가·고가·저가(+전일 대비 %), 기준가·상한가·하한가, 상승VI·하락VI(시가 ±10% 정적 VI 참고값)
+  const f = n => (n > 0 ? fmtNum(n) : "-");
+  const cls = p => (!base || !(p > 0) ? "" : p > base ? "up" : p < base ? "down" : "");
+  const rt = p => (base && p > 0 ? fmtRate((p - base) / base * 100) : "");
+  const price3 = (label, p) => `<div class="bs-r"><span class="l">${label}</span><span class="v"><b class="${cls(p)}">${f(p)}</b><small>${rt(p)}</small></span></div>`;
+  const row = (label, text, c = "") => `<div class="bs-r"><span class="l">${label}</span><span class="v"><b class="${c}">${text}</b></span></div>`;
+  const o = q && q.open > 0 ? q.open : 0;
+  const si = stockInfo || {};
+  const up = si.upper_limit > 0 ? si.upper_limit : base > 0 ? tickDown(base * 13 / 10) : 0;   // 응답에 없으면 기준가 ±30%를 호가 단위로 맞춘 값
+  const dn = si.lower_limit > 0 ? si.lower_limit : base > 0 ? tickUp(base * 7 / 10) : 0;
+  return `<div class="bk-side">`
+    + `<div class="bs-g a">${price3("시가", o)}${price3("고가", q && q.high)}${price3("저가", q && q.low)}</div>`
+    + `<div class="bs-g">${row("기준가", f(base))}${row("상한가", f(up), "up")}${row("하한가", f(dn), "down")}</div>`
+    + `<div class="bs-g">${row("상승VI", o ? fmtNum(tickUp(o * 11 / 10)) : "-", "up")}${row("하락VI", o ? fmtNum(tickDown(o * 9 / 10)) : "-", "down")}</div>`
+    + `</div>`;
+}
 function renderBook() {
   const box = $("bookBox"), note = $("bookNote"), d = bookData;
   const demoNote = "데모 값이에요. 실제 호가가 아닌 가상 데이터예요.";
@@ -2775,12 +2939,12 @@ function renderBook() {
   const sum = rows => rows.reduce((a, r) => a + (r.qty || 0), 0);
   const ta = d.total_ask != null ? d.total_ask : sum(d.asks), tb = d.total_bid != null ? d.total_bid : sum(d.bids);
   const pa = ta + tb > 0 ? ta / (ta + tb) * 100 : 50;
-  box.innerHTML = askRows.join("") + bidRows.join("")
+  box.innerHTML = bookSideHtml(base, q) + askRows.join("") + bidRows.join("")
     + `<div class="bk-total"><span class="a">${fmtNum(ta)}</span><em>총 잔량</em><span class="b">${fmtNum(tb)}</span></div>`
     + `<div class="bk-ratio"><span class="a" style="width:${pa.toFixed(1)}%"></span><span class="b" style="width:${(100 - pa).toFixed(1)}%"></span></div>`;
   const t = d.time && d.time.length === 6 ? `${d.time.slice(0, 2)}:${d.time.slice(2, 4)}:${d.time.slice(4, 6)} 기준` : "매도·매수 10단";
   $("bookSub").textContent = t;
-  note.textContent = window.IS_DEMO ? demoNote : "한국투자증권 호가 기준, 2초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 잔량이에요.";
+  note.textContent = window.IS_DEMO ? demoNote : "한국투자증권 호가 기준, 2초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 잔량이에요. VI는 시가 ±10%로 계산한 정적 VI 참고값이라 증권사 앱과 한 호가 다를 수 있어요.";
 }
 async function loadBook(code) {
   const reqId = ++bookReq;
