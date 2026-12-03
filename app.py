@@ -257,6 +257,17 @@ def search():
             "market": "?",
         })
 
+    # 미국 종목도 같이 검색 (내장 목록의 이름·티커). 영문 티커만 입력했으면 미국 종목을 앞에 둠
+    if not re.fullmatch(r"\d{6}", q):
+        us = [{"name": s["name"], "code": "US." + s["ticker"], "market": "미국"} for s in us_stocks.search(q)]
+        t = q.upper()
+        if not results and not us and re.fullmatch(r"[A-Z]{1,5}", t):   # 어디에도 없는 티커는 KIS로 조회해서 확인
+            try:
+                if kis_client.get_us_quote(t, None):
+                    us = [{"name": t, "code": "US." + t, "market": "미국"}]
+            except Exception as e:
+                print(f"[KIS REST] 미국 티커 확인 실패 ({t}): {type(e).__name__}: {e}", flush=True)
+        results = (us[:8] + results) if re.fullmatch(r"[A-Za-z]{1,6}", q) else (results[:10] + us)
     return jsonify(results[:15])
 
 

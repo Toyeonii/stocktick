@@ -1253,7 +1253,6 @@ var expQuotes = {}, expListBusy = false;   // code -> 동시호가 예상체결 
 let lastQuotes = {};   // code -> 마지막 /api/quotes 응답
 const isUs = c => typeof c === "string" && c.startsWith("US.");   // 미국 종목 코드는 "US.티커"
 const krCodes = () => watchlist.filter(w => !isUs(w.code)).map(w => w.code);   // 국내 전용 요청(스파크·예상체결·NXT)에 보낼 코드
-const isUsGroup = () => gstate.groups[gstate.active].kind === "us";
 let sparkBars = {};    // code -> 최근 1개월 일봉 (스파크라인용)
 var listStyle = (function () { try { return localStorage.getItem("stocktick_list_style") === "chart" ? "chart" : "broker"; } catch (e) { return "broker"; } })();   // 목록 모양: broker(증권사식, 기본) / chart(차트형)
 var listEditing = false;   // 증권사식에서 터치 화면의 삭제 버튼 표시 여부
@@ -1355,8 +1354,7 @@ $("groups").addEventListener("click", e => {
     closeGroupMenu();
     const name = (prompt("새 그룹 이름", "") || "").trim().slice(0, 30);
     if (!name) return;
-    const us = confirm(`'${name}' 그룹에 미국 주식을 담을까요?\n[확인] 미국 주식 그룹 / [취소] 국내 주식 그룹`);
-    gstate.groups.push(us ? { name, items: [], kind: "us" } : { name, items: [] });
+    gstate.groups.push({ name, items: [] });
     gstate.active = gstate.groups.length - 1;
     applyActiveGroup();
     scheduleServerSave();
@@ -2084,7 +2082,7 @@ $("dNext").addEventListener("click", () => stepStock(1));
 const searchInput = $("searchInput"), searchResultsEl = $("searchResults");
 let lastSearchResults = [];
 function renderSearchResults() {
-  if (!lastSearchResults.length) { searchResultsEl.innerHTML = `<div class="s-none">${isUsGroup() ? "검색 결과가 없어요. 티커(예: AAPL)를 그대로 입력해 보세요." : "검색 결과가 없어요. 6자리 종목코드로도 찾을 수 있어요."}</div>`; return; }
+  if (!lastSearchResults.length) { searchResultsEl.innerHTML = `<div class="s-none">검색 결과가 없어요. 6자리 종목코드나 미국 티커(예: AAPL)로도 찾을 수 있어요.</div>`; return; }
   searchResultsEl.innerHTML = lastSearchResults.map((d, i) => {
     const added = watchlist.some(w => w.code === d.code);
     return `<div class="s-item${added ? " added" : ""}" data-i="${i}">
@@ -2098,7 +2096,6 @@ searchResultsEl.addEventListener("click", e => {
   if (it) addStock(lastSearchResults[Number(it.dataset.i)]);
 });
 function syncSearchHint() {
-  searchInput.placeholder = isUsGroup() ? "미국 종목명 또는 티커로 추가" : "종목명 또는 코드로 추가";
   lastSearchResults = [];
   searchResultsEl.classList.remove("show");
 }
@@ -2115,7 +2112,7 @@ searchInput.addEventListener("keydown", e => {
 });
 async function doSearch(q) {
   try {
-    const res = await fetch(`${isUsGroup() ? "/api/search-us" : "/api/search"}?q=${encodeURIComponent(q)}`);
+    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
     const data = await res.json();
     lastSearchResults = Array.isArray(data) ? data : [];
     renderSearchResults();
