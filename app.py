@@ -678,7 +678,7 @@ def _valid_watchlists(d):
                 return False
             if not isinstance(it.get("name"), str) or len(it["name"]) > 60:
                 return False
-            for k in ("qty", "avg"):   # 보유 수량(주)·매입단가(원): 있으면 0 이상의 숫자여야 함
+            for k in ("qty", "avg", "alertUp", "alertDown"):   # 보유 수량(주)·매입단가(원)·목표가·손절가(원): 있으면 0 이상의 숫자여야 함
                 if k in it and (isinstance(it[k], bool) or not isinstance(it[k], (int, float)) or not (0 <= it[k] <= 1e12)):
                     return False
     return isinstance(d.get("active", 0), int)

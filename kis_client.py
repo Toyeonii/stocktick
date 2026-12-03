@@ -997,8 +997,14 @@ def _with_sides(code, data):
     """REST 체결 내역의 각 줄에 웹소켓에서 기록해 둔 매수/매도 구분을 (시각·가격·수량이 같은 것끼리) 붙임. 못 찾으면 side=None"""
     if not data.get("available"):
         return data
-    known = {(t, p, q): sd for t, p, q, sd in list(TICK_SIDES.get(code, ()))}
-    return {**data, "rows": [{**r, "side": known.get((r["time"], r["price"], r["qty"]))} for r in data["rows"]]}
+    recs = list(TICK_SIDES.get(code, ()))
+    known = {(t, p, q): sd for t, p, q, sd in recs}
+    out = {**data, "rows": [{**r, "side": known.get((r["time"], r["price"], r["qty"]))} for r in data["rows"]]}
+    last = recs[-100:]   # 최근 체결 100건의 매수 비율(수량 가중). 5건 미만이면 의미가 없어서 안 보냄
+    buy = sum(q for _, _, q, sd in last if sd == "buy"); tot = sum(q for _, _, q, _ in last)
+    if len(last) >= 5 and tot > 0:
+        out["strength"] = {"buy": int(round(buy / tot * 100)), "n": len(last)}
+    return out
 
 
 # 종목 상태 표시 (KIS 문서의 종목상태구분코드 등. 필드가 없거나 값이 낯설면 그 항목은 그냥 무시함)
