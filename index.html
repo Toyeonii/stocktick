@@ -670,6 +670,12 @@
   }
   /* 거래원: 매도 상위(파랑) | 이름 | 이름 | 매수 상위(빨강) */
   .mem { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .mem-chart { display: flex; align-items: flex-end; gap: 14px; height: 168px; padding: 0 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+  .mem-chart .grp { flex: 1; display: flex; align-items: flex-end; gap: 4px; height: 100%; min-width: 0; }
+  .mem-chart .col { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; height: 100%; min-width: 0; }
+  .mem-chart .col span { font-size: 10.5px; color: var(--dim); white-space: nowrap; margin-bottom: 3px; letter-spacing: -.3px; }
+  .mem-chart .col i { display: block; width: 100%; border-radius: 3px 3px 0 0; min-height: 2px; }
+  .mem-chart .s i { background: var(--down); opacity: .85; } .mem-chart .b i { background: var(--up); opacity: .85; }
   .mem-row { display: grid; grid-template-columns: 1fr 86px 86px 1fr; align-items: center; height: 30px; border-bottom: 1px solid var(--line); }
   .mem-row.head { height: 26px; color: var(--faint); font-size: 11.5px; font-weight: 600; }
   .mem-row .nm { text-align: center; font-weight: 700; font-size: 12px; letter-spacing: -.3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 0 2px; }
@@ -3242,7 +3248,11 @@ function renderMem() {
   const maxQ = Math.max(1, ...d.sell.map(r => r.qty || 0), ...d.buy.map(r => r.qty || 0), d.glob ? Math.max(d.glob.sell || 0, d.glob.buy || 0) : 0);
   const bar = (r, c) => `<span class="mem-q ${c}">${r ? `<i style="width:${Math.max(2, (r.qty || 0) / maxQ * 100).toFixed(1)}%"></i><b>${fmtNum(r.qty)}</b>` : ""}</span>`;
   const nm = (r, c) => `<span class="nm ${c}" ${r ? `title="${esc(r.name)}${r.ratio != null ? ` · 비중 ${r.ratio}%` : ""}"` : ""}>${r ? esc(r.name) : ""}</span>`;
-  let h = `<div class="mem-row head"><span style="text-align:center">매도 거래량</span><span class="nm s">매도상위</span><span class="nm b">매수상위</span><span style="text-align:center">매수 거래량</span></div>`;
+  const short = n => n.replace(/투자증권$|증권$/, "") || n;   // 막대 위 이름은 짧게 (키움증권 -> 키움, NH투자증권 -> NH)
+  const colHtml = (r, c) => `<div class="col ${c}">${r ? `<span title="${esc(r.name)}">${esc(short(r.name))}</span><i style="height:${Math.max(2, (r.qty || 0) / maxQ * 130).toFixed(1)}px"></i>` : ""}</div>`;
+  // 가운데에 가까울수록 거래량이 큼: 매도는 오른쪽이 1위, 매수는 왼쪽이 1위
+  const chart = `<div class="mem-chart"><div class="grp">${d.sell.slice(0, 5).reverse().map(r => colHtml(r, "s")).join("")}</div><div class="grp">${d.buy.slice(0, 5).map(r => colHtml(r, "b")).join("")}</div></div>`;
+  let h = chart + `<div class="mem-row head"><span style="text-align:center">매도 거래량</span><span class="nm s">매도상위</span><span class="nm b">매수상위</span><span style="text-align:center">매수 거래량</span></div>`;
   for (let i = 0; i < 5; i++) { const s = d.sell[i], b = d.buy[i]; h += `<div class="mem-row">${bar(s, "s")}${nm(s, "s")}${nm(b, "b")}${bar(b, "b")}</div>`; }
   if (d.glob) h += `<div class="mem-row glob">${bar(d.glob.sell != null ? { qty: d.glob.sell } : null, "s")}<span class="nm">외국계</span><span class="nm">합계</span>${bar(d.glob.buy != null ? { qty: d.glob.buy } : null, "b")}</div>`;
   box.innerHTML = h;
