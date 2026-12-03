@@ -593,6 +593,19 @@
   .seg.sm { background: var(--raised); padding: 2px; }
   .seg.sm button { font-size: 11.5px; padding: 4px 9px; }
   .seg.sm button.on { background: var(--bg); box-shadow: none; }
+  .ig { margin: 0 0 12px; padding: 8px 8px 6px; border-radius: 10px; background: var(--raised); }
+  .ig-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .ig-legend { display: flex; flex-wrap: wrap; gap: 4px 10px; font-size: 11.5px; min-width: 0; }
+  .ig-legend button { display: inline-flex; align-items: center; gap: 4px; padding: 0; font: inherit; color: var(--dim); background: none; border: 0; cursor: pointer; white-space: nowrap; }
+  .ig-legend button i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; background: var(--c); }
+  .ig-legend button b { font-weight: 700; color: var(--c); }
+  .ig-legend button.off { opacity: .35; }
+  .ig-toggle { flex: none; padding: 0; font-size: 11.5px; color: var(--faint); background: none; border: 0; cursor: pointer; }
+  .ig-plot { margin-top: 6px; }
+  .ig-plot svg { display: block; width: 100%; height: 150px; }
+  .ig-plot .xl { display: flex; justify-content: space-between; margin-top: 3px; font-size: 10.5px; color: var(--faint); }
+  .ig-plot .msg { padding: 28px 0; text-align: center; font-size: 12px; color: var(--faint); }
+  .ig.fold .ig-plot { display: none; }
   .inv-sum { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin-bottom: 12px; }
   .inv-sum div { display: flex; flex-direction: column; gap: 4px; padding: 8px 8px; border-radius: 10px; background: var(--raised); min-width: 0; }
   .inv-sum span { font-size: 11px; color: var(--dim); }
@@ -1146,12 +1159,16 @@
               </div>
             </div>
             <div class="inv-sum" id="invSum"></div>
+            <div class="ig" id="ig">
+              <div class="ig-head"><div class="ig-legend" id="igLegend"></div><button type="button" class="ig-toggle" id="igToggle">그래프 접기</button></div>
+              <div class="ig-plot" id="igPlot"></div>
+            </div>
             <p class="info-note lead" id="invNote"></p>
             <div class="dwrap">
               <div class="dnav-bar"><button class="dnav" id="invNav" aria-label="오른쪽 열 보기">›</button></div>
               <div class="dscroll" id="invScroll">
                 <table class="dtable">
-                  <thead><tr><th>날짜</th><th>외국인</th><th>보유율</th><th>기관</th><th>개인</th></tr></thead>
+                  <thead><tr><th>날짜</th><th>외국인</th><th>보유율</th><th>기관</th><th>개인</th><th title="위에서 고른 기간의 시작일부터 그날까지 더한 값">외국인 누적</th><th title="위에서 고른 기간의 시작일부터 그날까지 더한 값">기관 누적</th></tr></thead>
                   <tbody id="invBody"></tbody>
                 </table>
               </div>
@@ -2496,6 +2513,40 @@ function estimateRatios(rows) {
   return { out, check };
 }
 
+// 투자자 매매동향 그래프: 고른 기간(sumDays)의 주가와 개인·외국인·기관 누적 순매수. 선마다 자기 최소~최대를 화면 높이에 맞춰 그려서 모양을 비교하고, 실제 값은 위 범례에 표시
+const IG_KEY = "stocktick_inv_graph_fold";
+const igHidden = new Set();   // 범례를 눌러 끈 선
+const IG_SERIES = [["price", "주가", "var(--text)"], ["individual", "개인", "#4aa3ff"], ["foreign", "외국인", "#ff9f43"], ["institution", "기관", "#b07cff"]];
+function renderInvGraph() {
+  const box = $("ig"), plot = $("igPlot"), leg = $("igLegend");
+  let fold = false; try { fold = localStorage.getItem(IG_KEY) === "1"; } catch (e) {}
+  box.classList.toggle("fold", fold);
+  $("igToggle").textContent = fold ? "그래프 펼치기" : "그래프 접기";
+  const per = inv.rows.slice(0, sumDays).reverse();   // 오래된 날 -> 최근
+  if (per.length < 2) { leg.innerHTML = ""; plot.innerHTML = `<div class="msg">${inv.loading ? "불러오는 중…" : "그래프를 그릴 데이터가 부족해요."}</div>`; return; }
+  const cum = k => { let a = 0; return per.map(r => (a += r[k] || 0)); };
+  const data = { price: per.map(r => r.close), individual: cum("individual"), foreign: cum("foreign"), institution: cum("institution") };
+  const W = 300, H = 150, T = 8, B = 8, pts = v => { const ok = v.filter(x => x != null && isFinite(x)); if (ok.length < 2) return null; const lo = Math.min(...ok), hi = Math.max(...ok), sp = hi - lo || 1;
+    return v.map((x, i) => x == null ? null : [i / (v.length - 1) * W, H - B - (x - lo) / sp * (H - T - B)]); };
+  let svg = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">`;
+  for (let g = 1; g < 4; g++) svg += `<line x1="0" x2="${W}" y1="${H * g / 4}" y2="${H * g / 4}" style="stroke:var(--line);stroke-width:1" vector-effect="non-scaling-stroke"/>`;
+  IG_SERIES.forEach(([k, , c]) => {
+    if (igHidden.has(k)) return;
+    const p = pts(data[k]); if (!p) return;
+    const line = p.filter(Boolean).map(q => `${q[0].toFixed(1)},${q[1].toFixed(1)}`).join(" ");
+    if (k === "price") svg += `<polygon points="0,${H} ${line} ${W},${H}" style="fill:rgba(140,150,175,.16)"/>`;
+    svg += `<polyline points="${line}" style="fill:none;stroke:${c};stroke-width:1.7" vector-effect="non-scaling-stroke" stroke-linejoin="round"/>`;
+  });
+  plot.innerHTML = svg + `</svg><div class="xl"><span>${per[0].date.slice(5).replace("-", "/")}</span><span>${per.at(-1).date.slice(5).replace("-", "/")}</span></div>`;
+  const last = k => { const v = data[k].at(-1); return v == null ? "-" : k === "price" ? fmtNum(v) : fmtQty(v); };
+  leg.innerHTML = IG_SERIES.map(([k, name, c]) => `<button type="button" data-k="${k}" class="${igHidden.has(k) ? "off" : ""}" style="--c:${c}" title="누르면 이 선을 껐다 켜요"><i></i>${name} <b>${last(k)}</b></button>`).join("");
+}
+$("igToggle").addEventListener("click", () => {
+  let fold = false; try { fold = localStorage.getItem(IG_KEY) === "1"; localStorage.setItem(IG_KEY, fold ? "0" : "1"); } catch (e) {}
+  renderInvGraph();
+});
+$("igLegend").addEventListener("click", e => { const b = e.target.closest("button[data-k]"); if (!b) return; igHidden.has(b.dataset.k) ? igHidden.delete(b.dataset.k) : igHidden.add(b.dataset.k); renderInvGraph(); });
+
 function renderInvestor(msg) {
   const body = $("invBody"), sum = $("invSum"), note = $("invNote");
   const rows = inv.rows;
@@ -2514,13 +2565,20 @@ function renderInvestor(msg) {
     const v = recent.reduce((a, r) => a + (r[k] || 0), 0);
     return `<div><span>${label}</span><b class="${cls(v)}">${fmtQty(v)}</b></div>`;
   }).join("");
+  // 누적: 고른 기간(sumDays)의 시작일부터 그날까지 합. 기간 밖(더 오래된 날)은 비워 둠
+  const n = Math.min(sumDays, rows.length), cumF = new Array(rows.length).fill(null), cumI = new Array(rows.length).fill(null);
+  { let f = 0, o = 0; for (let i = n - 1; i >= 0; i--) { f += rows[i].foreign || 0; o += rows[i].institution || 0; cumF[i] = f; cumI[i] = o; } }
   body.innerHTML = rows.map((r, i) => `<tr>
     <td>${r.date.slice(2).replaceAll("-", ".")}</td>
     <td class="${cls(r.foreign)}">${fmtQty(r.foreign)}</td>
     <td>${ratioCell(ratios[i])}</td>
     <td class="${cls(r.institution)}">${fmtQty(r.institution)}</td>
     <td class="${cls(r.individual)}">${fmtQty(r.individual)}</td>
+    <td class="${cls(cumF[i])}">${cumF[i] == null ? "-" : fmtQty(cumF[i])}</td>
+    <td class="${cls(cumI[i])}">${cumI[i] == null ? "-" : fmtQty(cumI[i])}</td>
   </tr>`).join("");
+  renderInvGraph();
+  if (recent.length < sumDays && !inv.done && !inv.loading && !inv.limited && curTab === "inv") loadMoreInvestor();   // 고른 기간만큼 모일 때까지 이어서 불러옴
   $("invCount").textContent = `순매수, 주, ${rows.length}거래일`;
   const est = ratios.some(x => x && x.est);
   const basis = inv.market === "J" ? "KRX 기준" : "KRX+NXT 통합 기준";
