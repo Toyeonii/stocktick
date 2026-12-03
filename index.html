@@ -14,6 +14,7 @@
 <link rel="stylesheet" crossorigin
   href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.9/dist/web/variable/pretendardvariable-dynamic-subset.css">
 <script src="https://cdn.jsdelivr.net/npm/lightweight-charts@4.2.0/dist/lightweight-charts.standalone.production.js"></script>
+<script src="/static/nosleep.min.js"></script>   <!-- 화면 꺼짐 방지(NoSleep.js 0.12.0, MIT). 폰이 http 주소로 접속하면 표준 Wake Lock이 막혀서 보이지 않는 영상 재생 방식 사용 -->
 <style>
   :root {
     --bg: #12151f;
@@ -1845,6 +1846,21 @@ $("calcPrice").addEventListener("input", calcUpdate);
 $("calcQty").addEventListener("input", calcUpdate);
 $("calcModal").addEventListener("click", e => { if (e.target === $("calcModal")) closeCalc(); });
 $("calcModal").addEventListener("keydown", e => { if (e.key === "Escape") closeCalc(); });
+
+// ---------- 화면 꺼짐 방지: 앱이 열려 있는 동안 폰 화면이 자동으로 꺼지지 않게 ----------
+// 폰(iOS)은 화면을 한 번 터치해야 시작할 수 있어서 첫 터치에 켬. 앱을 내렸다 올리면 멈추므로 다음 터치에 다시 켬
+(() => {
+  if (typeof NoSleep === "undefined") return;
+  const ns = new NoSleep(); let busy = false;
+  window.stockNoSleep = ns;   // 디버그용
+  const kick = () => {
+    if (ns.isEnabled || busy) return;
+    busy = true;
+    try { ns.enable().catch(() => {}).finally(() => { busy = false; }); } catch (e) { busy = false; }   // 기능을 못 쓰는 환경에서도 앱이 멈추지 않게
+  };
+  ["touchend", "click", "keydown"].forEach(ev => document.addEventListener(ev, kick, { passive: true }));
+  document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") kick(); else if (ns.isEnabled) ns.disable(); });
+})();
 
 // ---------- 목표가·손절가 알림 ----------
 // 종목마다 alertUp(이상이면 알림)·alertDown(이하면 알림)을 목록 데이터에 저장. 시세를 받을 때마다 확인하고, 알린 건 자동으로 해제(한 번만)
