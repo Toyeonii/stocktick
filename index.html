@@ -1251,6 +1251,9 @@ let lastPrices = {};   // code -> 직전 가격 (깜빡임 효과용)
 var lastShown = {};    // code -> 목록 행에 마지막으로 보여준 가격 (동시호가에는 예상체결가라서 원본 가격과 따로 기억)
 var expQuotes = {}, expListBusy = false;   // code -> 동시호가 예상체결 {available, price, change, rate}
 let lastQuotes = {};   // code -> 마지막 /api/quotes 응답
+const isUs = c => typeof c === "string" && c.startsWith("US.");   // 미국 종목 코드는 "US.티커"
+const krCodes = () => watchlist.filter(w => !isUs(w.code)).map(w => w.code);   // 국내 전용 요청(스파크·예상체결·NXT)에 보낼 코드
+const isUsGroup = () => gstate.groups[gstate.active].kind === "us";
 let sparkBars = {};    // code -> 최근 1개월 일봉 (스파크라인용)
 var listStyle = (function () { try { return localStorage.getItem("stocktick_list_style") === "chart" ? "chart" : "broker"; } catch (e) { return "broker"; } })();   // 목록 모양: broker(증권사식, 기본) / chart(차트형)
 var listEditing = false;   // 증권사식에서 터치 화면의 삭제 버튼 표시 여부
@@ -1315,7 +1318,8 @@ function applyActiveGroup() {
   if (sortState.key) { computeViewOrder(); resortSoon = true; }   // 그룹이 바뀌면 지금 값으로 먼저 정렬하고, 새 시세가 오면 한 번 더
   renderList();
   fetchQuotes();
-  loadSparks(watchlist.map(w => w.code));
+  loadSparks(krCodes());
+  syncSearchHint();
   if (isWide()) {
     if (chartState && chartState.kind === "index") { /* 지수 차트를 보고 있으면 그대로 */ }
     else if (!chartState || !watchlist.some(w => w.code === chartState.code)) initDetail();
@@ -1351,7 +1355,8 @@ $("groups").addEventListener("click", e => {
     closeGroupMenu();
     const name = (prompt("새 그룹 이름", "") || "").trim().slice(0, 30);
     if (!name) return;
-    gstate.groups.push({ name, items: [] });
+    const us = confirm(`'${name}' 그룹에 미국 주식을 담을까요?\n[확인] 미국 주식 그룹 / [취소] 국내 주식 그룹`);
+    gstate.groups.push(us ? { name, items: [], kind: "us" } : { name, items: [] });
     gstate.active = gstate.groups.length - 1;
     applyActiveGroup();
     scheduleServerSave();
@@ -1504,7 +1509,7 @@ function renderList() {
     <li class="row${item.code === sel ? " sel" : ""}" id="row-${item.code}" data-code="${item.code}" tabindex="0">
       <div class="r-name">
         <div class="nm" title="${esc(item.name)}"><span class="nm-t">${esc(item.name)}</span><span class="mk">${mkLetter(item.market)}</span><button class="r-del" data-del="${item.code}" aria-label="${esc(item.name)} 삭제" title="목록에서 삭제">×</button></div>
-        <div class="cd num"><span>${item.code}</span>${marketSpan(item.market)}</div>
+        <div class="cd num"><span>${isUs(item.code) ? item.code.slice(3) : item.code}</span>${marketSpan(item.market)}</div>
         <div class="hd num" id="hd-${item.code}"></div>
       </div>
       <div class="r-spark-box">
@@ -1602,7 +1607,7 @@ function addStock(item) {
   save();
   renderList();
   fetchQuotes();
-  loadSparks([item.code]);
+  if (!isUs(item.code)) loadSparks([item.code]);
   renderSearchResults();
   if (isWide() && !chartState) openChart(item.code);
 }
@@ -1636,7 +1641,7 @@ function refreshSparksIfNewDay() {
   if (kstDate() === sparkDate) return;
   sparkDate = kstDate();
   sparkBars = {};
-  loadSparks(watchlist.map(w => w.code));
+  loadSparks(krCodes());
 }
 function drawSpark(code) {
   const wrap = $(`spark-${code}`);
@@ -1676,7 +1681,7 @@ async function fetchExpList() {
   if (!auctionSession() || listSrc !== "KRX" || expListBusy || !watchlist.length) return;
   expListBusy = true;
   try {
-    const r = await fetch(`/api/expected-quotes?codes=${watchlist.map(w => w.code).join(",")}`);
+    const r = await fetch(`/api/expected-quotes?codes=${krCodes().join(",")}`);
     if (r.ok) {
       const list = await r.json();
       if (Array.isArray(list)) list.forEach(q => { expQuotes[q.code] = q; if (lastQuotes[q.code]) applyQuoteToRow(lastQuotes[q.code], true); });
@@ -1725,6 +1730,7 @@ function paintBroker(code, d) {
 function paintHold(code) {   // 둘째 줄: 보유 수량 · 수익률 · 평가손익 (보유 정보가 없으면 코드와 "보유 입력")
   const el = $(`hd-${code}`), it = watchlist.find(w => w.code === code);
   if (!el || !it) return;
+  if (isUs(code)) { el.innerHTML = `<span class="cdv">${code.slice(3)}</span>`; el.title = ""; return; }   // 미국 종목은 아직 보유 입력 없음
   const qty = it.qty > 0 ? it.qty : 0, avg = it.avg > 0 ? it.avg : 0, r = rowData[code], h = `data-hold="${code}"`;
   if (!qty) { el.innerHTML = `<span class="cdv">${code}</span><span class="hold-add" ${h}>보유 입력</span>`; el.title = ""; return; }
   if (!avg) { el.innerHTML = `<span ${h}>${qty.toLocaleString("en-US")}주</span><span class="hold-add" ${h}>매입단가 입력</span>`; el.title = ""; return; }
@@ -1761,7 +1767,7 @@ function toggleListStyle() {
   try { localStorage.setItem("stocktick_list_style", listStyle); } catch (e) {}
   if (listStyle === "chart") listEditing = false;
   renderList();
-  if (listStyle === "chart") loadSparks(watchlist.map(w => w.code));
+  if (listStyle === "chart") loadSparks(krCodes());
 }
 // 보유 입력 창
 let holdCode = null;
@@ -1982,7 +1988,8 @@ async function fetchNxtList() {
   if (listSrc !== "NXT" || nxtListBusy || !watchlist.length) return;
   nxtListBusy = true;
   try {
-    const reqKey = watchlist.map(w => w.code).join(",");
+    const reqKey = krCodes().join(",");
+    if (!reqKey) return;
     const r = await fetch(`/api/nxt-quotes?codes=${reqKey}`);
     if (r.ok) {
       const list = await r.json();
@@ -2077,11 +2084,11 @@ $("dNext").addEventListener("click", () => stepStock(1));
 const searchInput = $("searchInput"), searchResultsEl = $("searchResults");
 let lastSearchResults = [];
 function renderSearchResults() {
-  if (!lastSearchResults.length) { searchResultsEl.innerHTML = `<div class="s-none">검색 결과가 없어요. 6자리 종목코드로도 찾을 수 있어요.</div>`; return; }
+  if (!lastSearchResults.length) { searchResultsEl.innerHTML = `<div class="s-none">${isUsGroup() ? "검색 결과가 없어요. 티커(예: AAPL)를 그대로 입력해 보세요." : "검색 결과가 없어요. 6자리 종목코드로도 찾을 수 있어요."}</div>`; return; }
   searchResultsEl.innerHTML = lastSearchResults.map((d, i) => {
     const added = watchlist.some(w => w.code === d.code);
     return `<div class="s-item${added ? " added" : ""}" data-i="${i}">
-      <span><span class="nm">${esc(d.name)}</span><span class="meta num">${d.code}${d.market && d.market !== "?" ? " " + esc(d.market) : ""}</span></span>
+      <span><span class="nm">${esc(d.name)}</span><span class="meta num">${isUs(d.code) ? d.code.slice(3) : d.code}${d.market && d.market !== "?" ? " " + esc(d.market) : ""}</span></span>
       <span class="add">${added ? "추가됨" : "+ 추가"}</span></div>`;
   }).join("");
 }
@@ -2090,6 +2097,11 @@ searchResultsEl.addEventListener("click", e => {
   const it = e.target.closest(".s-item:not(.added)");
   if (it) addStock(lastSearchResults[Number(it.dataset.i)]);
 });
+function syncSearchHint() {
+  searchInput.placeholder = isUsGroup() ? "미국 종목명 또는 티커로 추가" : "종목명 또는 코드로 추가";
+  lastSearchResults = [];
+  searchResultsEl.classList.remove("show");
+}
 let searchDebounce = null;
 searchInput.addEventListener("input", () => {
   clearTimeout(searchDebounce);
@@ -2103,7 +2115,7 @@ searchInput.addEventListener("keydown", e => {
 });
 async function doSearch(q) {
   try {
-    const res = await fetch(`/api/search?q=${encodeURIComponent(q)}`);
+    const res = await fetch(`${isUsGroup() ? "/api/search-us" : "/api/search"}?q=${encodeURIComponent(q)}`);
     const data = await res.json();
     lastSearchResults = Array.isArray(data) ? data : [];
     renderSearchResults();
@@ -2925,6 +2937,7 @@ function startInfo(code) {
 function openChart(code) {
   const item = watchlist.find(w => w.code === code);
   if (!item) return;
+  if (isUs(code)) { if (isWide()) showDetailEmpty(); return; }   // 미국 종목은 상세 화면이 아직 없음 (목록 시세만)
   // 아래쪽에서 다른 종목으로 이동할 때 화면이 밀리지 않게: 이전 종목의 시세정보를 비우기(stockInfo = null) "전에" 높이를 고정하고,
   // 탭 바가 화면에서 제자리에 머물도록 기준점을 잡음 (고정하는 시점이 늦으면 이미 줄어든 높이를 고정해서 탭 바가 아래로 내려갔음)
   lockInfoHeight();
@@ -3522,7 +3535,7 @@ function idxCell(i, short, title) {
     : `${d === "up" ? "▲" : d === "down" ? "▼" : ""}${i.change == null ? "" : Math.abs(i.change).toFixed(2)}(${fmtRate(i.rate)})`;
   const sel = chartState && chartState.kind === "index" && chartState.code === i.key ? " sel" : "";
   return `<div class="ucell num${sel}${ohl ? " has-ohl" : ""}" data-key="${i.key}">
-    <div class="nm">${esc(short)}${i.stale ? `<span class="idx-stale" title="${esc(i.name || short)} 값은 ${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))}(마지막으로 받은 거래일) 기준이에요. 한국투자증권이 아직 최신 값을 주지 않았어요">${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))}</span>` : ""}</div>
+    <div class="nm">${esc(short)}${i.proxy ? `<span class="idx-stale" title="${esc(i.name)} 지수는 장중에 값을 주지 않아서, 다우 ETF(${esc(i.proxy)})의 등락률로 추정한 값이에요. 장이 끝나면 실제 지수 값으로 바뀌어요">${esc(i.proxy)}</span>` : ""}${i.stale ? `<span class="idx-stale" title="${esc(i.name || short)} 값은 ${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))}(마지막으로 받은 거래일) 기준이에요. 한국투자증권이 아직 최신 값을 주지 않았어요">${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))}</span>` : ""}</div>
     <div class="pr">${price}</div><div class="rt ${d}${chg.length >= 16 ? " long" : ""}">${chg}</div>${ohl}
   </div>`;
 }
@@ -3912,7 +3925,7 @@ renderGroups();
 renderList();
 if (isWide()) initDetail();
 startPolling();
-loadSparks(watchlist.map(w => w.code));
+loadSparks(krCodes());
 syncFromServer();
 
 if ("serviceWorker" in navigator) {

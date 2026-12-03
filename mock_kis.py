@@ -562,6 +562,18 @@ def get_qqq():
             "session": "데모", "market": "BAQ"}
 
 
+def get_us_quote(symb, hint=None):
+    """데모: 티커마다 고정된 기준가에서 천천히 흔들리는 가상 시세 (모르는 티커도 가상 값으로 나옴)"""
+    r = _rng("usq", symb)
+    base = round(r.uniform(20, 900), 2)
+    t = time.time()
+    rate = round(r.uniform(-3, 3) + 0.15 * math.sin(t / 20 + base), 2)
+    price = round(base * (1 + rate / 100), 2)
+    hi, lo = round(price * 1.012, 2), round(price * 0.988, 2)
+    return {"price": price, "change": round(price - base, 2), "rate": rate, "open": round(base * 1.002, 2), "high": hi, "low": lo,
+            "volume": int(r.uniform(2e6, 8e7)), "sign": "2" if rate >= 0 else "5", "market": "NAS", "session": "데모"}
+
+
 def get_fx():
     w = _walk("FX", lambda: _Walk("FX", 1334.5, lambda v: 0.1, anchor_rng=0.004, sigma=0.00002, clamp=0.05))
     change = round(w.price - w.base, 2)
@@ -678,7 +690,7 @@ def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
                  "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
-                 "get_index_history", "get_qqq", "get_fx", "get_market_investor", "get_program_trade",
+                 "get_index_history", "get_qqq", "get_us_quote", "get_fx", "get_market_investor", "get_program_trade",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])
     kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)

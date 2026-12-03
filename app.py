@@ -200,6 +200,7 @@ def _mark_request():
     kis_client.set_background(request.path in _BACKGROUND_PATHS)
 
 import stock_master
+import us_stocks
 
 with open(res_path("stock_list.json"), encoding="utf-8") as f:
     STOCK_LIST = json.load(f)  # [{name, code, market}, ...] - 마스터 로딩 전/실패 시 쓰는 기본 목록
@@ -267,7 +268,9 @@ def quotes():
     if not codes:
         return jsonify([])
 
-    code_list = [c.strip() for c in codes.split(",") if c.strip()]
+    all_codes = [c.strip() for c in codes.split(",") if c.strip()]
+    us_codes = [c for c in all_codes if c.startswith("US.")]
+    code_list = [c for c in all_codes if not c.startswith("US.")]
     ticks = {}
     for code in code_list:
         kis_client.ensure_subscribed(code)
@@ -290,7 +293,36 @@ def quotes():
             "volume": None, "sign": None, "live": False,
         })
 
+    for code in us_codes:   # 미국 종목: 5초 캐시로 종목마다 REST 조회
+        symb = code[3:]
+        try:
+            q = kis_client.get_us_quote(symb, us_stocks.US_HINT.get(symb))
+        except Exception as e:
+            print(f"[KIS REST] 미국 시세 오류 ({symb}): {type(e).__name__}: {e}", flush=True)
+            q = None
+        if q:
+            out.append({**q, "code": code, "name": us_stocks.US_NAME.get(symb, symb), "live": True})
+        else:
+            out.append({"code": code, "name": symb, "price": None, "change": None, "rate": None, "open": None,
+                        "high": None, "low": None, "volume": None, "sign": None, "live": False})
     return jsonify(out)
+
+
+@app.route("/api/search-us")
+def search_us():
+    """미국 종목 검색: 내장 목록(이름·티커) + 티커를 직접 입력하면 KIS로 조회해서 확인 -> [{name, code, market}]"""
+    q = request.args.get("q", "").strip()
+    if not q:
+        return jsonify([])
+    results = [{"name": f'{s["name"]}', "code": "US." + s["ticker"], "market": "미국"} for s in us_stocks.search(q)]
+    t = q.upper()
+    if re.fullmatch(r"[A-Z]{1,5}", t) and not any(r["code"] == "US." + t for r in results):
+        try:
+            if kis_client.get_us_quote(t, None):
+                results.insert(0, {"name": t, "code": "US." + t, "market": "미국"})
+        except Exception as e:
+            print(f"[KIS REST] 미국 티커 확인 실패 ({t}): {type(e).__name__}: {e}", flush=True)
+    return jsonify(results[:15])
 
 
 @app.route("/api/history")
@@ -703,11 +735,13 @@ def _valid_watchlists(d):
     for g in d["groups"]:
         if not isinstance(g, dict) or not isinstance(g.get("name"), str) or not (1 <= len(g["name"]) <= 30):
             return False
+        if g.get("kind", "") not in ("", "us"):
+            return False
         items = g.get("items")
         if not isinstance(items, list) or len(items) > 300:
             return False
         for it in items:
-            if not isinstance(it, dict) or not re.fullmatch(r"[0-9A-Z]{6}", str(it.get("code", ""))):
+            if not isinstance(it, dict) or not re.fullmatch(r"[0-9A-Z]{6}|US\.[A-Z]{1,5}", str(it.get("code", ""))):
                 return False
             if not isinstance(it.get("name"), str) or len(it["name"]) > 60:
                 return False

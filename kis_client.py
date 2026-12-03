@@ -1419,6 +1419,47 @@ def get_qqq():
     return data
 
 
+# ---------- 미국 개별 종목 현재가 (관심종목의 미국 그룹) ----------
+US_QUOTE_TTL = 5
+US_QUOTE_CACHE = {}      # 티커 -> {"data", "fetched_at"}
+US_EXCD_FOUND = {}       # 티커 -> 시세가 나온 거래소 (NAS/NYS/AMS)
+_DAY_EXCD = {"NAS": "BAQ", "NYS": "BAY", "AMS": "BAA"}   # 주간거래(한국 낮) 때의 거래소 코드
+
+
+def get_us_quote(symb, hint=None):
+    """미국 종목 1개 현재가 -> {price, change, rate, open, high, low, volume, sign, market, session}. 못 찾으면 None
+    거래소를 모르면 NAS -> NYS -> AMS 순서로 시도하고, 시세가 나온 거래소를 기억함"""
+    now = time.time()
+    c = US_QUOTE_CACHE.get(symb)
+    if c and now - c["fetched_at"] < US_QUOTE_TTL:
+        return c["data"]
+    _, session = _qqq_session()
+    order = [US_EXCD_FOUND[symb]] if symb in US_EXCD_FOUND else [e for e in ([hint] if hint else []) + ["NAS", "NYS", "AMS"]]
+    order = list(dict.fromkeys(order))
+    for base in order:
+        codes = [_DAY_EXCD[base], base] if session == "주간거래" else [base]   # 주간거래 코드가 안 되면 정규 코드로
+        for excd in codes:
+            try:
+                status, body = _fetch_overseas_price_raw(excd, symb)
+            except Exception as e:
+                print(f"[KIS REST] 미국 시세 조회 실패 ({symb} {excd}): {type(e).__name__}: {e}", flush=True)
+                continue
+            o = body.get("output") or {}
+            price = _num(o.get("last"))
+            if body.get("rt_cd") != "0" or not price:
+                continue
+            sign = o.get("sign")
+            data = {"price": price, "change": _signed(o.get("diff"), sign), "rate": _signed(o.get("rate"), sign),
+                    "open": _num(o.get("open")), "high": _num(o.get("high")), "low": _num(o.get("low")),
+                    "volume": _num(o.get("tvol")), "sign": sign, "market": base, "session": session}
+            US_EXCD_FOUND[symb] = base
+            US_QUOTE_CACHE[symb] = {"data": data, "fetched_at": now}
+            return data
+    if c:
+        return c["data"]   # 이번에 실패하면 직전 값 유지
+    return None
+
+
 # ---------- 환율 (원/달러) ----------
 # 11/30 실측: 해외 기간별시세 API에 시장구분 X + 코드 FX@KRW(원/달러 KMB)가 응답. FX01, FX@USDKRW는 0만 옴
 FX_CACHE = {"data": None, "fetched_at": 0.0}
@@ -1497,9 +1538,37 @@ def get_us_indices():
             item = dict(prev[key])   # 이번에 실패하면 직전에 받은 값 유지
         result.append(item)
         time.sleep(0.06)
+    _dji_live_by_dia(result)
     if any(i["price"] for i in result):
         US_INDEX_CACHE.update(data=result, fetched_at=now)
     return result
+
+
+DIA_EXCD = ["AMS", "NYS"]   # DIA는 NYSE Arca 상장이라 KIS에서 AMS일 가능성이 높음. 되는 쪽을 앞으로 올려 기억
+
+
+def _dji_live_by_dia(result):
+    """다우(.DJI)는 장중에 일별 목록에 오늘 행이 안 들어와 전일 종가에 멈춤 -> 다른 지수보다 날짜가 이전이면
+    다우 ETF(DIA) 등락률로 장중 값을 추정(전일 종가 x (1+DIA 등락률)). 마감 후 날짜가 같아지면 원래 지수 값 사용"""
+    dji = next((i for i in result if i["key"] == "dji"), None)
+    newest = max((i["date"] for i in result if i.get("date")), default=None)
+    if not dji or not dji.get("closes") or not newest or not dji.get("date") or dji["date"] >= newest or dji.get("proxy"):
+        return
+    for excd in list(DIA_EXCD):
+        try:
+            status, body = _fetch_overseas_price_raw(excd, "DIA")
+            o = body.get("output") or {}
+            if body.get("rt_cd") != "0" or not _num(o.get("last")):
+                continue
+            rate = _signed(o.get("rate"), o.get("sign"))
+            prev_close = dji["closes"][-1]
+            price = round(prev_close * (1 + rate / 100), 2)
+            dji.update(price=price, change=round(price - prev_close, 2), rate=round(rate, 2), date=newest, proxy="DIA")
+            if DIA_EXCD[0] != excd:
+                DIA_EXCD.remove(excd); DIA_EXCD.insert(0, excd)
+            return
+        except Exception as e:
+            print(f"[KIS REST] DIA 조회 실패 ({excd}): {type(e).__name__}: {e}", flush=True)
 
 
 # ---------- 해외 지수 원본 조회 ----------
