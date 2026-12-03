@@ -3254,10 +3254,10 @@ function renderMem() {
   const chart = `<div class="mem-chart"><div class="grp">${d.sell.slice(0, 5).reverse().map(r => colHtml(r, "s")).join("")}</div><div class="grp">${d.buy.slice(0, 5).map(r => colHtml(r, "b")).join("")}</div></div>`;
   let h = chart + `<div class="mem-row head"><span style="text-align:center">매도 거래량</span><span class="nm s">매도상위</span><span class="nm b">매수상위</span><span style="text-align:center">매수 거래량</span></div>`;
   for (let i = 0; i < 5; i++) { const s = d.sell[i], b = d.buy[i]; h += `<div class="mem-row">${bar(s, "s")}${nm(s, "s")}${nm(b, "b")}${bar(b, "b")}</div>`; }
-  if (d.glob) h += `<div class="mem-row glob">${bar(d.glob.sell != null ? { qty: d.glob.sell } : null, "s")}<span class="nm">외국계</span><span class="nm">합계</span>${bar(d.glob.buy != null ? { qty: d.glob.buy } : null, "b")}</div>`;
+  if (d.glob) h += `<div class="mem-row glob">${bar(d.glob.sell != null ? { qty: d.glob.sell } : null, "s")}<span class="nm">외국계합</span><span class="nm">외국계합</span>${bar(d.glob.buy != null ? { qty: d.glob.buy } : null, "b")}</div>`;
   box.innerHTML = h;
   $("memSub").textContent = "매도·매수 상위 5, 주";
-  note.textContent = window.IS_DEMO ? demoNote : "한국투자증권 거래원(회원사) 기준, 3초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 거래량이에요. 외국계는 외국계 증권사 전체 합계예요.";
+  note.textContent = window.IS_DEMO ? demoNote : "한국투자증권 거래원(회원사) 기준, 3초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 거래량이에요. 외국계합은 외국계 증권사 전체 합계예요.";
 }
 async function loadMem(code) {
   const reqId = ++memReq;
