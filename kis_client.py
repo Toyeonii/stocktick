@@ -1012,6 +1012,27 @@ MEMBERS_CACHE = {}
 MEMBERS_TTL = 2
 
 
+def _fetch_members_raw(code):
+    token = _get_access_token()
+    headers = {"authorization": f"Bearer {token}", "appkey": APP_KEY, "appsecret": APP_SECRET,
+               "tr_id": "FHKST01010600", "custtype": "P"}
+    resp = _rest_session.get(f"{REST_BASE}/uapi/domestic-stock/v1/quotations/inquire-member",
+                             headers=headers, params={"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code},
+                             timeout=REST_TIMEOUT)
+    return resp.status_code, resp.json()
+
+
+def _member_output(body):
+    """응답의 output(딕셔너리 또는 한 줄짜리 리스트)을 딕셔너리로. 거래원 필드가 output이 아닌 다른 키에 있어도 찾아봄"""
+    for key in ("output", "output1", "output2"):
+        o = body.get(key)
+        if isinstance(o, list) and o and isinstance(o[0], dict):
+            o = o[0]
+        if isinstance(o, dict) and any(k.startswith(("seln_mbcr", "shnu_mbcr")) for k in o):
+            return o
+    return None
+
+
 def get_members(code):
     """주식현재가 회원사(FHKST01010600) -> {"available", "sell": [{name, qty, ratio, chg}], "buy": [...], "glob": {"sell", "buy"}}
     sell·buy는 거래량 많은 순 최대 5개 회원사. glob은 외국계 증권사 합계(없으면 None)"""
@@ -1019,16 +1040,14 @@ def get_members(code):
     c = MEMBERS_CACHE.get(code)
     if c and now - c[0] < MEMBERS_TTL:
         return c[1]
-    token = _get_access_token()
-    headers = {"authorization": f"Bearer {token}", "appkey": APP_KEY, "appsecret": APP_SECRET,
-               "tr_id": "FHKST01010600", "custtype": "P"}
-    resp = _rest_session.get(f"{REST_BASE}/uapi/domestic-stock/v1/quotations/inquire-member",
-                             headers=headers, params={"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code},
-                             timeout=REST_TIMEOUT)
-    body = resp.json()
-    o = body.get("output")
-    if resp.status_code != 200 or body.get("rt_cd") != "0" or not isinstance(o, dict) or not o:
+    status, body = _fetch_members_raw(code)
+    o = _member_output(body)
+    if status != 200 or body.get("rt_cd") != "0":
         data = {"available": False, "msg": body.get("msg1") or "거래원 정보가 없어요."}
+    elif o is None:
+        keys = {k: (list(v.keys())[:6] if isinstance(v, dict) else type(v).__name__) for k, v in body.items() if k.startswith("output")}
+        print(f"[KIS REST] 거래원 응답에서 회원사 필드를 못 찾음 ({code}): {keys}", flush=True)
+        data = {"available": False, "msg": "거래원 응답 형식을 읽지 못했어요. /api/members-debug?code=" + code + " 의 결과를 알려주세요."}
     else:
         def side(prefix, qty_key):
             rows = []
@@ -1042,7 +1061,8 @@ def get_members(code):
         sell, buy = side("seln", "total_seln_qty"), side("shnu", "total_shnu_qty")
         gs, gb = _num(o.get("glob_total_seln_qty")), _num(o.get("glob_total_shnu_qty"))
         if not sell and not buy:
-            data = {"available": False, "msg": "거래원 정보가 아직 없어요. 장이 열려 있지 않을 수 있어요."}
+            print(f"[KIS REST] 거래원 필드는 있으나 값이 비어 있음 ({code}): {list(o.items())[:8]}", flush=True)
+            data = {"available": False, "msg": "거래원 정보가 아직 없어요. 장이 열려 있지 않거나 필드 이름이 달라서일 수 있어요. /api/members-debug?code=" + code + " 확인"}
         else:
             data = {"available": True, "sell": sell, "buy": buy, "glob": {"sell": gs, "buy": gb} if gs is not None or gb is not None else None}
     MEMBERS_CACHE[code] = (now, data)

@@ -653,6 +653,26 @@ def members():
         return jsonify({"error": f"거래원 조회 실패: {e}"}), 502
 
 
+@app.route("/api/members-debug")
+def members_debug():
+    """거래원 원본 응답 확인용 (필드명 검증). 응답이 어떤 모양인지와 처음 몇 개 값만 보여줌"""
+    code = request.args.get("code", "005930")
+    try:
+        status, body = kis_client._fetch_members_raw(code)
+        out = {"http": status, "rt_cd": body.get("rt_cd"), "msg_cd": body.get("msg_cd"), "msg1": body.get("msg1")}
+        for k, v in body.items():
+            if k.startswith("output"):
+                if isinstance(v, list):
+                    out[k] = {"type": "list", "len": len(v), "first": v[0] if v else None}
+                elif isinstance(v, dict):
+                    out[k] = {"type": "dict", "len": len(v), "keys": list(v.keys())[:60], "sample": dict(list(v.items())[:12])}
+                else:
+                    out[k] = {"type": type(v).__name__, "value": v}
+        return jsonify(out)
+    except Exception as e:
+        return jsonify({"error": f"{type(e).__name__}: {e}"})
+
+
 @app.route("/api/expected-debug")
 def expected_debug():
     """[확인용] 동시호가 예상체결가 원본. output2에 예상체결 정보가 있을 것으로 예상 (필드명 확인용)"""
