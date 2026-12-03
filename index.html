@@ -71,7 +71,11 @@
     display: grid; place-items: center;
   }
   .brand .mark svg { display: block; }
-  .brand .clock { font-size: 12.5px; font-weight: 600; color: var(--dim); letter-spacing: -0.01em; white-space: nowrap; }
+  .brand .ttl { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .brand .ttl-top { display: flex; align-items: center; gap: 8px; }
+  .brand .clock-line { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; line-height: 1.2; }
+  .brand .cl-l { font-size: 11px; color: var(--faint); font-weight: 500; }
+  .brand .clock { font-size: 14px; font-weight: 700; color: var(--dim); letter-spacing: 0; font-variant-numeric: tabular-nums; }
   .brand h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
 
   .brand { cursor: pointer; }
@@ -879,7 +883,10 @@
         <span class="mark" aria-hidden="true">
           <svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 10 L5 6 L8 8.5 L13 3" fill="none" stroke="#1a1406" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
-        <h1>StockTick</h1><span class="clock num" id="clock" title="한국 시간">--:--:--</span><span class="demo-badge" id="demoBadge" hidden title="데모 모드: 모든 시세가 가상이에요">DEMO</span>
+        <div class="ttl">
+          <div class="ttl-top"><h1>StockTick</h1><span class="demo-badge" id="demoBadge" hidden title="데모 모드: 모든 시세가 가상이에요">DEMO</span></div>
+          <div class="clock-line" title="한국 시간"><span class="cl-l">현재시각</span><span class="clock num" id="clock">--:--:--</span></div>
+        </div>
       </div>
       <div id="market" class="market"><span class="dot"></span><span id="marketText">확인 중</span></div>
     </div>
