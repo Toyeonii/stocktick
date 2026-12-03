@@ -2960,7 +2960,7 @@ function renderBook() {
   const sum = rows => rows.reduce((a, r) => a + (r.qty || 0), 0);
   const ta = d.total_ask != null ? d.total_ask : sum(d.asks), tb = d.total_bid != null ? d.total_bid : sum(d.bids);
   const pa = ta + tb > 0 ? ta / (ta + tb) * 100 : 50;
-  const tickRows = tickData && tickData.available ? tickData.rows.map(r => `<div><span class="t-p ${dir(r.price)}">${fmtNum(r.price)}</span><span class="t-q">${fmtNum(r.qty)}</span></div>`).join("") : "";
+  const tickRows = tickData && tickData.available ? tickData.rows.map(r => `<div><span class="t-p ${dir(r.price)}">${fmtNum(r.price)}</span><span class="t-q ${r.side === "buy" ? "up" : r.side === "sell" ? "down" : ""}">${fmtNum(r.qty)}</span></div>`).join("") : "";
   box.innerHTML = bookSideHtml(base, q) + askRows.join("") + bidRows.join("") + (tickRows ? `<div class="bk-ticks">${tickRows}</div>` : "")
     + `<div class="bk-total"><span class="a">${fmtNum(ta)}</span><em>총 잔량</em><span class="b">${fmtNum(tb)}</span></div>`
     + `<div class="bk-ratio"><span class="a" style="width:${pa.toFixed(1)}%"></span><span class="b" style="width:${(100 - pa).toFixed(1)}%"></span></div>`;

@@ -407,7 +407,7 @@ def get_ticks(code):
     t = _tick(w.price)
     r = _rng("ticks", code, int(time.time() // 2))
     rows = [{"time": _now().strftime("%H%M%S"), "price": w.price + r.choice((-1, 0, 0, 1)) * t,
-             "qty": float(int(max(1, w.avgv * 0.0006 * r.uniform(0.1, 3))))} for _ in range(10)]
+             "qty": float(int(max(1, w.avgv * 0.0006 * r.uniform(0.1, 3)))), "side": r.choice(("buy", "sell"))} for _ in range(10)]
     return {"available": True, "rows": rows}
 
 

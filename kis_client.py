@@ -148,6 +148,25 @@ LAST_RAW_TICK = {}  # code -> raw fields 리스트 (디버그용, 부호 규칙 
 LAST_TICK_RECV = {}  # code -> 서버가 H0STCNT0 틱을 마지막으로 받은 시각 (/api/after-debug 표시용)
 
 
+import collections as _collections
+TICK_SIDES = {}   # code -> deque[(체결시각, 가격, 수량, "buy"|"sell")]. 웹소켓으로 받은 틱의 매수/매도 체결 구분 (REST 체결 내역에는 이 구분이 없어서 맞춰 붙임)
+
+
+def _record_tick_side(code, f, price):
+    """H0STCNT0 틱 하나의 매수/매도 구분을 기록. 21번 필드(체결구분: 1 매수, 5 매도)를 먼저 보고,
+    값이 이상하면 체결가를 매도1·매수1호가(10·11번)와 비교해서 추정. 둘 다 안 되면 기록 안 함"""
+    try:
+        qty = float(f[12])
+        side = {"1": "buy", "5": "sell"}.get(str(f[21]).strip()) if len(f) > 21 else None
+        if side is None:
+            ask1, bid1 = float(f[10]), float(f[11])
+            side = "buy" if ask1 > 0 and price >= ask1 else "sell" if bid1 > 0 and price <= bid1 else None
+        if side:
+            TICK_SIDES.setdefault(code, _collections.deque(maxlen=300)).append((str(f[1]), price, qty, side))
+    except (ValueError, IndexError):
+        pass
+
+
 def _parse_tick(raw_fields):
     """H0STCNT0 필드 배열 -> 우리 앱에서 쓰는 dict"""
     # 0:종목코드 1:체결시간 2:현재가 3:전일대비부호 4:전일대비 5:전일대비율
@@ -171,6 +190,7 @@ def _parse_tick(raw_fields):
     except (ValueError, IndexError):
         return None
 
+    _record_tick_side(code, raw_fields, price)
     return {
         "code": code,
         "price": price,
@@ -950,7 +970,7 @@ def get_ticks(code):
     now = time.time()
     c = TICKS_CACHE.get(code)
     if c and now - c[0] < TICKS_TTL:
-        return c[1]
+        return _with_sides(code, c[1])
     token = _get_access_token()
     headers = {"authorization": f"Bearer {token}", "appkey": APP_KEY, "appsecret": APP_SECRET,
                "tr_id": "FHKST01010300", "custtype": "P"}
@@ -969,7 +989,15 @@ def get_ticks(code):
     if len(TICKS_CACHE) > 40:
         for k in sorted(TICKS_CACHE, key=lambda x: TICKS_CACHE[x][0])[:10]:
             TICKS_CACHE.pop(k, None)
-    return data
+    return _with_sides(code, data)
+
+
+def _with_sides(code, data):
+    """REST 체결 내역의 각 줄에 웹소켓에서 기록해 둔 매수/매도 구분을 (시각·가격·수량이 같은 것끼리) 붙임. 못 찾으면 side=None"""
+    if not data.get("available"):
+        return data
+    known = {(t, p, q): sd for t, p, q, sd in list(TICK_SIDES.get(code, ()))}
+    return {**data, "rows": [{**r, "side": known.get((r["time"], r["price"], r["qty"]))} for r in data["rows"]]}
 
 
 # 종목 상태 표시 (KIS 문서의 종목상태구분코드 등. 필드가 없거나 값이 낯설면 그 항목은 그냥 무시함)
