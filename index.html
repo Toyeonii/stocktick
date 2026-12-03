@@ -71,9 +71,7 @@
     display: grid; place-items: center;
   }
   .brand .mark svg { display: block; }
-  .list.slide-l { animation: gslideL .22s ease-out; } .list.slide-r { animation: gslideR .22s ease-out; }
-  @keyframes gslideL { from { transform: translateX(28px); opacity: .3; } to { transform: none; opacity: 1; } }
-  @keyframes gslideR { from { transform: translateX(-28px); opacity: .3; } to { transform: none; opacity: 1; } }
+  .side { touch-action: pan-y; }   /* 세로 스크롤만 브라우저가 처리하고, 가로 쓸기(그룹 이동)는 직접 처리 */
   .brand .ttl { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .brand .ttl-top { display: flex; align-items: center; gap: 8px; }
   .brand .clock-line { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; line-height: 1.2; }
@@ -1303,26 +1301,58 @@ async function syncFromServer() {
 }
 
 // ---------- 목록을 좌/우로 쓸어 그룹 이동 ----------
-// 그룹 막대 아래 목록 영역에서 시작한 가로 쓸기만 (그룹 막대·검색창·시장 현황은 자체 스크롤이 있어서 제외). 끝 그룹에서는 멈춤
+// 손가락을 따라 목록이 움직이고, 충분히 쓸면 밀려 나간 뒤 다음 그룹이 반대쪽에서 들어옴. 모자라면 제자리로 돌아감.
+// 그룹 막대 아래 목록 영역에서 시작한 가로 쓸기만 (그룹 막대·검색창·시장 현황은 자체 스크롤이 있어서 제외). 끝 그룹에서는 저항을 주고 멈춤
 (function () {
-  const side = document.querySelector(".side");
-  let sx = 0, sy = 0, st = 0, on = false;
+  const side = document.querySelector(".side"), ul = $("list");
+  let sx = 0, sy = 0, st = 0, on = false, lock = null, busy = false, dxNow = 0;
+  const reset = (anim) => {
+    ul.style.transition = anim ? "transform .2s ease-out, opacity .2s ease-out" : "none";
+    ul.style.transform = ""; ul.style.opacity = "";
+    if (anim) setTimeout(() => { ul.style.transition = ""; }, 220);
+  };
+  const canGo = dx => { const n = gstate.active + (dx < 0 ? 1 : -1); return n >= 0 && n < gstate.groups.length; };
   side.addEventListener("touchstart", e => {
     const t = e.touches[0];
-    on = e.touches.length === 1 && t.clientY > $("groups").getBoundingClientRect().bottom && !e.target.closest("input, select, textarea, #searchResults");
-    sx = t.clientX; sy = t.clientY; st = Date.now();
+    on = !busy && e.touches.length === 1 && document.body.style.overflow !== "hidden" && t.clientY > $("groups").getBoundingClientRect().bottom && !e.target.closest("input, select, textarea, #searchResults");
+    sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; dxNow = 0;
   }, { passive: true });
+  side.addEventListener("touchmove", e => {
+    if (!on) return;
+    const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (lock === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      lock = Math.abs(dx) > 1.3 * Math.abs(dy) ? "h" : "v";   // 처음 움직인 방향으로 가로/세로 결정 (세로면 일반 스크롤)
+    }
+    if (lock !== "h") return;
+    dxNow = dx;
+    const shown = canGo(dx) ? dx : dx * 0.25;   // 끝 그룹 쪽으로는 저항
+    ul.style.transition = "none";
+    ul.style.transform = `translateX(${shown}px)`;
+    ul.style.opacity = String(1 - Math.min(Math.abs(shown) / (innerWidth * 1.3), 0.45));
+  }, { passive: true });
+  side.addEventListener("touchcancel", () => { if (on && lock === "h") reset(true); on = false; lock = null; }, { passive: true });
   side.addEventListener("touchend", e => {
     if (!on) return; on = false;
-    if (document.body.style.overflow === "hidden") return;   // 상세 화면이 열려 있으면 해당 없음
-    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-    if (Math.abs(dx) < 70 || Math.abs(dx) < 1.8 * Math.abs(dy) || Date.now() - st > 800) return;
-    const next = gstate.active + (dx < 0 ? 1 : -1);
-    if (next < 0 || next >= gstate.groups.length) return;
-    closeGroupMenu();
-    switchGroup(next);
-    const ul = $("list"); ul.classList.remove("slide-l", "slide-r"); void ul.offsetWidth;
-    ul.classList.add(dx < 0 ? "slide-l" : "slide-r");
+    if (lock !== "h") return;
+    lock = null;
+    const dx = e.changedTouches[0].clientX - sx, dt = Date.now() - st;
+    const go = canGo(dx) && (Math.abs(dx) >= 90 || (Math.abs(dx) >= 35 && Math.abs(dx) / Math.max(dt, 1) > 0.5));   // 길게 끌었거나 빠르게 튕겼을 때
+    if (!go) { reset(true); return; }
+    busy = true;
+    const sign = dx < 0 ? -1 : 1, W = ul.offsetWidth || innerWidth;
+    ul.style.transition = "transform .16s ease-in, opacity .16s ease-in";
+    ul.style.transform = `translateX(${sign * W}px)`; ul.style.opacity = "0";
+    setTimeout(() => {
+      closeGroupMenu();
+      switchGroup(gstate.active + (dx < 0 ? 1 : -1));
+      ul.style.transition = "none";
+      ul.style.transform = `translateX(${-sign * W * 0.35}px)`; ul.style.opacity = "0";   // 반대쪽에서 들어옴
+      void ul.offsetWidth;
+      ul.style.transition = "transform .24s ease-out, opacity .24s ease-out";
+      ul.style.transform = ""; ul.style.opacity = "";
+      setTimeout(() => { ul.style.transition = ""; busy = false; }, 260);
+    }, 160);
   }, { passive: true });
 })();
 
