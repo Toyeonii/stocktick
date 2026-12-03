@@ -951,8 +951,9 @@ def get_orderbook(code):
     o = body.get("output1")
     if status != 200 or body.get("rt_cd") != "0" or not isinstance(o, dict) or not o:
         return {"available": False, "msg": body.get("msg1") or "호가 정보가 없어요."}
-    asks = [{"price": _num(o.get(f"askp{n}")), "qty": _num(o.get(f"askp_rsqn{n}"))} for n in range(10, 0, -1)]
-    bids = [{"price": _num(o.get(f"bidp{n}")), "qty": _num(o.get(f"bidp_rsqn{n}"))} for n in range(1, 11)]
+    # chg: 직전 대비 잔량 증감 (askp_rsqn_icdc·bidp_rsqn_icdc). 응답에 이 필드가 없으면 None -> 화면이 직전 조회와 비교해서 계산
+    asks = [{"price": _num(o.get(f"askp{n}")), "qty": _num(o.get(f"askp_rsqn{n}")), "chg": _num(o.get(f"askp_rsqn_icdc{n}"))} for n in range(10, 0, -1)]
+    bids = [{"price": _num(o.get(f"bidp{n}")), "qty": _num(o.get(f"bidp_rsqn{n}")), "chg": _num(o.get(f"bidp_rsqn_icdc{n}"))} for n in range(1, 11)]
     if not any(r["price"] for r in asks + bids):
         return {"available": False, "msg": "호가가 비어 있어요. 장이 열려 있지 않을 수 있어요."}
     return {"available": True, "asks": asks, "bids": bids,

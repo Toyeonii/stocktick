@@ -393,8 +393,9 @@ def get_orderbook(code):
     t = _tick(w.price)
     r = _rng("book", code, int(time.time() // 2))
     unit = max(20, int(w.avgv * 0.004))
-    asks = [{"price": w.price + n * t, "qty": float(int(unit * r.uniform(0.3, 2.6)))} for n in range(10, 0, -1)]
-    bids = [{"price": max(t, w.price - (n - 1) * t), "qty": float(int(unit * r.uniform(0.3, 2.6)))} for n in range(1, 11)]
+    chg = lambda: float(r.choice((0, 0, 0, -1, 1)) * int(unit * r.uniform(0.01, 0.15)))   # 직전 대비 증감 (가끔만 0이 아님)
+    asks = [{"price": w.price + n * t, "qty": float(int(unit * r.uniform(0.3, 2.6))), "chg": chg()} for n in range(10, 0, -1)]
+    bids = [{"price": max(t, w.price - (n - 1) * t), "qty": float(int(unit * r.uniform(0.3, 2.6))), "chg": chg()} for n in range(1, 11)]
     return {"available": True, "asks": asks, "bids": bids,
             "total_ask": float(int(sum(x["qty"] for x in asks) * r.uniform(1.6, 2.4))),
             "total_bid": float(int(sum(x["qty"] for x in bids) * r.uniform(1.6, 2.4))),

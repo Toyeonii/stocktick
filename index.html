@@ -602,6 +602,9 @@
   .bk-q { position: relative; height: 100%; display: flex; align-items: center; padding: 0 6px; overflow: hidden; }
   .bk-q i { position: absolute; top: 3px; bottom: 3px; opacity: .2; border-radius: 2px; }
   .bk-q b { position: relative; font-weight: 600; }
+  .bk-d { position: absolute; top: 50%; transform: translateY(-50%); font-style: normal; font-size: 10px; font-weight: 600; color: var(--dim); }   /* 직전 대비 잔량 증감 */
+  .bk-row.ask .bk-d { left: 5px; } .bk-row.bid .bk-d { right: 5px; }
+  .bk-row.ask .bk-d.pos { color: var(--down); } .bk-row.bid .bk-d.pos { color: var(--up); }
   .bk-row.ask .bk-q { justify-content: flex-end; }
   .bk-row.ask .bk-q i { right: 0; background: var(--down); }
   .bk-row.bid .bk-q i { left: 0; background: var(--up); }
@@ -2919,7 +2922,7 @@ async function loadRc(code) {
 
 // ---------- 호가 (매도·매수 10단) ----------
 // var로 선언: showTab이 처음 불릴 때(스크립트 초기 실행 중)도 안전하게 쓰려고
-var bookTimer = null, bookReq = 0, bookData, tickData;   // bookData: undefined=불러오는 중, {available:false}=없음
+var bookTimer = null, bookReq = 0, bookData, tickData, prevBook = null;   // bookData: undefined=불러오는 중, {available:false}=없음
 // 호가 단위(코스피·코스닥 공통). ETF·ETN은 단위가 달라서 VI·상하한가 계산 값이 한두 호가 어긋날 수 있음
 function krTick(p) { return p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000; }
 const tickUp = raw => { const t = krTick(raw); return Math.ceil(raw / t) * t; };
@@ -2956,7 +2959,8 @@ function renderBook() {
   const hl = q && q.high > 0 && q.low > 0 && q.high !== q.low ? { [q.high]: ["hi", "고"], [q.low]: ["lo", "저"] } : {};   // 당일 고가·저가와 같은 가격 줄에 표시
   const rate = p => (base && p ? fmtRate((p - base) / base * 100) : "") + (hl[p] ? `<em class="bk-hl ${hl[p][0]}" title="당일 ${hl[p][1]}가">${hl[p][1]}</em>` : "");
   const bar = qty => `<i style="width:${Math.max(2, (qty || 0) / maxQ * 100).toFixed(1)}%"></i>`;
-  const qtyCell = r => `<span class="bk-q">${r.price ? bar(r.qty) : ""}<b>${r.price ? fmtNum(r.qty) : "-"}</b></span>`;
+  const dl = r => (r.chg ? `<em class="bk-d ${r.chg > 0 ? "pos" : "neg"}">${r.chg > 0 ? "+" : "-"}${fmtNum(Math.abs(r.chg))}</em>` : "");
+  const qtyCell = r => `<span class="bk-q">${r.price ? bar(r.qty) : ""}<b>${r.price ? fmtNum(r.qty) : "-"}</b>${r.price ? dl(r) : ""}</span>`;
   const priceCell = r => `<span class="bk-p ${dir(r.price)}">${r.price ? fmtNum(r.price) : "-"}</span>`;
   const cls = (side, r) => `bk-row ${side}${now && r.price === now ? " now" : ""}`;
   const askRows = d.asks.map(r => `<div class="${cls("ask", r)}">${qtyCell(r)}${priceCell(r)}<span class="bk-e">${rate(r.price)}</span></div>`);
@@ -2983,9 +2987,18 @@ async function loadBook(code) {
     d = { available: false, msg: "서버에 연결하지 못했어요." };
   }
   if (reqId !== bookReq || !chartState || chartState.code !== code || curTab !== "book") return;
+  fillBookChg(code, d);
   bookData = d;
   renderBook();
   loadTicks(code);
+}
+function fillBookChg(code, d) {   // KIS가 증감을 안 주면(chg가 없으면) 직전 조회와 같은 가격끼리 비교해서 계산
+  if (!d || !d.available) { prevBook = null; return; }
+  const rows = d.asks.concat(d.bids);
+  if (!rows.some(r => r.chg == null) ) { prevBook = null; return; }
+  const prev = prevBook && prevBook.code === code ? prevBook.map : null;
+  for (const r of rows) if (r.chg == null) r.chg = prev && r.price ? (r.qty || 0) - (prev[r.price] || 0) : 0;
+  prevBook = { code, map: Object.fromEntries(rows.filter(r => r.price).map(r => [r.price, r.qty || 0])) };
 }
 async function loadTicks(code) {   // 최근 체결 내역은 따로 받아서 오면 호가 화면만 다시 그림 (실패해도 호가에는 영향 없음)
   try {
@@ -2998,7 +3011,7 @@ async function loadTicks(code) {   // 최근 체결 내역은 따로 받아서 �
 }
 function startBook(code) {
   clearInterval(bookTimer);
-  bookData = undefined; tickData = undefined; renderBook();
+  bookData = undefined; tickData = undefined; prevBook = null; renderBook();
   loadBook(code);
   bookTimer = setInterval(() => { if (!document.hidden && chartState && curTab === "book") loadBook(chartState.code); }, 2000);
 }
