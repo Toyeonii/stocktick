@@ -1638,7 +1638,7 @@ function applyQuoteToRow(q, animate) {
   // 동시호가 중에는 목록 가격을 예상체결가로 (종목 상세의 큰 가격은 그대로이고, 상세에는 그 아래 "예상" 줄이 따로 있음)
   const e = expFor(q.code);
   if (e) q = { ...q, price: e.price, change: e.change, rate: e.rate };
-  priceEl.innerHTML = (isUs(q.code) ? fmtUsd(q.price) : fmtNum(q.price)) + (isUs(q.code) ? usTag(q) : e ? expTag() : q.live === false ? staleTag() : "");
+  priceEl.innerHTML = (isUs(q.code) ? fmtUsd(q.price) : fmtNum(q.price)) + (isUs(q.code) ? usTag(q) : e ? expTag(fmtNum(q.price).length >= 9) : q.live === false ? staleTag() : "");
   priceEl.classList.toggle("long", fmtNum(q.price).length >= 9);
   chEl.className = `pill ${dirOf(q.change)} num`;
   chEl.textContent = fmtRate(q.rate);
@@ -1740,7 +1740,7 @@ function expFor(code) {   // 지금 목록에 보여줄 예상체결가 (KRX 기
   const e = expQuotes[code];
   return auctionSession() && listSrc === "KRX" && e && e.available === true && e.price > 0 ? e : null;
 }
-const expTag = () => `<span class="tag-close tag-after" title="${auctionSession() === "장 시작 동시호가" ? "장 시작" : "장 마감"} 동시호가 예상체결가예요. 아직 체결되기 전의 값이라 계속 바뀌어요. 종목을 열면 상세에도 예상 줄이 있어요">동시호가</span>`;
+const expTag = (short) => `<span class="tag-close tag-after" title="${auctionSession() === "장 시작 동시호가" ? "장 시작" : "장 마감"} 동시호가 예상체결가예요. 아직 체결되기 전의 값이라 계속 바뀌어요. 종목을 열면 상세에도 예상 줄이 있어요">${short ? "예상" : "동시호가"}</span>`;   // 100만 원 이상처럼 가격이 길면 태그를 줄여서 막대와 안 겹치게
 async function fetchExpList() {
   if (!auctionSession() || listSrc !== "KRX" || expListBusy || !watchlist.length) return;
   expListBusy = true;
