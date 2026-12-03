@@ -71,6 +71,9 @@
     display: grid; place-items: center;
   }
   .brand .mark svg { display: block; }
+  .list.slide-l { animation: gslideL .22s ease-out; } .list.slide-r { animation: gslideR .22s ease-out; }
+  @keyframes gslideL { from { transform: translateX(28px); opacity: .3; } to { transform: none; opacity: 1; } }
+  @keyframes gslideR { from { transform: translateX(-28px); opacity: .3; } to { transform: none; opacity: 1; } }
   .brand .ttl { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .brand .ttl-top { display: flex; align-items: center; gap: 8px; }
   .brand .clock-line { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; line-height: 1.2; }
@@ -1299,6 +1302,30 @@ async function syncFromServer() {
   } catch (e) { /* 서버 연결 실패 시 브라우저 저장본으로 계속 */ }
 }
 
+// ---------- 목록을 좌/우로 쓸어 그룹 이동 ----------
+// 그룹 막대 아래 목록 영역에서 시작한 가로 쓸기만 (그룹 막대·검색창·시장 현황은 자체 스크롤이 있어서 제외). 끝 그룹에서는 멈춤
+(function () {
+  const side = document.querySelector(".side");
+  let sx = 0, sy = 0, st = 0, on = false;
+  side.addEventListener("touchstart", e => {
+    const t = e.touches[0];
+    on = e.touches.length === 1 && t.clientY > $("groups").getBoundingClientRect().bottom && !e.target.closest("input, select, textarea, #searchResults");
+    sx = t.clientX; sy = t.clientY; st = Date.now();
+  }, { passive: true });
+  side.addEventListener("touchend", e => {
+    if (!on) return; on = false;
+    if (document.body.style.overflow === "hidden") return;   // 상세 화면이 열려 있으면 해당 없음
+    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (Math.abs(dx) < 70 || Math.abs(dx) < 1.8 * Math.abs(dy) || Date.now() - st > 800) return;
+    const next = gstate.active + (dx < 0 ? 1 : -1);
+    if (next < 0 || next >= gstate.groups.length) return;
+    closeGroupMenu();
+    switchGroup(next);
+    const ul = $("list"); ul.classList.remove("slide-l", "slide-r"); void ul.offsetWidth;
+    ul.classList.add(dx < 0 ? "slide-l" : "slide-r");
+  }, { passive: true });
+})();
+
 // ---------- 그룹 탭 ----------
 function renderGroups() {
   const el = $("gList");
@@ -1575,7 +1602,7 @@ function usTag(q) {
 const fmtUsd = n => n == null || n === "" ? "-" : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt2 = n => n == null || n === "" ? "-" : Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function applyQuoteToRow(q, animate) {
-  if (listSrc === "NXT") return;   // NXT 보기에서는 목록에 NXT 시세만 표시
+  if (listSrc === "NXT" && !isUs(q.code)) return;   // NXT 보기에서는 국내 종목에 NXT 시세만 표시 (미국 종목은 NXT와 무관해서 항상 자기 시세)
   const priceEl = $(`price-${q.code}`), chEl = $(`change-${q.code}`), row = $(`row-${q.code}`);
   if (!priceEl || q.price === null || q.price === undefined) return;
   // 동시호가 중에는 목록 가격을 예상체결가로 (종목 상세의 큰 가격은 그대로이고, 상세에는 그 아래 "예상" 줄이 따로 있음)
@@ -1972,7 +1999,7 @@ function syncSrcBtn() {
 }
 function applyNxtToRow(code, animate) {
   const priceEl = $(`price-${code}`), chEl = $(`change-${code}`), row = $(`row-${code}`), q = nxtQuotes[code];
-  if (!priceEl || !q) return;
+  if (!priceEl || !q || isUs(code)) return;
   if (q.available !== true) {   // NXT에 없는 종목이거나 조회 실패
     priceEl.innerHTML = `-${q.available === false ? '<span class="tag-close">NXT 없음</span>' : ""}`;
     chEl.className = "pill flat num"; chEl.textContent = "-";
