@@ -620,7 +620,7 @@
   .bk-side .l { color: var(--faint); font-weight: 500; }
   .bk-side b { font-weight: 700; }
   .bk-side small { display: none; font-size: 10.5px; color: var(--faint); }   /* 한 줄 띠에서는 %를 빼서 안 잘리게 */
-  .bk-side .up { color: var(--up); } .bk-side .down { color: var(--down); }
+  .bk-side .up, .bk-side small.up { color: var(--up); } .bk-side .down, .bk-side small.down { color: var(--down); }
   @container bk (min-width: 330px) {
     .bk-row { grid-template-columns: 1fr 70px 48px 1fr; }
     .bk-row > * { grid-row: 1; }
@@ -2919,7 +2919,7 @@ function bookSideHtml(base, q, solo) {   // solo: 호가가 없을 때 시가·�
   const f = n => (n > 0 ? fmtNum(n) : "-");
   const cls = p => (!base || !(p > 0) ? "" : p > base ? "up" : p < base ? "down" : "");
   const rt = p => (base && p > 0 ? fmtRate((p - base) / base * 100) : "");
-  const price3 = (label, p) => `<div class="bs-r"><span class="l">${label}</span><span class="v"><b class="${cls(p)}">${f(p)}</b><small>${rt(p)}</small></span></div>`;
+  const price3 = (label, p) => `<div class="bs-r"><span class="l">${label}</span><span class="v"><b class="${cls(p)}">${f(p)}</b><small class="${cls(p)}">${rt(p)}</small></span></div>`;
   const row = (label, text, c = "") => `<div class="bs-r"><span class="l">${label}</span><span class="v"><b class="${c}">${text}</b></span></div>`;
   const o = q && q.open > 0 ? q.open : 0;
   const si = stockInfo || {};
