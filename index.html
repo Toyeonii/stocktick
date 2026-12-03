@@ -96,6 +96,7 @@
   }
   .search-box input:focus { border-color: var(--gold); background: var(--raised); }
   .search-box input::placeholder { color: var(--faint); }
+  @media (pointer: coarse) { input, select, textarea { font-size: 16px !important; } }   /* 폰(iOS)은 글자가 16px보다 작은 입력칸을 누르면 화면을 확대해 버려서 */
   .search-results {
     position: absolute; top: calc(100% + 6px); left: 0; right: 0; z-index: 30;
     background: var(--raised); border: 1px solid var(--line); border-radius: 12px;
@@ -608,6 +609,8 @@
   .bk-p.up { color: var(--up); } .bk-p.down { color: var(--down); }
   .bk-e { color: var(--faint); font-size: 11px; padding: 0 6px; }
   .bk-row.bid .bk-e { text-align: right; }
+  .bk-hl { display: inline-block; margin-left: 3px; padding: 0 3px; font-style: normal; font-size: 9.5px; font-weight: 800; line-height: 14px; border: 1px solid currentColor; border-radius: 3px; vertical-align: 1px; }   /* 당일 고가·저가 줄 표시 */
+  .bk-hl.hi { color: var(--up); } .bk-hl.lo { color: var(--down); }
   .bk-row.now .bk-p { outline: 1px solid var(--gold); outline-offset: -1px; border-radius: 4px; }   /* 안쪽으로 그려서 옆 체결 칸에 안 가려지게 */
   /* 호가 오른쪽 위 코너 패널 (시가·고가·저가 / 기준가·상한가·하한가 / 상승VI·하락VI).
      호가 영역 폭이 330px 이상이면 매도 호가 오른쪽 칸(위 10줄)에 겹쳐 놓고, 좁으면 호가 위에 시가·고가·저가 한 줄 띠로 */
@@ -623,19 +626,19 @@
   .bk-side .up, .bk-side small.up { color: var(--up); } .bk-side .down, .bk-side small.down { color: var(--down); }
   .bk-ticks { display: none; }
   @container bk (min-width: 330px) {
-    .bk-row { grid-template-columns: 1fr 70px 48px 1fr; }
+    .bk-row { grid-template-columns: 1fr 70px 64px 1fr; }
     .bk-row > * { grid-row: 1; }
     .bk-row .bk-p { grid-column: 2; }
     .bk-row .bk-e, .bk-row.bid .bk-e { grid-column: 3; text-align: left; padding: 0 0 0 4px; }
     .bk-row.ask .bk-q { grid-column: 1; }
     .bk-row.bid .bk-q { grid-column: 4; }
-    .bk-side:not(.solo) { position: absolute; z-index: 1; top: 0; right: 0; width: calc((100% - 118px) / 2); height: 260px; margin: 0; padding: 4px 0 4px 8px; overflow: hidden; background: var(--panel); border-left: 1px solid var(--line); border-radius: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 7px; }
+    .bk-side:not(.solo) { position: absolute; z-index: 1; top: 0; right: 0; width: calc((100% - 134px) / 2); height: 260px; margin: 0; padding: 4px 0 4px 8px; overflow: hidden; background: var(--panel); border-left: 1px solid var(--line); border-radius: 0; display: flex; flex-direction: column; justify-content: flex-start; gap: 7px; }
     .bk-side:not(.solo) .bs-g, .bk-side:not(.solo) .bs-g.a { display: flex; flex-direction: column; gap: 3px; }
     .bk-side:not(.solo) .bs-g:not(.a) { display: flex; border-top: 1px solid var(--line); padding-top: 5px; }
     .bk-side:not(.solo) .bs-r { justify-content: space-between; align-items: flex-start; gap: 4px; }
     .bk-side:not(.solo) .v { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
     .bk-side:not(.solo) small { display: block; }
-    .bk-ticks { display: flex; flex-direction: column; position: absolute; z-index: 1; top: 260px; left: 0; width: calc((100% - 118px) / 2); height: 260px; padding: 0 8px 0 0; overflow: hidden; background: var(--panel); border-right: 1px solid var(--line); font-size: 12px; }
+    .bk-ticks { display: flex; flex-direction: column; position: absolute; z-index: 1; top: 260px; left: 0; width: calc((100% - 134px) / 2); height: 260px; padding: 0 8px 0 0; overflow: hidden; background: var(--panel); border-right: 1px solid var(--line); font-size: 12px; }
     .bk-ticks > div { display: flex; justify-content: space-between; align-items: center; height: 26px; border-bottom: 1px solid var(--line); }
     .bk-ticks .t-q { color: var(--dim); font-weight: 600; }
     .bk-ticks .t-p { font-weight: 700; padding-left: 6px; }
@@ -2950,7 +2953,8 @@ function renderBook() {
   const base = stockInfo && stockInfo.base, q = chartState && lastQuotes[chartState.code], now = q && q.price;
   const maxQ = Math.max(1, ...d.asks.map(r => r.qty || 0), ...d.bids.map(r => r.qty || 0));
   const dir = p => (!base || !p ? "" : p > base ? "up" : p < base ? "down" : "");
-  const rate = p => (base && p ? fmtRate((p - base) / base * 100) : "");
+  const hl = q && q.high > 0 && q.low > 0 && q.high !== q.low ? { [q.high]: ["hi", "고"], [q.low]: ["lo", "저"] } : {};   // 당일 고가·저가와 같은 가격 줄에 표시
+  const rate = p => (base && p ? fmtRate((p - base) / base * 100) : "") + (hl[p] ? `<em class="bk-hl ${hl[p][0]}" title="당일 ${hl[p][1]}가">${hl[p][1]}</em>` : "");
   const bar = qty => `<i style="width:${Math.max(2, (qty || 0) / maxQ * 100).toFixed(1)}%"></i>`;
   const qtyCell = r => `<span class="bk-q">${r.price ? bar(r.qty) : ""}<b>${r.price ? fmtNum(r.qty) : "-"}</b></span>`;
   const priceCell = r => `<span class="bk-p ${dir(r.price)}">${r.price ? fmtNum(r.price) : "-"}</span>`;
