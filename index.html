@@ -621,6 +621,7 @@
   .bk-side b { font-weight: 700; }
   .bk-side small { display: none; font-size: 10.5px; color: var(--faint); }   /* 한 줄 띠에서는 %를 빼서 안 잘리게 */
   .bk-side .up, .bk-side small.up { color: var(--up); } .bk-side .down, .bk-side small.down { color: var(--down); }
+  .bk-ticks { display: none; }
   @container bk (min-width: 330px) {
     .bk-row { grid-template-columns: 1fr 70px 48px 1fr; }
     .bk-row > * { grid-row: 1; }
@@ -634,6 +635,11 @@
     .bk-side:not(.solo) .bs-r { justify-content: space-between; align-items: flex-start; gap: 4px; }
     .bk-side:not(.solo) .v { display: flex; flex-direction: column; align-items: flex-end; line-height: 1.25; }
     .bk-side:not(.solo) small { display: block; }
+    .bk-ticks { display: flex; flex-direction: column; position: absolute; z-index: 1; top: 260px; left: 0; width: calc((100% - 118px) / 2); height: 260px; padding: 0 8px 0 0; overflow: hidden; background: var(--panel); border-right: 1px solid var(--line); font-size: 12px; }
+    .bk-ticks > div { display: flex; justify-content: space-between; align-items: center; height: 26px; border-bottom: 1px solid var(--line); }
+    .bk-ticks .t-q { color: var(--dim); font-weight: 600; }
+    .bk-ticks .t-p { font-weight: 700; padding-left: 6px; }
+    .bk-ticks .up { color: var(--up); } .bk-ticks .down { color: var(--down); }
   }
   .bk-total { display: flex; justify-content: space-between; padding: 10px 6px 4px; font-weight: 700; }
   .bk-total em { font-style: normal; font-weight: 500; font-size: 11px; color: var(--faint); align-self: center; }
@@ -2910,7 +2916,7 @@ async function loadRc(code) {
 
 // ---------- 호가 (매도·매수 10단) ----------
 // var로 선언: showTab이 처음 불릴 때(스크립트 초기 실행 중)도 안전하게 쓰려고
-var bookTimer = null, bookReq = 0, bookData;   // bookData: undefined=불러오는 중, {available:false}=없음
+var bookTimer = null, bookReq = 0, bookData, tickData;   // bookData: undefined=불러오는 중, {available:false}=없음
 // 호가 단위(코스피·코스닥 공통). ETF·ETN은 단위가 달라서 VI·상하한가 계산 값이 한두 호가 어긋날 수 있음
 function krTick(p) { return p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000; }
 const tickUp = raw => { const t = krTick(raw); return Math.ceil(raw / t) * t; };
@@ -2954,7 +2960,8 @@ function renderBook() {
   const sum = rows => rows.reduce((a, r) => a + (r.qty || 0), 0);
   const ta = d.total_ask != null ? d.total_ask : sum(d.asks), tb = d.total_bid != null ? d.total_bid : sum(d.bids);
   const pa = ta + tb > 0 ? ta / (ta + tb) * 100 : 50;
-  box.innerHTML = bookSideHtml(base, q) + askRows.join("") + bidRows.join("")
+  const tickRows = tickData && tickData.available ? tickData.rows.map(r => `<div><span class="t-p ${dir(r.price)}">${fmtNum(r.price)}</span><span class="t-q">${fmtNum(r.qty)}</span></div>`).join("") : "";
+  box.innerHTML = bookSideHtml(base, q) + askRows.join("") + bidRows.join("") + (tickRows ? `<div class="bk-ticks">${tickRows}</div>` : "")
     + `<div class="bk-total"><span class="a">${fmtNum(ta)}</span><em>총 잔량</em><span class="b">${fmtNum(tb)}</span></div>`
     + `<div class="bk-ratio"><span class="a" style="width:${pa.toFixed(1)}%"></span><span class="b" style="width:${(100 - pa).toFixed(1)}%"></span></div>`;
   const t = d.time && d.time.length === 6 ? `${d.time.slice(0, 2)}:${d.time.slice(2, 4)}:${d.time.slice(4, 6)} 기준` : "매도·매수 10단";
@@ -2974,10 +2981,20 @@ async function loadBook(code) {
   if (reqId !== bookReq || !chartState || chartState.code !== code || curTab !== "book") return;
   bookData = d;
   renderBook();
+  loadTicks(code);
+}
+async function loadTicks(code) {   // 최근 체결 내역은 따로 받아서 오면 호가 화면만 다시 그림 (실패해도 호가에는 영향 없음)
+  try {
+    const r = await fetch(`/api/ticks?code=${code}`);
+    const j = await r.json().catch(() => null);
+    if (!chartState || chartState.code !== code || curTab !== "book") return;
+    tickData = r.ok && j ? j : undefined;
+    renderBook();
+  } catch (e) { /* 무시 */ }
 }
 function startBook(code) {
   clearInterval(bookTimer);
-  bookData = undefined; renderBook();
+  bookData = undefined; tickData = undefined; renderBook();
   loadBook(code);
   bookTimer = setInterval(() => { if (!document.hidden && chartState && curTab === "book") loadBook(chartState.code); }, 2000);
 }

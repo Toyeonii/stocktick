@@ -401,6 +401,16 @@ def get_orderbook(code):
             "time": _now().strftime("%H%M%S")}
 
 
+def get_ticks(code):
+    """가상 최근 체결 10건: 현재가 근처 가격, 2초마다 새로 만들어짐"""
+    w = _stock(code)
+    t = _tick(w.price)
+    r = _rng("ticks", code, int(time.time() // 2))
+    rows = [{"time": _now().strftime("%H%M%S"), "price": w.price + r.choice((-1, 0, 0, 1)) * t,
+             "qty": float(int(max(1, w.avgv * 0.0006 * r.uniform(0.1, 3))))} for _ in range(10)]
+    return {"available": True, "rows": rows}
+
+
 def get_nxt_quote(code):
     w = _stock(code)
     r = _rng("nxt", code, int(time.time() // 30))
@@ -651,7 +661,7 @@ def block_outbound():
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
-                 "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_stock_name", "get_kr_indices", "get_us_indices",
+                 "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_stock_name", "get_kr_indices", "get_us_indices",
                  "get_index_history", "get_qqq", "get_fx", "get_market_investor", "get_program_trade",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])

@@ -940,6 +940,38 @@ def get_orderbook(code):
             "time": (o.get("aspr_acpt_hour") or "").strip() or None}
 
 
+# ---------- 최근 체결 내역 (호가 탭 왼쪽 아래) ----------
+TICKS_CACHE = {}
+TICKS_TTL = 1.5
+
+
+def get_ticks(code):
+    """주식현재가 체결(FHKST01010300) -> {"available", "rows": [{"time", "price", "qty"}]} 최신 체결이 맨 앞, 최대 10건"""
+    now = time.time()
+    c = TICKS_CACHE.get(code)
+    if c and now - c[0] < TICKS_TTL:
+        return c[1]
+    token = _get_access_token()
+    headers = {"authorization": f"Bearer {token}", "appkey": APP_KEY, "appsecret": APP_SECRET,
+               "tr_id": "FHKST01010300", "custtype": "P"}
+    resp = _rest_session.get(f"{REST_BASE}/uapi/domestic-stock/v1/quotations/inquire-ccnl",
+                             headers=headers, params={"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code},
+                             timeout=REST_TIMEOUT)
+    body = resp.json()
+    out = body.get("output")
+    if resp.status_code != 200 or body.get("rt_cd") != "0" or not isinstance(out, list):
+        data = {"available": False, "msg": body.get("msg1") or "체결 내역이 없어요."}
+    else:
+        rows = [{"time": (r.get("stck_cntg_hour") or "").strip(), "price": _num(r.get("stck_prpr")), "qty": _num(r.get("cntg_vol"))}
+                for r in out[:10] if _num(r.get("stck_prpr"))]
+        data = {"available": bool(rows), "rows": rows}
+    TICKS_CACHE[code] = (now, data)
+    if len(TICKS_CACHE) > 40:
+        for k in sorted(TICKS_CACHE, key=lambda x: TICKS_CACHE[x][0])[:10]:
+            TICKS_CACHE.pop(k, None)
+    return data
+
+
 # 종목 상태 표시 (KIS 문서의 종목상태구분코드 등. 필드가 없거나 값이 낯설면 그 항목은 그냥 무시함)
 _STATUS_CODE_LABELS = {"51": "관리종목", "52": "투자위험", "53": "투자경고", "54": "투자주의", "58": "거래정지", "59": "단기과열"}
 _MARKET_WARN_LABELS = {"01": "투자주의", "02": "투자경고", "03": "투자위험"}
