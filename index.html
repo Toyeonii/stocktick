@@ -608,7 +608,7 @@
   .bk-p.up { color: var(--up); } .bk-p.down { color: var(--down); }
   .bk-e { color: var(--faint); font-size: 11px; padding: 0 6px; }
   .bk-row.bid .bk-e { text-align: right; }
-  .bk-row.now .bk-p { outline: 1px solid var(--gold); border-radius: 4px; }
+  .bk-row.now .bk-p { outline: 1px solid var(--gold); outline-offset: -1px; border-radius: 4px; }   /* 안쪽으로 그려서 옆 체결 칸에 안 가려지게 */
   /* 호가 오른쪽 위 코너 패널 (시가·고가·저가 / 기준가·상한가·하한가 / 상승VI·하락VI).
      호가 영역 폭이 330px 이상이면 매도 호가 오른쪽 칸(위 10줄)에 겹쳐 놓고, 좁으면 호가 위에 시가·고가·저가 한 줄 띠로 */
   [data-panel="book"] .info-sec { container: bk / inline-size; }
