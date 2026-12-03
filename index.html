@@ -71,6 +71,7 @@
     display: grid; place-items: center;
   }
   .brand .mark svg { display: block; }
+  .brand .clock { font-size: 12.5px; font-weight: 600; color: var(--dim); letter-spacing: -0.01em; white-space: nowrap; }
   .brand h1 { margin: 0; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; }
 
   .brand { cursor: pointer; }
@@ -878,7 +879,7 @@
         <span class="mark" aria-hidden="true">
           <svg width="14" height="14" viewBox="0 0 14 14"><path d="M1 10 L5 6 L8 8.5 L13 3" fill="none" stroke="#1a1406" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
         </span>
-        <h1>StockTick</h1><span class="demo-badge" id="demoBadge" hidden title="데모 모드: 모든 시세가 가상이에요">DEMO</span>
+        <h1>StockTick</h1><span class="clock num" id="clock" title="한국 시간">--:--:--</span><span class="demo-badge" id="demoBadge" hidden title="데모 모드: 모든 시세가 가상이에요">DEMO</span>
       </div>
       <div id="market" class="market"><span class="dot"></span><span id="marketText">확인 중</span></div>
     </div>
@@ -1846,6 +1847,13 @@ $("calcPrice").addEventListener("input", calcUpdate);
 $("calcQty").addEventListener("input", calcUpdate);
 $("calcModal").addEventListener("click", e => { if (e.target === $("calcModal")) closeCalc(); });
 $("calcModal").addEventListener("keydown", e => { if (e.key === "Escape") closeCalc(); });
+
+// ---------- 제목 옆 시계 (한국 시간, 초 단위) ----------
+(() => {
+  const el = $("clock"), f = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Seoul", hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  const tick = () => { el.textContent = f.format(new Date()); setTimeout(tick, 1000 - (Date.now() % 1000) + 5); };   // 초가 바뀌는 순간에 맞춰 갱신
+  tick();
+})();
 
 // ---------- 화면 꺼짐 방지: 앱이 열려 있는 동안 폰 화면이 자동으로 꺼지지 않게 ----------
 // 폰(iOS)은 화면을 한 번 터치해야 시작할 수 있어서 첫 터치에 켬. 앱을 내렸다 올리면 멈추므로 다음 터치에 다시 켬
