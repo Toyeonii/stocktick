@@ -412,6 +412,21 @@ def get_ticks(code):
     return {"available": True, "rows": rows, "strength": {"buy": 35 + int(_rng("str", code, int(time.time() // 20)).random() * 40), "n": 100}}
 
 
+def get_members(code):
+    """가상 거래원: 회원사 이름은 실제 증권사 이름, 수량은 거래량 기준으로 2초마다 조금씩 흔들림"""
+    w = _stock(code)
+    r = _rng("mem", code, int(time.time() // 3))
+    names = ["키움증권", "NH투자증권", "신한투자증권", "한국투자증권", "미래에셋증권", "삼성증권", "KB증권", "대신증권"]
+    base = max(1000, int(w.volume * 0.12))
+    def side(tag):
+        rr = _rng("mem" + tag, code, 1)
+        order = names[:]; rr.shuffle(order)
+        qs = sorted((int(base * rr.uniform(0.35, 1.0) * r.uniform(0.97, 1.03)) for _ in range(5)), reverse=True)
+        return [{"name": order[i], "qty": float(qs[i]), "ratio": round(qs[i] / max(1, w.volume) * 100, 2), "chg": float(r.choice((0, 0, 1, -1)) * int(base * 0.01))} for i in range(5)]
+    return {"available": True, "sell": side("s"), "buy": side("b"),
+            "glob": {"sell": float(int(base * 0.1)), "buy": float(int(base * 0.3))}}
+
+
 def get_nxt_quote(code):
     w = _stock(code)
     r = _rng("nxt", code, int(time.time() // 30))
@@ -662,7 +677,7 @@ def block_outbound():
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
-                 "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_stock_name", "get_kr_indices", "get_us_indices",
+                 "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
                  "get_index_history", "get_qqq", "get_fx", "get_market_investor", "get_program_trade",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])

@@ -640,6 +640,19 @@ def ticks():
         return jsonify({"error": f"체결 내역 조회 실패: {e}"}), 502
 
 
+@app.route("/api/members")
+def members():
+    """거래원: 매도·매수 상위 5개 회원사와 외국계 합계 (거래원 탭을 열었을 때만 화면이 몇 초마다 조회)"""
+    code = request.args.get("code", "").strip().upper()
+    if not re.fullmatch(r"[0-9A-Z]{6}", code):
+        return jsonify({"error": "종목코드는 6자리여야 해요."}), 400
+    try:
+        return jsonify(kis_client.get_members(code))
+    except Exception as e:
+        print(f"[KIS REST] 거래원 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"거래원 조회 실패: {e}"}), 502
+
+
 @app.route("/api/expected-debug")
 def expected_debug():
     """[확인용] 동시호가 예상체결가 원본. output2에 예상체결 정보가 있을 것으로 예상 (필드명 확인용)"""

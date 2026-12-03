@@ -1007,6 +1007,51 @@ def _with_sides(code, data):
     return out
 
 
+# ---------- 거래원 (회원사별 매도·매수 상위 5) ----------
+MEMBERS_CACHE = {}
+MEMBERS_TTL = 2
+
+
+def get_members(code):
+    """주식현재가 회원사(FHKST01010600) -> {"available", "sell": [{name, qty, ratio, chg}], "buy": [...], "glob": {"sell", "buy"}}
+    sell·buy는 거래량 많은 순 최대 5개 회원사. glob은 외국계 증권사 합계(없으면 None)"""
+    now = time.time()
+    c = MEMBERS_CACHE.get(code)
+    if c and now - c[0] < MEMBERS_TTL:
+        return c[1]
+    token = _get_access_token()
+    headers = {"authorization": f"Bearer {token}", "appkey": APP_KEY, "appsecret": APP_SECRET,
+               "tr_id": "FHKST01010600", "custtype": "P"}
+    resp = _rest_session.get(f"{REST_BASE}/uapi/domestic-stock/v1/quotations/inquire-member",
+                             headers=headers, params={"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code},
+                             timeout=REST_TIMEOUT)
+    body = resp.json()
+    o = body.get("output")
+    if resp.status_code != 200 or body.get("rt_cd") != "0" or not isinstance(o, dict) or not o:
+        data = {"available": False, "msg": body.get("msg1") or "거래원 정보가 없어요."}
+    else:
+        def side(prefix, qty_key):
+            rows = []
+            for n in range(1, 6):
+                name = (o.get(f"{prefix}_mbcr_name{n}") or "").strip()
+                qty = _num(o.get(f"{qty_key}{n}"))
+                if name and qty:
+                    rows.append({"name": name, "qty": qty, "ratio": _num(o.get(f"{prefix}_mbcr_rlim{n}")),
+                                 "chg": _num(o.get(f"{prefix}_qty_icdc{n}"))})
+            return rows
+        sell, buy = side("seln", "total_seln_qty"), side("shnu", "total_shnu_qty")
+        gs, gb = _num(o.get("glob_total_seln_qty")), _num(o.get("glob_total_shnu_qty"))
+        if not sell and not buy:
+            data = {"available": False, "msg": "거래원 정보가 아직 없어요. 장이 열려 있지 않을 수 있어요."}
+        else:
+            data = {"available": True, "sell": sell, "buy": buy, "glob": {"sell": gs, "buy": gb} if gs is not None or gb is not None else None}
+    MEMBERS_CACHE[code] = (now, data)
+    if len(MEMBERS_CACHE) > 40:
+        for k in sorted(MEMBERS_CACHE, key=lambda x: MEMBERS_CACHE[x][0])[:10]:
+            MEMBERS_CACHE.pop(k, None)
+    return data
+
+
 # 종목 상태 표시 (KIS 문서의 종목상태구분코드 등. 필드가 없거나 값이 낯설면 그 항목은 그냥 무시함)
 _STATUS_CODE_LABELS = {"51": "관리종목", "52": "투자위험", "53": "투자경고", "54": "투자주의", "58": "거래정지", "59": "단기과열"}
 _MARKET_WARN_LABELS = {"01": "투자주의", "02": "투자경고", "03": "투자위험"}
