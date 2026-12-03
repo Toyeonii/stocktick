@@ -778,11 +778,11 @@
   /* 아주 넓은 창: 정보 열을 차트 오른쪽에 고정하고 차트가 높이를 꽉 채움 */
   @media (min-width: 1180px) and (min-height: 500px) {
     .detail-body { overflow: hidden; }
-    .d-main { display: grid; grid-template-columns: minmax(0, 1fr) var(--info-w, 300px); gap: 22px; flex: 1 1 auto; min-height: 0; position: relative; }
+    .d-main { display: grid; grid-template-columns: minmax(0, 1fr) var(--info-w, 370px); gap: 22px; flex: 1 1 auto; min-height: 0; position: relative; }
     /* 차트와 오른쪽 탭 사이 경계: 끌어서 폭 조절, 더블클릭하면 기본 폭 */
     .col-split {
       display: block; position: absolute; top: 0; bottom: 0; width: 12px; z-index: 5;
-      right: calc(var(--info-w, 300px) - 6px); cursor: col-resize;   /* 오른쪽 칸의 왼쪽 테두리 위 */
+      right: calc(var(--info-w, 370px) - 6px); cursor: col-resize;   /* 오른쪽 칸의 왼쪽 테두리 위 */
     }
     .col-split::after {
       content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%);
@@ -3368,7 +3368,7 @@ setInterval(loadFx, 60000);
 // ---------- 차트 | 오른쪽 탭 경계 끌어서 폭 조절 ----------
 (() => {
   const split = $("colSplit"), main = document.querySelector(".d-main");
-  const KEY = "stocktick_info_w", MIN = 260, DEF = 300;
+  const KEY = "stocktick_info_w", MIN = 260, DEF = 370;
   const clampW = w => Math.round(Math.max(MIN, Math.min(w, main.getBoundingClientRect().width * 0.5)));
   const apply = w => main.style.setProperty("--info-w", w + "px");
   try { const saved = Number(localStorage.getItem(KEY)); if (saved >= MIN) apply(saved); } catch (e) {}
