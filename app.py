@@ -319,6 +319,26 @@ def quotes():
     return jsonify(out)
 
 
+@app.route("/api/us-history")
+def us_history():
+    """미국 종목 기간별 시세: ?code=US.NVDA&start=YYYYMMDD&end=YYYYMMDD&period=D|W|M|Y -> {"bars": [...]}"""
+    code = request.args.get("code", "").strip().upper()
+    start = request.args.get("start", "").strip()
+    end = request.args.get("end", "").strip() or kis_client.today_kst()
+    period = request.args.get("period", "D").strip().upper()
+    if not re.fullmatch(r"US\.[A-Z]{1,5}", code):
+        return jsonify({"error": "미국 종목 코드가 올바르지 않아요."}), 400
+    if not (re.fullmatch(r"\d{8}", start) and re.fullmatch(r"\d{8}", end)) or start > end:
+        return jsonify({"error": "날짜 범위가 올바르지 않아요."}), 400
+    if period not in ("D", "W", "M", "Y"):
+        return jsonify({"error": "period는 D, W, M, Y 중 하나예요."}), 400
+    try:
+        return jsonify(kis_client.get_us_history(code[3:], start, end, period))
+    except Exception as e:
+        print(f"[KIS REST] 미국 기간별 시세 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"시세 조회 실패: {e}"}), 502
+
+
 @app.route("/api/search-us")
 def search_us():
     """미국 종목 검색: 내장 목록(이름·티커) + 티커를 직접 입력하면 KIS로 조회해서 확인 -> [{name, code, market}]"""

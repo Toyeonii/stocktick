@@ -1462,6 +1462,73 @@ def get_us_quote(symb, hint=None):
     return None
 
 
+US_HISTORY_CACHE = {}
+
+
+def _us_agg_year(bars):
+    """월봉들을 연봉으로 묶음 (오래된 순)"""
+    years = {}
+    for b in bars:
+        y = b["time"][:4]
+        if y not in years:
+            years[y] = dict(b)
+        else:
+            a = years[y]
+            a["high"] = max(a["high"], b["high"]); a["low"] = min(a["low"], b["low"])
+            a["close"] = b["close"]; a["volume"] += b["volume"]; a["time"] = b["time"]
+    return [years[y] for y in sorted(years)]
+
+
+def get_us_history(symb, start, end, period="D"):
+    """미국 종목 기간별 시세(해외주식 기간별시세 HHDFS76240000, 수정주가) -> {"bars": [{time, open, high, low, close, volume}]} 오래된 순.
+    100건씩 끊어 오므로 과거로 이어서 받음 (일봉 약 4년치가 상한). 연봉은 월봉을 묶어서 만듦"""
+    key = (symb, start, end, period)
+    now = time.time()
+    ttl = 60 if end >= today_kst() else 3600
+    c = US_HISTORY_CACHE.get(key)
+    if c and now - c["fetched_at"] < ttl:
+        return c["data"]
+    if symb not in US_EXCD_FOUND:
+        get_us_quote(symb, None)   # 거래소를 찾아 둠 (없는 티커면 아래에서 NAS/NYS/AMS를 차례로 시도)
+    order = [US_EXCD_FOUND[symb]] if symb in US_EXCD_FOUND else ["NAS", "NYS", "AMS"]
+    gubn = {"D": "0", "W": "1", "M": "2", "Y": "2"}[period]
+    bars = {}
+    for excd in order:
+        cur_end = end
+        for _ in range(HISTORY_MAX_PAGES):
+            status, body = _kis_get("HHDFS76240000", "/uapi/overseas-price/v1/quotations/dailyprice",
+                                    {"AUTH": "", "EXCD": excd, "SYMB": symb, "GUBN": gubn, "BYMD": cur_end, "MODP": "1"})
+            if body.get("rt_cd") != "0":
+                if bars:
+                    break
+                raise RuntimeError(f"KIS 응답 오류 [{body.get('msg_cd')}] {body.get('msg1')}")
+            rows = [r for r in (body.get("output2") or []) if r.get("xymd") and _num(r.get("clos"))]
+            if not rows:
+                break
+            for r in rows:
+                d, close = r["xymd"], _num(r["clos"])
+                bars[d] = {"time": f"{d[:4]}-{d[4:6]}-{d[6:]}", "open": _num(r.get("open")) or close,
+                           "high": _num(r.get("high")) or close, "low": _num(r.get("low")) or close,
+                           "close": close, "volume": _num(r.get("tvol")) or 0}
+            oldest = min(r["xymd"] for r in rows)
+            if oldest <= start:
+                break
+            nxt = (datetime.strptime(oldest, "%Y%m%d") - timedelta(days=1)).strftime("%Y%m%d")
+            if nxt >= cur_end:
+                break
+            cur_end = nxt
+            time.sleep(0.06)
+        if bars:
+            US_EXCD_FOUND[symb] = excd
+            break
+    out = [bars[d] for d in sorted(bars) if d >= start]
+    if period == "Y":
+        out = _us_agg_year(out)
+    data = {"bars": out}
+    US_HISTORY_CACHE[key] = {"data": data, "fetched_at": now}
+    return data
+
+
 # ---------- 환율 (원/달러) ----------
 # 11/30 실측: 해외 기간별시세 API에 시장구분 X + 코드 FX@KRW(원/달러 KMB)가 응답. FX01, FX@USDKRW는 0만 옴
 FX_CACHE = {"data": None, "fetched_at": 0.0}

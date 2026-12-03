@@ -1572,6 +1572,8 @@ function usTag(q) {
   const t = US_TAGS[q.session];
   return t ? `<span class="tag-close" title="${t[1]}">${t[0]}</span>` : "";
 }
+const fmtUsd = n => n == null || n === "" ? "-" : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmt2 = n => n == null || n === "" ? "-" : Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function applyQuoteToRow(q, animate) {
   if (listSrc === "NXT") return;   // NXT 보기에서는 목록에 NXT 시세만 표시
   const priceEl = $(`price-${q.code}`), chEl = $(`change-${q.code}`), row = $(`row-${q.code}`);
@@ -1579,7 +1581,7 @@ function applyQuoteToRow(q, animate) {
   // 동시호가 중에는 목록 가격을 예상체결가로 (종목 상세의 큰 가격은 그대로이고, 상세에는 그 아래 "예상" 줄이 따로 있음)
   const e = expFor(q.code);
   if (e) q = { ...q, price: e.price, change: e.change, rate: e.rate };
-  priceEl.innerHTML = fmtNum(q.price) + (isUs(q.code) ? usTag(q) : e ? expTag() : q.live === false ? staleTag() : "");
+  priceEl.innerHTML = (isUs(q.code) ? fmtUsd(q.price) : fmtNum(q.price)) + (isUs(q.code) ? usTag(q) : e ? expTag() : q.live === false ? staleTag() : "");
   priceEl.classList.toggle("long", fmtNum(q.price).length >= 9);
   chEl.className = `pill ${dirOf(q.change)} num`;
   chEl.textContent = fmtRate(q.rate);
@@ -1725,7 +1727,7 @@ function paintBroker(code, d) {
   else {
     const dir = dirOf(r.change);
     priceEl.className = `r-price num ${dir}`;
-    chg.className = `r-chg num ${dir}`; chg.textContent = `${fmtNum(Math.abs(r.change))} ${Math.abs(r.rate).toFixed(2)}%`;
+    chg.className = `r-chg num ${dir}`; chg.textContent = `${isUs(code) ? fmt2(Math.abs(r.change)) : fmtNum(Math.abs(r.change))} ${Math.abs(r.rate).toFixed(2)}%`;
     vol.textContent = fmtVol(r.volume);
     cn.innerHTML = candleSvg(r);
   }
@@ -2029,7 +2031,7 @@ startNxtList();
 function updateDetailNav() {
   const nav = $("dNav");
   const dl = displayList();
-  const idx = chartState && chartState.kind !== "index" ? dl.findIndex(w => w.code === chartState.code) : -1;
+  const idx = chartState && (chartState.kind !== "index" || chartState.us) ? dl.findIndex(w => w.code === chartState.code) : -1;
   nav.hidden = idx < 0 || watchlist.length < 2;
   $("dkNav").hidden = nav.hidden;
   if (nav.hidden) return;
@@ -2038,7 +2040,7 @@ function updateDetailNav() {
   $("dNext").disabled = $("dkNext").disabled = idx === watchlist.length - 1;
 }
 function stepStock(dir) {   // dir: +1 다음 종목, -1 이전 종목 (목록 순서대로, 끝에서는 멈춤)
-  if (!chartState || chartState.kind === "index") return;
+  if (!chartState || (chartState.kind === "index" && !chartState.us)) return;
   const dl = displayList(), idx = dl.findIndex(w => w.code === chartState.code), nx = idx + dir;
   if (idx < 0 || nx < 0 || nx >= dl.length) return;
   const body = $("detailBody");
@@ -2148,7 +2150,10 @@ async function fetchQuotes() {
       lastQuotes[q.code] = q;
       checkAlerts(q);
       drawSpark(q.code);
-      if (chartState && chartState.code === q.code) { renderDetailQuote(q); updateLiveBar(q); updateDailyLive(); renderNxt(); }
+      if (chartState && chartState.code === q.code) {
+        if (chartState.us) renderUsQuote(q);
+        else { renderDetailQuote(q); updateLiveBar(q); updateDailyLive(); renderNxt(); }
+      }
     });
     if (listSrc !== "NXT") maybeResort(reqKey);
   } catch (e) { console.error("quote fetch failed", e); }
@@ -2941,7 +2946,7 @@ function startInfo(code) {
 function openChart(code) {
   const item = watchlist.find(w => w.code === code);
   if (!item) return;
-  if (isUs(code)) { if (isWide()) showDetailEmpty(); return; }   // 미국 종목은 상세 화면이 아직 없음 (목록 시세만)
+  if (isUs(code)) { openUsChart(code); return; }   // 미국 종목: 차트 + 현재가만 있는 간단한 상세 (지수 상세와 같은 틀)
   // 아래쪽에서 다른 종목으로 이동할 때 화면이 밀리지 않게: 이전 종목의 시세정보를 비우기(stockInfo = null) "전에" 높이를 고정하고,
   // 탭 바가 화면에서 제자리에 머물도록 기준점을 잡음 (고정하는 시점이 늦으면 이미 줄어든 높이를 고정해서 탭 바가 아래로 내려갔음)
   lockInfoHeight();
@@ -3023,7 +3028,9 @@ async function loadHistory() {
     from.setDate(from.getDate() - (LOOKBACK_DAYS[period] || 0));
     const p2 = n => String(n).padStart(2, "0");
     const fetchStart = `${from.getFullYear()}${p2(from.getMonth() + 1)}${p2(from.getDate())}`;
-    const res = chartState.kind === "index"
+    const res = chartState.us
+      ? await fetch(`/api/us-history?code=${code}&start=${fetchStart}&end=${end}&period=${period}`)
+      : chartState.kind === "index"
       ? await fetch(`/api/index-history?key=${code}&start=${fetchStart}&end=${end}&period=${period}`)
       : await fetch(`/api/history?code=${code}&start=${fetchStart}&end=${end}&period=${period}`);
     const data = await res.json();
@@ -3495,6 +3502,46 @@ function openIndexChart(key) {
   }
   ensureChart();
   chartState = { code: key, kind: "index", period: currentPeriod, bars: [], includesToday: false };
+  updateDetailNav();
+  if (!startInput.value || !endInput.value) { startInput.value = kstDate(3); endInput.value = kstDate(); }
+  candleSeries.setData([]); volSeries.setData([]); renderOhlc(null); renderMAInfo(null);
+  MA_DEFS.forEach(({ n }) => { maSeries[n].setData([]); maValues[n] = new Map(); });
+  loadHistory();
+}
+// 미국 종목 상세: 지수 상세와 같은 틀(차트 + 현재가, 정보·탭 없음). chartState.us 로 구분
+function renderUsQuote(q) {
+  const priceEl = $("dPrice"), ch = $("dChange");
+  if (!q || q.price == null) { priceEl.textContent = "-"; ch.className = "pill big flat num"; ch.textContent = "-"; return; }
+  priceEl.innerHTML = fmtUsd(q.price) + usTag(q);
+  const d = dirOf(q.change);
+  ch.className = `pill big ${d} num`;
+  ch.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${fmt2(Math.abs(q.change))}　${fmtRate(q.rate)}`;
+}
+function openUsChart(code) {
+  const item = watchlist.find(w => w.code === code); if (!item) return;
+  clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer); stopBook(); stopMem();   // 국내 종목용 갱신 중지
+  nxtData = null; expData = null;
+  $("nxtLine").hidden = true; $("expLine").hidden = true; $("rcLine").hidden = true; $("liveTag").hidden = true;
+  selectedCode = code;
+  try { localStorage.setItem(SEL_KEY, code); } catch (e) {}
+  document.querySelectorAll(".row.sel").forEach(r => r.classList.remove("sel"));
+  $(`row-${code}`)?.classList.add("sel");
+  document.querySelectorAll(".ucell.sel").forEach(c => c.classList.remove("sel"));
+  $("detailEmpty").hidden = true;
+  $("detailBody").hidden = false;
+  $("detailBody").classList.add("index-mode");
+  $("dName").textContent = item.name;
+  $("dCode").innerHTML = `<span>${esc(code.slice(3))}</span>${marketSpan(item.market)}`;
+  renderUsQuote(lastQuotes[code]);
+  if (!isWide()) {
+    const wasOpen = detailEl.classList.contains("open");
+    detailEl.classList.add("open");
+    if (!wasOpen) { $("detailBody").scrollTop = 0; $("dDock").classList.remove("on"); }
+    detailEl.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+  }
+  ensureChart();
+  chartState = { code, kind: "index", us: true, period: currentPeriod, bars: [], includesToday: false };
   updateDetailNav();
   if (!startInput.value || !endInput.value) { startInput.value = kstDate(3); endInput.value = kstDate(); }
   candleSeries.setData([]); volSeries.setData([]); renderOhlc(null); renderMAInfo(null);
