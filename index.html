@@ -482,6 +482,20 @@
   .hold-actions .primary { background: var(--gold); color: #1a1406; }
   .hold-actions .danger { background: none; color: var(--up); padding-left: 0; }
 
+  /* 평단 계산 창 (보유 입력 창과 같은 틀) */
+  .calc-btn { align-self: center; padding: 5px 10px; font-size: 12px; font-weight: 700; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
+  .calc-btn:hover { border-color: var(--gold); }
+  .detail-body.index-mode .calc-btn { display: none; }
+  .calc-now { margin: 0 0 4px; font-size: 12.5px; color: var(--dim); line-height: 1.5; }
+  .calc-now b { color: var(--text); }
+  .calc-row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .calc-res { margin-top: 12px; padding: 10px 12px; background: var(--bg); border-radius: 10px; font-size: 13px; }
+  .calc-res > div { display: flex; justify-content: space-between; gap: 10px; padding: 3px 0; }
+  .calc-res .k { color: var(--dim); }
+  .calc-res .big { font-size: 16px; font-weight: 800; }
+  .calc-res .sub { font-size: 11.5px; font-weight: 500; margin-left: 6px; }
+  .calc-res .empty { display: block; color: var(--faint); text-align: center; padding: 8px 0; }
+
   .live-tag { font-size: 12px; font-weight: 600; color: var(--gold); }
   .live-tag::before { content: "● "; }
 
@@ -903,6 +917,19 @@
   </div>
 </div>
 
+<div class="hold-modal" id="calcModal" hidden>
+  <div class="hold-card" role="dialog" aria-modal="true" aria-labelledby="calcTitle">
+    <h3 id="calcTitle">평단 계산</h3>
+    <div class="calc-now" id="calcNow"></div>
+    <div class="calc-row2">
+      <label>매수 가격 (원)<input id="calcPrice" type="text" inputmode="decimal" autocomplete="off"></label>
+      <label>매수 수량 (주)<input id="calcQty" type="text" inputmode="numeric" autocomplete="off" placeholder="예: 10"></label>
+    </div>
+    <div class="calc-res" id="calcRes"></div>
+    <div class="hold-actions"><button id="calcCur" type="button">현재가로</button><span class="sp"></span><button id="calcClose" type="button" class="primary">닫기</button></div>
+  </div>
+</div>
+
 <section id="detail" class="detail" aria-hidden="true">
   <div class="detail-backdrop" onclick="closeChart()"></div>
   <div class="detail-panel" role="dialog" aria-labelledby="dName">
@@ -943,6 +970,7 @@
         <span id="dPrice" class="d-price num">-</span>
         <span id="dChange" class="pill big flat num">-</span>
         <span id="liveTag" class="live-tag" hidden>실시간</span>
+        <button id="calcBtn" class="calc-btn" type="button" title="추가 매수했을 때 평균 매입단가를 계산해요">평단계산</button>
       </div>
       <div class="nxt-line num" id="rcLine" hidden>
         <span class="nxt-tag reg">KRX</span><span>정규장 종가</span>
@@ -1685,6 +1713,54 @@ $("holdCancel").addEventListener("click", closeHold);
 $("holdClear").addEventListener("click", () => { $("holdQty").value = ""; $("holdAvg").value = ""; saveHold(); });
 $("holdModal").addEventListener("click", e => { if (e.target === $("holdModal")) closeHold(); });
 $("holdModal").addEventListener("keydown", e => { if (e.key === "Enter") saveHold(); else if (e.key === "Escape") closeHold(); });
+
+// ---------- 평단 계산기 (추가 매수) ----------
+// 저장해 둔 보유 수량·매입단가에 "이 가격에 이만큼 더 사면"을 더해서 새 평단·수익률을 보여줌. 저장값은 바꾸지 않음
+let calcCode = null;
+function calcNum(t) { const x = String(t).replace(/[,\s원주]/g, ""); return x === "" ? 0 : Number(x); }
+function calcCurPrice() { return calcNum($("dPrice").textContent) || 0; }   // 화면에 보이는 현재가(KRX·NXT·시간외 어느 쪽이든)
+function openCalc() {
+  if (!chartState || chartState.kind === "index") return;
+  const code = chartState.code, it = watchlist.find(w => w.code === code) || {};
+  calcCode = code;
+  $("calcTitle").textContent = `${$("dName").textContent} 평단 계산`;
+  const q0 = it.qty > 0 ? it.qty : 0, a0 = it.avg > 0 ? it.avg : 0;
+  $("calcNow").innerHTML = q0 && a0 ? `내 보유 <b>${fmtNum(q0)}주</b> · 평단 <b>${fmtNum(a0)}원</b>`
+    : q0 ? `보유 ${fmtNum(q0)}주 (매입단가가 없어서 계산할 수 없어요. 목록에서 매입단가를 먼저 넣어주세요)`
+    : "보유 정보가 없어요. 이번 매수만으로 계산해요.";
+  const cur = calcCurPrice();
+  $("calcPrice").value = cur > 0 ? String(cur) : "";
+  $("calcQty").value = "";
+  calcUpdate();
+  $("calcModal").hidden = false;
+  $("calcQty").focus();
+}
+function closeCalc() { $("calcModal").hidden = true; calcCode = null; }
+function calcUpdate() {
+  const it = watchlist.find(w => w.code === calcCode) || {};
+  const q0 = it.qty > 0 ? it.qty : 0, a0 = it.avg > 0 ? it.avg : 0;
+  const p = calcNum($("calcPrice").value), n = calcNum($("calcQty").value), res = $("calcRes");
+  if (q0 && !a0) { res.innerHTML = `<span class="empty">매입단가가 없어서 계산할 수 없어요.</span>`; return; }
+  if (!(p > 0) || !(n > 0) || !Number.isInteger(n) || !isFinite(p) || !isFinite(n) || n > 1e9) { res.innerHTML = `<span class="empty">매수 가격과 수량(정수)을 넣으면 계산해요.</span>`; return; }
+  const qt = q0 + n, cost = q0 * a0 + p * n, avg = cost / qt, cur = calcCurPrice();
+  const row = (k, v) => `<div><span class="k">${k}</span><span class="num">${v}</span></div>`;
+  let h = row("이번 매수금액", `${fmtNum(Math.round(p * n))}원`)
+    + row("총 보유 수량", `${fmtNum(qt)}주`)
+    + row("총 매입금액", `${fmtNum(Math.round(cost))}원`);
+  const avgTxt = fmtNum(Math.round(avg * 100) / 100);   // 소수 둘째 자리까지(원 단위로 딱 떨어지면 정수로)
+  let sub = "";
+  if (a0) { const d = avg - a0, dp = (avg / a0 - 1) * 100; sub = `<span class="sub ${d < 0 ? "down" : d > 0 ? "up" : "flat"}">${d < 0 ? "▼" : d > 0 ? "▲" : ""}${fmtNum(Math.round(Math.abs(d) * 100) / 100)}원 (${dp >= 0 ? "+" : ""}${dp.toFixed(2)}%)</span>`; }
+  h = `<div><span class="k">새 평단</span><span class="num big">${avgTxt}원${sub}</span></div>` + h;
+  if (cur > 0) { const r = (cur / avg - 1) * 100, pnl = (cur - avg) * qt; h += `<div><span class="k">현재가 기준 수익률</span><span class="num ${pnlDir(pnl)}">${r >= 0 ? "+" : "-"}${Math.abs(r).toFixed(2)}% (${pnl >= 0 ? "+" : "-"}${fmtKrw(pnl)}원)</span></div>`; }
+  res.innerHTML = h;
+}
+$("calcBtn").addEventListener("click", openCalc);
+$("calcClose").addEventListener("click", closeCalc);
+$("calcCur").addEventListener("click", () => { const c = calcCurPrice(); if (c > 0) { $("calcPrice").value = String(c); calcUpdate(); } });
+$("calcPrice").addEventListener("input", calcUpdate);
+$("calcQty").addEventListener("input", calcUpdate);
+$("calcModal").addEventListener("click", e => { if (e.target === $("calcModal")) closeCalc(); });
+$("calcModal").addEventListener("keydown", e => { if (e.key === "Escape") closeCalc(); });
 
 // ---------- 목록 가격 기준: KRX / NXT ----------
 // var로 선언: renderList가 이 줄보다 먼저 불려도 안전하게 (그때는 KRX로 취급)
