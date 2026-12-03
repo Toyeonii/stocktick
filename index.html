@@ -1565,6 +1565,13 @@ function staleTag() {
   if (wk && min >= 480 && min < 540) return tag("종가", "개장 전이라 전날 마지막으로 조회한 KRX 가격이에요");
   return tag("종가", "장 마감 후 마지막으로 조회한 KRX 가격이에요. ETF·ETN은 정규장 종가예요");
 }
+// 미국 종목 시간대 태그 (뉴욕 시간 기준 서버가 판단): 정규장에는 태그 없음
+const US_TAGS = { "프리마켓": ["프리", "미국 프리마켓(뉴욕 04:00~09:30) 가격이에요"], "애프터마켓": ["애프터", "미국 애프터마켓(뉴욕 16:00~20:00) 가격이에요"],
+  "주간거래": ["주간", "주간거래(뉴욕 20:00~04:00, 한국 낮) 가격이에요"], "마감": ["종가", "장이 닫혀 있어서 마지막 가격이에요"] };
+function usTag(q) {
+  const t = US_TAGS[q.session];
+  return t ? `<span class="tag-close" title="${t[1]}">${t[0]}</span>` : "";
+}
 function applyQuoteToRow(q, animate) {
   if (listSrc === "NXT") return;   // NXT 보기에서는 목록에 NXT 시세만 표시
   const priceEl = $(`price-${q.code}`), chEl = $(`change-${q.code}`), row = $(`row-${q.code}`);
@@ -1572,7 +1579,7 @@ function applyQuoteToRow(q, animate) {
   // 동시호가 중에는 목록 가격을 예상체결가로 (종목 상세의 큰 가격은 그대로이고, 상세에는 그 아래 "예상" 줄이 따로 있음)
   const e = expFor(q.code);
   if (e) q = { ...q, price: e.price, change: e.change, rate: e.rate };
-  priceEl.innerHTML = fmtNum(q.price) + (e ? expTag() : q.live === false ? staleTag() : "");
+  priceEl.innerHTML = fmtNum(q.price) + (isUs(q.code) ? usTag(q) : e ? expTag() : q.live === false ? staleTag() : "");
   priceEl.classList.toggle("long", fmtNum(q.price).length >= 9);
   chEl.className = `pill ${dirOf(q.change)} num`;
   chEl.textContent = fmtRate(q.rate);
