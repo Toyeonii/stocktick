@@ -560,7 +560,7 @@
   .d-main { display: flex; flex-direction: column; gap: 26px; }
   .chart-col { display: flex; flex-direction: column; min-width: 0; }
   .chart-col .chart-box { flex: none; height: 340px; }
-  .swipe-strip { display: flex; align-items: center; justify-content: center; height: 34px; margin: 6px 0 4px; color: var(--dim); font-size: 12px; font-weight: 600; background: var(--raised); border: 1px dashed var(--line); border-radius: 10px; touch-action: pan-y; user-select: none; }   /* 차트 위에서는 쓸기가 안 되므로, 차트 바로 아래에 쓸기 전용 띠 (폰 화면만) */
+  .swipe-strip { display: flex; align-items: center; justify-content: center; height: 24px; margin: 4px 0 0; position: sticky; bottom: calc(env(safe-area-inset-bottom, 0px) + 4px); z-index: 5; color: var(--dim); font-size: 11px; font-weight: 600; background: var(--raised); border: 1px dashed var(--line); border-radius: 10px; touch-action: pan-y; user-select: none; }   /* 차트 위에서는 쓸기가 안 되므로, 차트 바로 아래에 쓸기 전용 띠 (폰 화면만). sticky라 차트가 화면보다 길어도 화면 아래에 붙어 있음 */
   @media (min-width: 900px) and (min-height: 500px) { .swipe-strip { display: none; } }
   /* 차트 아래: 시세정보 | 투자정보 가로 배치 (폭이 모자라면 위아래로) */
   .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px 26px; margin-top: 22px; }
@@ -829,7 +829,7 @@
     .chart-col.xh .ohlc, .chart-col.xh .ma-info { opacity: 1; }
     .ohlc .oh-i, .ohlc .oh-d, .ma-info > span { background: rgba(18, 21, 31, .84); border-radius: 3px; padding: 0 3px; }
     .ohlc b { margin-right: 6px; }
-    .chart-col .chart-box { height: clamp(340px, 48vh, 460px); }
+    .chart-col .chart-box { height: calc(clamp(340px, 48vh, 460px) - 28px); }   /* 쓸기 띠(24px + 여백 4px)만큼 줄여서 전체 길이는 그대로 */
   }
   .chart-box { position: relative; flex: 1 1 auto; min-height: 240px; }
   .chart-msg {
@@ -3173,6 +3173,7 @@ function showTab(tab, user) {   // user: 탭 버튼을 직접 누른 경우
   if (tab === "inv") rearmInvObserver();
   if (chartState && !phoneOnly && !tabLoaded[tab]) loadTab(tab, chartState.code);
   if (user && !wide) detailScrollEl.scrollTop = 0;
+  fitChartHeight();
 }
 // 폰: 탭 바를 현재가 바로 아래(.d-main 위)로, PC: 오른쪽 칸 맨 위로
 function placeTabs() {
@@ -3189,6 +3190,17 @@ function placeInfoGrid() {
 }
 placeInfoGrid();
 placeTabs();
+// 폰 차트 탭: 스크롤 없이 차트 + 아래 쓸기 띠(24px + 여백 4px)가 한 화면에 들어오게 차트 높이를 남은 공간에 맞춤 (PC·다른 탭에서는 인라인 높이를 지워 CSS 기본값 사용)
+function fitChartHeight() {
+  if (isWide() || !detailScrollEl.classList.contains("m-chart")) { chartBox.style.height = ""; chartBox.style.minHeight = ""; return; }
+  const top = chartBox.getBoundingClientRect().top - detailScrollEl.getBoundingClientRect().top + detailScrollEl.scrollTop;
+  const h = Math.floor(detailScrollEl.clientHeight - top - 28 - 4);
+  chartBox.style.minHeight = "160px";
+  chartBox.style.height = Math.max(160, h) + "px";
+}
+new ResizeObserver(fitChartHeight).observe(detailScrollEl);
+[".d-head", ".d-quote", "#rcLine", "#expLine", "#nxtLine", ".d-main", ".ctrl-row", "#infoTabs"].forEach(sel => { const el = document.querySelector(sel); if (el) new ResizeObserver(fitChartHeight).observe(el); });
+wideMQ.addEventListener("change", fitChartHeight);
 new ResizeObserver(() => {
   const t = $("infoTabs");
   t.parentElement.style.setProperty("--tabs-h", t.offsetHeight + "px");
