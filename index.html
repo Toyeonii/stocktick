@@ -2120,7 +2120,7 @@ function stepStock(dir, noAnim) {   // dir: +1 다음 종목, -1 이전 종목 (
 }
 $("dPrev").addEventListener("click", () => stepStock(-1));
 $("dNext").addEventListener("click", () => stepStock(1));
-// 쓸어넘기기: 이름·가격이 있는 위쪽 영역에서만 (차트는 좌우로 끌어서 움직이는 영역이라 겹치지 않게).
+// 쓸어넘기기: 상세 화면 전체(헤더·가격 줄·탭 아래 내용)에서. 차트와 가로 스크롤 영역은 제외.
 // 손가락을 따라 상세 화면이 움직이고, 충분히 쓸면 밀려 나간 뒤 다음 종목이 반대쪽에서 들어옴. 모자라면 제자리로, 첫/끝 종목에서는 저항
 (function () {
   const bodyEl = $("detailBody");
@@ -2135,7 +2135,9 @@ $("dNext").addEventListener("click", () => stepStock(1));
     bodyEl.style.transform = ""; bodyEl.style.opacity = "";
     if (anim) setTimeout(() => { bodyEl.style.transition = ""; }, 220);
   };
-  const down = e => { const t = e.touches[0]; on = !busy && !isWide() && e.touches.length === 1; sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; };
+  // 차트 영역(좌우로 끌어 움직임)과 가로로 스크롤되는 곳(탭 바, 일별 시세·매매동향 표), 입력칸에서 시작한 쓸기는 제외
+  const NO_SWIPE = ".chart-col, #infoTabs, #dailyScroll, #invScroll, input, select, textarea";
+  const down = e => { const t = e.touches[0]; on = !busy && !isWide() && e.touches.length === 1 && !e.target.closest(NO_SWIPE); sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; };
   const move = e => {
     if (!on) return;
     const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
@@ -2171,13 +2173,11 @@ $("dNext").addEventListener("click", () => stepStock(1));
     }, 160);
   };
   const cancel = () => { if (on && lock === "h") reset(true); on = false; lock = null; };
-  document.querySelectorAll("#detailBody .d-head, #detailBody .d-quote, #detailBody .nxt-line, #detailBody .d-dock-in").forEach(el => {
-    el.style.touchAction = "pan-y";   // 세로 스크롤은 브라우저가, 가로 쓸기는 직접 처리
-    el.addEventListener("touchstart", down, { passive: true });
-    el.addEventListener("touchmove", move, { passive: true });
-    el.addEventListener("touchend", up, { passive: true });
-    el.addEventListener("touchcancel", cancel, { passive: true });
-  });
+  document.querySelectorAll("#detailBody .d-head, #detailBody .d-quote, #detailBody .nxt-line, #detailBody .d-dock-in, #detailBody .tab-panel").forEach(el => { el.style.touchAction = "pan-y"; });   // 세로 스크롤은 브라우저가, 가로 쓸기는 직접 처리
+  bodyEl.addEventListener("touchstart", down, { passive: true });
+  bodyEl.addEventListener("touchmove", move, { passive: true });
+  bodyEl.addEventListener("touchend", up, { passive: true });
+  bodyEl.addEventListener("touchcancel", cancel, { passive: true });
 })();
 
 // ---------- 폰: 스크롤하면 위에 붙는 작은 헤더 (종목명·가격·이전/다음·닫기) ----------
