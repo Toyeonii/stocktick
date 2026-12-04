@@ -1487,13 +1487,31 @@ function krxSession(now = getKST()) {
   if (min >= 960 && min < 1200) return "after";
   return "closed";
 }
+// 남은 시간 표시: 10분 미만은 "8분 05초", 1시간 이상은 "5시간 12분", 그 사이는 "48분"
+function fmtRemain(sec) {
+  sec = Math.max(0, Math.floor(sec));
+  const h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60);
+  if (sec < 600) return `${m}분 ${String(sec % 60).padStart(2, "0")}초`;
+  return h ? `${h}시간 ${m}분` : `${m}분`;
+}
 function updateMarketStatus() {
   const now = getKST(), ses = krxSession(now);
+  const sec = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
   $("market").classList.toggle("open", ses === "regular" || ses === "after");
-  $("marketText").innerHTML = ses === "regular" ? "<b>장중</b> 15:30 마감"
-    : ses === "gap" ? "<b>정규장 마감</b> 애프터마켓 16:00 시작"
-    : ses === "after" ? "<b>애프터마켓</b> 20:00 마감"
-    : `<b>장 마감</b> ${nextOpenText(now)}`;
+  let html;
+  if (ses === "regular") html = `<b>장중</b> 마감까지 ${fmtRemain(930 * 60 - sec)}`;
+  else if (ses === "gap") html = "<b>정규장 마감</b> 애프터마켓 16:00 시작";
+  else if (ses === "after") html = `<b>애프터마켓</b> 마감까지 ${fmtRemain(1200 * 60 - sec)}`;
+  else {   // 장 마감: 24시간 안에 열리면 남은 시간, 주말 등 더 멀면 개장 날짜
+    const d = new Date(now), beforeOpenToday = d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() < 9;
+    if (!beforeOpenToday) { do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); }
+    d.setHours(9, 0, 0, 0);
+    const left = (d - now) / 1000;
+    html = left < 86400 ? `<b>장 마감</b> 개장까지 ${fmtRemain(left)}` : `<b>장 마감</b> ${nextOpenText(now)}`;
+  }
+  const el = $("marketText");
+  if (el.innerHTML !== html) el.innerHTML = html;   // 같으면 다시 그리지 않음 (1초마다 불려도 가벼움)
+  el.parentElement.title = "정규장 09:00~15:30 · 애프터마켓 16:00~20:00 (평일, 공휴일은 반영하지 않아요)";
 }
 
 // ---------- 목록 ----------
@@ -4085,7 +4103,8 @@ window.addEventListener("resize", () => { if (!$("sizeToast").hidden) showSizeTo
 
 // ---------- 시작 ----------
 updateMarketStatus();
-setInterval(() => { updateMarketStatus(); refreshSparksIfNewDay(); }, 30000);
+setInterval(updateMarketStatus, 1000);   // 마감 10분 전부터는 초 단위로 줄어들어서 1초마다
+setInterval(refreshSparksIfNewDay, 30000);
 renderGroups();
 renderList();
 if (isWide()) initDetail();
