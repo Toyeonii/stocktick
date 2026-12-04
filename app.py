@@ -210,13 +210,24 @@ import us_stocks
 with open(res_path("stock_list.json"), encoding="utf-8") as f:
     STOCK_LIST = json.load(f)  # [{name, code, market}, ...] - 마스터 로딩 전/실패 시 쓰는 기본 목록
 
+ETF_NAME_RE = re.compile(r"^(KODEX|TIGER|KBSTAR|ACE|SOL|RISE|HANARO|ARIRANG|PLUS|KOSEF|TIMEFOLIO|WON|1Q|KIWOOM|BNK|히어로즈|마이티|파워)")
+
+
+def _etf_codes(stocks):
+    """애프터마켓(16~20시) 거래가 없는 ETF·ETN 종목코드. 마스터의 구분(type: EF·EN)이 있으면 그걸 쓰고, 없으면(내장 목록) 이름으로 추정"""
+    return {s["code"] for s in stocks if (s["type"] in ("EF", "EN") if "type" in s else bool(ETF_NAME_RE.match(s["name"])))}
+
+
+NO_AFTER = _etf_codes(STOCK_LIST)
+
 
 def _load_master():
     """전체 종목 마스터를 백그라운드로 로딩해서 STOCK_LIST 교체 (서버 시작을 막지 않도록)"""
-    global STOCK_LIST
+    global STOCK_LIST, NO_AFTER
     data = stock_master.load()
     if data:
         STOCK_LIST = data
+        NO_AFTER = _etf_codes(data)
         print(f"[MASTER] 검색 목록 교체: {len(data)}건 ({stock_master.last_info['source']})", flush=True)
     else:
         print("[MASTER] 마스터를 못 받아 내장 stock_list.json으로 검색합니다.", flush=True)
@@ -301,12 +312,12 @@ def quotes():
         name = next((s["name"] for s in STOCK_LIST if s["code"] == code), None)
         q = ticks.get(code) or rest.get(code)
         if q:
-            out.append({**q, "name": name})
+            out.append({**q, "name": name, "noAfter": code in NO_AFTER})
             continue
         out.append({
             "code": code, "name": name, "price": None, "change": None,
             "rate": None, "open": None, "high": None, "low": None,
-            "volume": None, "sign": None, "live": False,
+            "volume": None, "sign": None, "live": False, "noAfter": code in NO_AFTER,
         })
 
     for code in us_codes:   # 미국 종목: 5초 캐시로 종목마다 REST 조회
@@ -342,23 +353,6 @@ def us_history():
     except Exception as e:
         print(f"[KIS REST] 미국 기간별 시세 실패 ({code}): {type(e).__name__}: {e}", flush=True)
         return jsonify({"error": f"시세 조회 실패: {e}"}), 502
-
-
-@app.route("/api/search-us")
-def search_us():
-    """미국 종목 검색: 내장 목록(이름·티커) + 티커를 직접 입력하면 KIS로 조회해서 확인 -> [{name, code, market}]"""
-    q = request.args.get("q", "").strip()
-    if not q:
-        return jsonify([])
-    results = [{"name": f'{s["name"]}', "code": "US." + s["ticker"], "market": "미국"} for s in us_stocks.search(q)]
-    t = q.upper()
-    if re.fullmatch(r"[A-Z]{1,5}", t) and not any(r["code"] == "US." + t for r in results):
-        try:
-            if kis_client.get_us_quote(t, None):
-                results.insert(0, {"name": t, "code": "US." + t, "market": "미국"})
-        except Exception as e:
-            print(f"[KIS REST] 미국 티커 확인 실패 ({t}): {type(e).__name__}: {e}", flush=True)
-    return jsonify(results[:15])
 
 
 @app.route("/api/history")

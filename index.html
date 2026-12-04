@@ -494,6 +494,7 @@
   .hold-actions .sp { flex: 1; }
   .hold-actions button { padding: 9px 14px; font-size: 14px; font-weight: 700; color: var(--text); background: var(--raised); border: 0; border-radius: 10px; cursor: pointer; }
   .hold-actions .primary { background: var(--gold); color: #1a1406; }
+  .hold-actions button:disabled { opacity: .45; cursor: default; }
   .kb-card { width: min(420px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
   .kb-body { font-size: 13px; color: var(--dim); }
   .kb-body .err { color: var(--up); }
@@ -550,6 +551,8 @@
   .d-main { display: flex; flex-direction: column; gap: 26px; }
   .chart-col { display: flex; flex-direction: column; min-width: 0; }
   .chart-col .chart-box { flex: none; height: 340px; }
+  .swipe-strip { display: flex; align-items: center; justify-content: center; height: 30px; margin-top: 2px; color: var(--faint); font-size: 12px; touch-action: pan-y; user-select: none; }   /* 차트 위에서는 쓸기가 안 되므로, 차트 바로 아래에 쓸기 전용 띠 (폰 화면만) */
+  @media (min-width: 900px) and (min-height: 500px) { .swipe-strip { display: none; } }
   /* 차트 아래: 시세정보 | 투자정보 가로 배치 (폭이 모자라면 위아래로) */
   .info-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 20px 26px; margin-top: 22px; }
   .info-grid .info-sec + .info-sec { margin-top: 0; }
@@ -1136,6 +1139,7 @@
           <div class="ohlc num" id="ohlcInfo"></div>
           <div class="ma-info num" id="maInfo"></div>
           <div class="chart-box" id="chartBox"><div class="chart-msg" id="chartMsg"></div></div>
+          <div class="swipe-strip" id="swipeStrip" aria-hidden="true">‹　좌우로 쓸어서 이전·다음 종목　›</div>
 
           <div class="info-grid num">
           <section class="info-sec">
@@ -1679,12 +1683,13 @@ $("list").addEventListener("keydown", e => {
 // 실시간 체결이 아닌 값(REST 조회)에 붙이는 태그. 시간대는 KRX 기준
 //  08:00~09:00 개장 전(동시호가 예상체결가가 있으면 그쪽이 우선) / 09:00~15:20 정규장 / 15:20~15:30 종가 동시호가
 //  15:30~16:00 체결 없음·장후 시간외 종가(종가로만 체결) / 16:00~20:00 애프터마켓(접속매매, ETF·ETN 등 제외) / 20:00~ 마감
-function staleTag() {
+function staleTag(q) {
   const now = getKST(), wk = now.getDay() >= 1 && now.getDay() <= 5, min = now.getHours() * 60 + now.getMinutes();
   const tag = (text, why) => `<span class="tag-close" title="${why}">${text}</span>`;
   if (wk && min >= 540 && min < 920) return tag("지연", "실시간 체결이 아직 서버에 오지 않아서 5초마다 조회한 값이에요. 서버를 막 켰거나, 체결이 드문 종목이거나, 실시간 구독 한도(약 40개)를 넘은 종목일 때 이렇게 보여요");
   if (wk && min >= 920 && min < 930) return tag("동시호가", "장 마감 동시호가(15:20~15:30)에는 체결이 없어요. 마지막 체결가예요");
   if (wk && min >= 930 && min < 960) return tag("종가", "정규장 종가예요. KRX는 16:00 애프터마켓 전까지 새 가격이 생기지 않아요 (15:40~16:00 시간외 종가는 이 종가로만 거래)");
+  if (wk && min >= 960 && min < 1200 && q && q.noAfter) return tag("종가", "ETF·ETN은 KRX 애프터마켓(16:00~20:00)이 없어서 정규장 종가 그대로예요");
   if (wk && min >= 960 && min < 1200) return tag("지연", "KRX 애프터마켓(16:00~20:00) 가격을 2~4초마다 조회한 값이에요. ETF·ETN처럼 애프터마켓 거래 대상이 아닌 종목은 정규장 종가 그대로예요");
   if (wk && min >= 480 && min < 540) return tag("종가", "개장 전이라 전날 마지막으로 조회한 KRX 가격이에요");
   return tag("종가", "장 마감 후 마지막으로 조회한 KRX 가격이에요. ETF·ETN은 정규장 종가예요");
@@ -1705,7 +1710,7 @@ function applyQuoteToRow(q, animate) {
   // 동시호가 중에는 목록 가격을 예상체결가로 (종목 상세의 큰 가격은 그대로이고, 상세에는 그 아래 "예상" 줄이 따로 있음)
   const e = expFor(q.code);
   if (e) q = { ...q, price: e.price, change: e.change, rate: e.rate };
-  priceEl.innerHTML = (isUs(q.code) ? fmtUsd(q.price) : fmtNum(q.price)) + (isUs(q.code) ? usTag(q) : e ? expTag(fmtNum(q.price).length >= 9) : q.live === false ? staleTag() : "");
+  priceEl.innerHTML = (isUs(q.code) ? fmtUsd(q.price) : fmtNum(q.price)) + (isUs(q.code) ? usTag(q) : e ? expTag(fmtNum(q.price).length >= 9) : q.live === false ? staleTag(q) : "");
   priceEl.classList.toggle("long", fmtNum(q.price).length >= 9);
   chEl.className = `pill ${dirOf(q.change)} num`;
   chEl.textContent = fmtRate(q.rate);
@@ -1982,7 +1987,8 @@ function renderKb() {
   $("kbBody").innerHTML = hero + `<div class="kb-sec"><span>보유종목 ${d.holdings.length}개 · 평가금액순</span><span>${p.same.length}개 동일</span></div>
     <div class="kb-cards">${cards || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>
     <div class="kb-note">${note}${parts.length ? "반영하면: " + parts.join(", ") + "." : "관심종목 값이 이미 모두 같아요."}</div>`;
-  $("kbApply").hidden = !(p.upd.length || p.add.length);
+  const can = p.upd.length || p.add.length;   // 반영할 게 없으면 버튼을 숨기지 않고 흐리게 보여줌
+  $("kbApply").hidden = false; $("kbApply").disabled = !can; $("kbApply").textContent = can ? "관심종목에 반영" : "반영할 것 없음";
 }
 function applyKb() {
   if (!kbData) return;
@@ -2266,7 +2272,7 @@ $("dNext").addEventListener("click", () => stepStock(1));
   };
   // 차트 영역(좌우로 끌어 움직임)과 가로로 스크롤되는 곳(탭 바, 일별 시세·매매동향 표), 입력칸에서 시작한 쓸기는 제외
   const NO_SWIPE = ".chart-col, #infoTabs, #dailyScroll, #invScroll, input, select, textarea";
-  const down = e => { const t = e.touches[0]; on = !busy && !isWide() && e.touches.length === 1 && !e.target.closest(NO_SWIPE); sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; };
+  const down = e => { const t = e.touches[0]; on = !busy && !isWide() && e.touches.length === 1 && (!e.target.closest(NO_SWIPE) || !!e.target.closest(".swipe-strip")); sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; };
   const move = e => {
     if (!on) return;
     const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
@@ -2610,9 +2616,9 @@ function renderDetailQuote(q) {
     ["iBase", "iOpen", "iHigh", "iLow", "iVol", "iAmt"].forEach(id => setKV(id, "-"));
     return;
   }
-  const afterTag = krxSession() === "after"
+  const afterTag = krxSession() === "after" && !q.noAfter
     ? `<span class="tag-close tag-after" title="KRX 애프터마켓(16:00~20:00) 체결가예요. ETF·ETN은 애프터마켓이 없어 정규장 종가 그대로예요">애프터</span>` : "";
-  priceEl.innerHTML = fmtNum(q.price) + afterTag + (q.live === false ? staleTag() : "");
+  priceEl.innerHTML = fmtNum(q.price) + afterTag + (q.live === false ? staleTag(q) : "");
   const d = dirOf(q.change);
   chEl.className = `pill big ${d} num`;
   chEl.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${fmtNum(Math.abs(q.change))}　${fmtRate(q.rate)}`;
