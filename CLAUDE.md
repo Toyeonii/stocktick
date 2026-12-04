@@ -43,7 +43,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - 주계좌는 KB증권. 시세는 계속 KIS, KB는 잔고·총자산·보유종목(수량·평단)만. 주문 기능은 만들지 않음.
 - 화면: 그룹 옆 `⋯` 메뉴 → "KB증권 계좌 불러오기" 카드 창(총자산 카드 + 종목별 카드, 신규·갱신·동일 표시). "관심종목에 반영" 시 같은 코드는 수량·평단만 갱신, 목록에 없는 국내 종목은 'KB 보유' 그룹에 추가, 해외주식은 총자산에만 포함, KB에 없는 종목은 건드리지 않음.
 - 코드: `kb_client.py`(토큰 `.kb_token.json` 캐시, `get_balance` = `ssqm2952` 체결기준 잔고현황, 10초 캐시), `app.py`의 `/api/kb-balance`, `/api/kb-raw`(원본 응답, 확인용), 데모는 `mock_kis.get_kb_balance`.
-- 실서버 확인(회사 PC): 토큰·잔고 성공. 국내 10종목 수량 = 평가금액/현재가와 일치(수량 = hld_q + 미결제매수 − 미결제매도), 총자산(nt_asts_val_amt) = 평가금액합계 + D+2 예수금. 해외주식은 `clsf='외화증권'`, `crncy_cd='USD'` 행. 펀드는 응답에 행으로 안 보임(계좌에 없는지 미포함인지 미확인).
+- 실서버 확인(회사 PC): 토큰·잔고 성공. 국내 10종목 수량 = 평가금액/현재가와 일치(수량 = hld_q + 미결제매수 − 미결제매도), 총자산(nt_asts_val_amt) = 평가금액합계 + D+2 예수금. 해외주식은 `clsf='외화증권'`, `crncy_cd='USD'` 행. 펀드는 KB가 아니라 한국투자증권 계좌에 있음(KB 응답에 펀드 행이 없는 건 정상).
 - API 규칙: 포털 https://openapi.kbsec.com (개발가이드 /guide_b2c, API문서 /doc-intro, Excel/JSON 다운로드 가능). REST+JSON, 운영 `https://developer.kbsec.com:32484` 하나뿐(**모의투자 없음**). 토큰 `POST /oauth2/token`은 `{dataHeader:{ipAddr,macAddr}, dataBody:{appKey,appSecret,grantType:"client_credentials"}}`로 **감싸서** 보냄(개발가이드의 평평한 예시는 틀림, 안 감싸면 E021 "앱키로 앱정보 추출 오류"). 응답 토큰도 dataBody 안, 24시간. 호출은 `POST /api/v1/<api코드 소문자>` + dataHeader/dataBody, `Authorization: Bearer`. `.apidocs/`는 받아 둔 문서 샘플(로컬 전용, .gitignore).
 - 키: 발급 2026-12-04, **만료 2027-12-04 → 만료 전 갱신**. `.env`의 `KB_APP_KEY`, `KB_APP_SECRET`. 키는 채팅·카톡에 붙이지 말 것.
 
@@ -51,13 +51,14 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - (실서버 장중) 국내 지수 시·고·저는 개장 후 값이 나오는지 (`/api/kr-indices`의 `detail`)
 - (실서버 장중) 08:30~08:50 동시호가 예상체결가가 실제로 나오는지
 - (집 PC 실서버) 미국: DIA 조회·"DIA" 태그(`/api/qqq-debug?symb=DIA&excd=AMS,NYS`), 미국 시세의 시·고·저 필드, 주간거래 코드(BAQ/BAY/BAA), 일봉 `HHDFS76240000` 응답
-- (집 PC) KB: `git pull` 후 `.env`에 KB 키, `/api/kb-raw`와 앱 "KB증권 계좌 불러오기" 동작, 집 IP·MAC 헤더가 통하는지, 펀드 합산 여부, 호출 제한, 계좌번호 지정 방식(여러 계좌일 때)
+- (집 PC) KB: `git pull` 후 `.env`에 KB 키, `/api/kb-raw`와 앱 "KB증권 계좌 불러오기" 동작, 집 IP·MAC 헤더가 통하는지, 호출 제한, 계좌번호 지정 방식(여러 계좌일 때)
 - 폰에서: 쓸기 감도, 헤더 카운트다운 글자 폭, KB 카드 창 모양(긴 종목명)
 - 오늘 손익 계산을 증권사 앱과 비교(애프터마켓 기준, 신규 매수분 영향)
 
 (2026-12-03 확인 끝: 최근 체결 내역·매수/매도 색, 호가 코너 패널 전체 — 시·고·저, VI, 상·하한가, 개장 전후 호가 표시)
 
 ## 보류 (확인 대상 아님)
+- 한국투자증권 펀드 계좌 조회: KIS Open API가 펀드 잔고를 지원하는지 불확실(제가 아는 목록엔 없음). KIS 주식계좌는 0원이라 잔고 API 검증도 불가 → 필요해지면 확인
 - 서버를 15:30 이후에 켜거나 공휴일 다음 날에는 정규장 종가 줄이 안 보일 수 있음 (분봉이 당일 것만 제공)
 - ETF·ETN 16~20시 태그를 '지연' 대신 '종가'로 구분하기 (종목 구분 정보 필요, 미구현)
 - 주문 기능: 만들게 되면 PIN·확인창·1회 한도·주문 로그 필수, KB는 모의투자가 없어 실계좌로만 검증됨, 키는 집 PC `.env`에만(Render 금지)
