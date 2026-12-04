@@ -265,7 +265,14 @@
   @keyframes flashUp { from { background: var(--up-soft); } }
   @keyframes flashDown { from { background: var(--down-soft); } }
 
-  .r-name { min-width: 0; }
+  .r-name { min-width: 0; display: flex; align-items: center; gap: 7px; }
+  .r-nt { min-width: 0; flex: 1 1 auto; }
+  .r-logo { flex: none; width: 26px; height: 26px; border-radius: 50%; display: grid; place-items: center; background: var(--raised); border: 1px solid var(--line); color: var(--gold); font-size: 12px; font-weight: 800; }
+  @media (min-width: 900px) and (min-height: 500px) {   /* PC: 목록이 좁으면 긴 종목명이 잘려서 아이콘을 숨기고, 목록 폭이 416px 이상일 때만 보임 */
+    .r-logo { display: none; } .r-name { gap: 0; }
+    @container (min-width: 416px) { .r-logo { display: grid; } .r-name { gap: 7px; } }
+  }
+  .row.sel .r-logo { background: var(--panel); }
   .r-name .nm { font-size: 14.5px; font-weight: 700; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .r-name .cd, .d-code { display: flex; gap: 7px; margin-top: 3px; font-size: 11.5px; color: var(--faint); font-weight: 500; }
   .r-spark-box { position: relative; width: 100%; height: 30px; }
@@ -455,7 +462,7 @@
   .list.broker .r-chg.up { color: var(--up); }
   .list.broker .r-chg.down { color: var(--down); }
   @media (hover: none) { .list.broker:not(.editing) .r-del { display: none; } }   /* 터치 화면은 깔끔하게, 삭제 버튼은 ⋯ 메뉴의 "삭제 버튼 표시"로 */
-  body.broker-list { --side-w: 390px; }
+  body.broker-list { --side-w: clamp(390px, 28vw, 440px); }   /* 넓은 화면에서는 목록을 조금 더 넓게 (차트 영역은 그만큼 줄어듦) */
   .side-scroll { container-type: inline-size; }
   @container (max-width: 380px) {   /* 작은 폰: 막대·가격 칸을 조금 줄이고 보유 줄 글자를 줄여서 긴 금액도 안 잘리게 */
     .list.broker { --mid-w: 66px; --px-w: 100px; }
@@ -532,6 +539,32 @@
   .kb-card2 .kb-l { margin-top: 3px; font-size: 12px; color: var(--dim); }
   .kb-card2 .kb-c { margin-top: 6px; padding: 5px 8px; border-radius: 8px; font-size: 12px; color: var(--gold); background: var(--bg); }
   .kb-card2 .up { color: var(--up); } .kb-card2 .down { color: var(--down); }
+  .kb-cards:has(.kb-it) { gap: 0; }
+  .kb-it { display: flex; align-items: center; gap: 12px; padding: 13px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
+  .kb-it:last-child { border-bottom: 0; } .kb-it:active { background: var(--raised); }
+  .kb-logo { flex: none; width: 38px; height: 38px; border-radius: 50%; display: grid; place-items: center; background: var(--raised); border: 1px solid var(--line); color: var(--gold); font-size: 15px; font-weight: 800; }
+  .kb-lt { flex: 1; min-width: 0; } .kb-it .kb-nm { display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: 700; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .kb-it .kb-q { margin-top: 2px; font-size: 13px; color: var(--dim); }
+  .kb-rt { flex: none; text-align: right; } .kb-rt .kb-v { font-size: 15px; font-weight: 700; color: var(--text); } .kb-rt .kb-r { margin-top: 2px; font-size: 14px; font-weight: 700; }
+  .kb-it .up { color: var(--up); } .kb-it .down { color: var(--down); }
+  .kb-sortbar { display: flex; justify-content: space-between; align-items: center; margin: 14px 2px 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--faint); }
+  .kb-sortbtn { padding: 4px 2px; border: 0; background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; } .kb-sortbtn span { color: var(--dim); font-size: 12px; }
+  .kb-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .kb-top .lb { font-size: 13px; color: var(--dim); } .kb-top .rt { text-align: right; } .kb-top .rt b { display: block; font-size: 20px; font-weight: 800; letter-spacing: -.3px; }
+  .kb-top .rt span { font-size: 13px; font-weight: 700; } .kb-top .up { color: var(--up); } .kb-top .down { color: var(--down); }
+  /* 종목 상세 시트 (아래에서 올라오는 모양, 넓은 화면에서는 가운데) */
+  .kb-det-back { align-items: flex-end; padding: 0; z-index: 85; }
+  .kb-det { width: min(440px, 100%); border-radius: 20px 20px 0 0; border-bottom: 0; padding: 20px 18px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  @media (min-width: 600px) { .kb-det-back { align-items: center; padding: 16px; } .kb-det { border-radius: 16px; border-bottom: 1px solid var(--line); } }
+  .kd-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; } #kbDetCandle svg { display: block; }
+  .kd-h { display: flex; align-items: baseline; gap: 8px; } .kd-h b { font-size: 19px; font-weight: 800; } .kd-h small { color: var(--faint); font-size: 12px; }
+  .kd-hero { margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--raised); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
+  .kd-hero .lb { color: var(--dim); font-size: 13px; } .kd-hero .r { text-align: right; } .kd-hero .r b { display: block; font-size: 20px; font-weight: 800; }
+  .kd-hero .r span { font-size: 13px; font-weight: 700; } .kd-hero .up { color: var(--up); } .kd-hero .down { color: var(--down); }
+  .kd-rows { margin-top: 6px; } .kd-row { display: flex; justify-content: space-between; gap: 12px; padding: 10px 2px; font-size: 14px; }
+  .kd-row .k { color: var(--dim); } .kd-row .v { text-align: right; font-weight: 600; } .kd-row .up { color: var(--up); } .kd-row .down { color: var(--down); }
+  .kd-btns { display: flex; gap: 10px; margin-top: 8px; } .kd-btns button { flex: 1; padding: 14px 0; font-size: 15px; font-weight: 700; border-radius: 12px; cursor: pointer; color: var(--text); background: none; border: 1px solid var(--line); }
+  .kd-btns .primary { background: var(--gold); color: #1a1406; border-color: var(--gold); } .kd-btns button:disabled { opacity: .4; cursor: default; }
   .kb-note { margin-top: 10px; font-size: 12px; color: var(--faint); }
   .hold-actions .danger { background: none; color: var(--up); padding-left: 0; }
 
@@ -1015,9 +1048,30 @@
 
 <div class="hold-modal" id="kbModal" hidden>
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="kbTitle">
-    <h3 id="kbTitle">KB증권 계좌</h3>
+    <h3 id="kbTitle">내투자</h3>
     <div id="kbBody" class="kb-body">불러오는 중…</div>
     <div class="hold-actions"><span class="sp"></span><button id="kbClose" type="button">닫기</button><button id="kbApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
+  </div>
+</div>
+
+<div class="sheet-back" id="kbSortSheet" hidden>
+  <div class="sheet" role="dialog" aria-label="내투자 정렬 조건">
+    <div class="sheet-card">
+      <div class="sheet-title">정렬 조건</div>
+      <div class="sheet-sub">같은 항목을 다시 누르면 내림·오름이 바뀌어요</div>
+      <div id="kbSortOpts"></div>
+    </div>
+    <button class="sheet-cancel" id="kbSortCancel" type="button">취소</button>
+  </div>
+</div>
+
+<div class="hold-modal kb-det-back" id="kbDet" hidden>
+  <div class="hold-card kb-det" role="dialog" aria-modal="true" aria-labelledby="kbDetName">
+    <div class="kd-top"><div class="kd-h"><b id="kbDetName"></b><small id="kbDetCode"></small></div><span id="kbDetCandle"></span></div>
+    <div class="kd-hero num" id="kbDetHero"></div>
+    <div class="kd-rows num" id="kbDetRows"></div>
+    <div class="hold-hint" id="kbDetHint"></div>
+    <div class="kd-btns"><button id="kbDetPrice" type="button">현재가</button><button id="kbDetOk" type="button" class="primary">확인</button></div>
   </div>
 </div>
 
@@ -1363,14 +1417,21 @@ async function syncFromServer() {
 // 그룹 막대 아래 목록 영역에서 시작한 가로 쓸기만 (그룹 막대·검색창·시장 현황은 자체 스크롤이 있어서 제외). 끝 그룹에서는 저항을 주고 멈춤
 (function () {
   const side = document.querySelector(".side"), ul = $("list");
-  let sx = 0, sy = 0, st = 0, on = false, lock = null, busy = false, dxNow = 0;
+  let sx = 0, sy = 0, st = 0, on = false, lock = null, busy = false, dxNow = 0, wd = null;
   const reset = (anim) => {
     ul.style.transition = anim ? "transform .2s ease-out, opacity .2s ease-out" : "none";
     ul.style.transform = ""; ul.style.opacity = "";
     if (anim) setTimeout(() => { ul.style.transition = ""; }, 220);
   };
   const canGo = dx => { const n = gstate.active + (dx < 0 ? 1 : -1); return n >= 0 && n < gstate.groups.length; };
+  // 손가락을 뗀 신호(touchend/cancel)를 폰이 놓치면 목록이 밀린 채 남을 수 있어서: 일정 시간 입력이 없거나, 다음에 만지거나, 앱이 가려지면 원위치
+  const clearWd = () => { clearTimeout(wd); wd = null; };
+  const abort = () => { clearWd(); if (!busy && (lock === "h" || ul.style.transform)) reset(true); on = false; lock = null; };
+  document.addEventListener("visibilitychange", () => { if (document.hidden) abort(); });
+  addEventListener("pagehide", abort); addEventListener("blur", abort);
   side.addEventListener("touchstart", e => {
+    if (!busy && ul.style.transform) reset(false);   // 이전 쓸기가 끝나지 않은 채 남아 있으면 먼저 원위치
+    clearWd();
     const t = e.touches[0];
     on = !busy && e.touches.length === 1 && document.body.style.overflow !== "hidden" && t.clientY > $("groups").getBoundingClientRect().bottom && !e.target.closest("input, select, textarea, #searchResults");
     sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; dxNow = 0;
@@ -1379,18 +1440,23 @@ async function syncFromServer() {
     if (!on) return;
     const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
     if (lock === null) {
-      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
-      lock = Math.abs(dx) > 1.3 * Math.abs(dy) ? "h" : "v";   // 처음 움직인 방향으로 가로/세로 결정 (세로면 일반 스크롤)
+      const ax = Math.abs(dx), ay = Math.abs(dy);
+      if (ax < 10 && ay < 10) return;
+      if (ax > 2 * ay) lock = "h";   // 확실한 가로 움직임일 때만 쓸기로 (세로 스크롤 중 살짝 비스듬해서 밀리던 문제 방지)
+      else if (ay >= ax || ax + ay > 28) lock = "v";   // 세로이거나 계속 애매하게 비스듬하면 일반 스크롤. 애매하면 조금 더 지켜봄
+      else return;
     }
     if (lock !== "h") return;
+    clearWd(); wd = setTimeout(abort, 2500);
     dxNow = dx;
     const shown = canGo(dx) ? dx : dx * 0.25;   // 끝 그룹 쪽으로는 저항
     ul.style.transition = "none";
     ul.style.transform = `translateX(${shown}px)`;
     ul.style.opacity = String(1 - Math.min(Math.abs(shown) / (innerWidth * 1.3), 0.45));
   }, { passive: true });
-  side.addEventListener("touchcancel", () => { if (on && lock === "h") reset(true); on = false; lock = null; }, { passive: true });
+  side.addEventListener("touchcancel", () => { clearWd(); if (on && lock === "h") reset(true); on = false; lock = null; }, { passive: true });
   side.addEventListener("touchend", e => {
+    clearWd();
     if (!on) return; on = false;
     if (lock !== "h") return;
     lock = null;
@@ -1420,9 +1486,21 @@ function renderGroups() {
   el.innerHTML = gstate.groups.map((g, i) =>
     `<button class="gchip${i === gstate.active ? " on" : ""}" data-g="${i}">${esc(g.name)}<span class="n">${g.items.length}</span></button>`
   ).join("");
-  el.querySelector(".gchip.on")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  const on = el.querySelector(".gchip.on");
+  if (on) {   // 선택한 그룹이 줄 안에 여백을 두고 보이게 (가장자리에 딱 붙으면 옆 그룹이 가려져 더 있다는 걸 모름). 페이지는 건드리지 않고 이 줄만 움직임
+    const m = 28, l = on.offsetLeft - el.offsetLeft, r = l + on.offsetWidth;
+    if (l - m < el.scrollLeft) el.scrollLeft = Math.max(0, l - m);
+    else if (r + m > el.scrollLeft + el.clientWidth) el.scrollLeft = r + m - el.clientWidth;
+  }
   $("groupName").textContent = gstate.groups[gstate.active].name;
 }
+// PC: 그룹 줄 위에서 마우스 휠을 돌리면 옆으로 움직임 (줄이 넘칠 때만. 터치패드 좌우 스크롤은 그대로)
+$("gList").addEventListener("wheel", e => {
+  const el = e.currentTarget;
+  if (el.scrollWidth <= el.clientWidth || Math.abs(e.deltaX) >= Math.abs(e.deltaY)) return;
+  el.scrollLeft += e.deltaY * (e.deltaMode === 1 ? 16 : 1);
+  e.preventDefault();
+}, { passive: false });
 // 그룹을 바꾸거나 서버에서 불러왔을 때 목록·시세·상세를 현재 그룹 기준으로 다시 맞춤
 function applyActiveGroup() {
   watchlist = gstate.groups[gstate.active].items;
@@ -1453,7 +1531,7 @@ function openGroupMenu(anchor) {
   const g = gstate.groups[gstate.active];
   const m = document.createElement("div");
   m.className = "gmenu"; m.id = "gMenu";
-  m.innerHTML = `<button data-act="kb">KB증권 계좌 불러오기</button><button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
+  m.innerHTML = `<button data-act="kb">내투자</button><button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
     + (listStyle === "broker" ? `<button data-act="edit">삭제 버튼 ${listEditing ? "숨기기" : "표시하기"}</button>` : "")
     + `<button data-act="rename">'${esc(g.name)}' 이름 바꾸기</button><button data-act="delete" class="danger">'${esc(g.name)}' 그룹 삭제</button>`;
   document.body.appendChild(m);
@@ -1639,11 +1717,11 @@ function renderList() {
   const sel = chartState ? chartState.code : null;
   $("list").innerHTML = displayList().map(item => `
     <li class="row${item.code === sel ? " sel" : ""}" id="row-${item.code}" data-code="${item.code}" tabindex="0">
-      <div class="r-name">
+      <div class="r-name"><span class="r-logo" aria-hidden="true">${esc(Array.from(item.name || "?")[0])}</span><div class="r-nt">
         <div class="nm" title="${esc(item.name)}"><span class="nm-t">${esc(item.name)}</span><span class="mk">${mkLetter(item.market)}</span><button class="r-del" data-del="${item.code}" aria-label="${esc(item.name)} 삭제" title="목록에서 삭제">×</button></div>
         <div class="cd num"><span>${isUs(item.code) ? item.code.slice(3) : item.code}</span>${marketSpan(item.market)}</div>
         <div class="hd num" id="hd-${item.code}"></div>
-      </div>
+      </div></div>
       <div class="r-spark-box">
         <div class="r-spark" id="spark-${item.code}" title="최근 1개월 종가"></div>
         <div class="r-cndl" id="cndl-${item.code}" title="전일 종가를 가운데로, 위로 오른쪽(상승)·아래로 왼쪽(하락). 막대 끝이 ±30%(상·하한가)예요"></div>
@@ -1945,7 +2023,13 @@ $("holdModal").addEventListener("click", e => { if (e.target === $("holdModal"))
 $("holdModal").addEventListener("keydown", e => { if (e.key === "Enter") saveHold(); else if (e.key === "Escape") closeHold(); });
 
 // ---------- KB증권 계좌 불러오기 (읽기 전용: 총자산·보유종목 수량·평단) ----------
-let kbData = null;
+let kbData = null, kbRows = [];
+const KB_SORTS = [["val", "평가금액", h => h.val], ["rate", "수익률", h => h.rate], ["pnl", "손익금액", h => h.pnl], ["name", "종목명", h => h.name]];
+let kbSort = (() => { try { const v = JSON.parse(localStorage.getItem("stocktick_kb_sort")); if (v && KB_SORTS.some(o => o[0] === v.key)) return { key: v.key, dir: v.dir === "asc" ? "asc" : "desc" }; } catch (e) { /* 저장값이 없거나 깨졌으면 기본값 */ } return { key: "val", dir: "desc" }; })();
+function sortKb(list) {   // 내투자 종목 정렬 (기본: 평가금액 내림차순)
+  const f = KB_SORTS.find(o => o[0] === kbSort.key)[2], m = kbSort.dir === "desc" ? -1 : 1;
+  return list.sort((a, b) => { const x = f(a), y = f(b); return (typeof x === "string" ? x.localeCompare(y, "ko") : x - y) * m; });
+}
 const KB_GROUP = "KB 보유";   // 관심종목에 없는 보유종목을 담는 그룹
 const pnlCls = n => n > 0 ? "up" : n < 0 ? "down" : "";
 const signed = (n, f) => `${n > 0 ? "+" : n < 0 ? "-" : ""}${f(Math.abs(n))}`;
@@ -1962,6 +2046,7 @@ function kbPlan() {   // 반영하면 어떻게 되는지: 값이 바뀌는 종�
   return { upd, same, add, info };
 }
 async function openKb() {
+  kbBack = false;
   $("kbModal").hidden = false; $("kbApply").hidden = true; kbData = null;
   $("kbBody").innerHTML = "KB증권에서 불러오는 중…";
   try {
@@ -1973,29 +2058,26 @@ async function openKb() {
 }
 function renderKb() {
   const d = kbData, p = kbPlan(), won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`, multi = (d.accounts || []).length > 1;
-  const hero = `<div class="kb-hero num"><div class="lb">${multi ? "총자산 (계좌 합산)" : "총자산"}</div><div class="tot">${fmtKrw(d.total)}<small>원</small></div>
-    <span class="kb-chip ${pnlCls(d.pnl)}">평가손익 ${signed(d.pnl, fmtKrw)}원 (${pct(d.rate)})</span>
-    <div class="kb-stats"><div><span class="lb">주식 평가</span><b>${fmtKrw(d.stock_val)}</b></div>
+  const hero = `<div class="kb-hero num"><div class="kb-top"><span class="lb">총 평가금액</span><span class="rt"><b>${fmtKrw(d.stock_val)}원</b><span class="${pnlCls(d.pnl)}">${signed(d.pnl, fmtKrw)}원 (${pct(d.rate)})</span></span></div>
+    <div class="kb-stats"><div><span class="lb">${multi ? "총자산 (합산)" : "총자산"}</span><b>${fmtKrw(d.total)}</b></div>
       <div><span class="lb">매입금액</span><b>${fmtKrw(d.cost)}</b></div><div><span class="lb">예수금(D+2)</span><b>${fmtKrw(d.cash_d2)}</b></div></div></div>`;
   const warn = (d.errors || []).length ? `<div class="kb-warn">${d.errors.map(e => `${esc(e.name)} 조회 실패: ${esc(e.error)}`).join("<br>")}<br>실패한 계좌는 합계에서 빠져 있어요.</div>` : "";
-  const badge = { new: `<span class="kb-badge new">신규</span>`, upd: `<span class="kb-badge upd">갱신</span>`, same: `<span class="kb-badge">동일</span>` };
-  // 종목 카드. f(앱에 반영했을 때의 상태)는 계좌가 하나일 때만 카드에 붙이고, 여러 계좌면 아래 '반영 미리보기'에서 합산 기준으로 보여줌
-  const card = (h, f) => {
-    const avg = Math.round(h.avg * 100) / 100, c = pnlCls(h.pnl);
-    const chg = !f ? "" : f.st === "upd" ? `<div class="kb-c num">앱 값 ${f.q0 ? fmtNum(f.q0) + "주" : "없음"}${f.a0 ? " · " + fmtNum(f.a0) + "원" : ""} → ${fmtNum(h.qty)}주 · ${fmtNum(avg)}원</div>`
-      : f.st === "new" ? `<div class="kb-c num">'${KB_GROUP}' 그룹에 새로 담겨요</div>` : "";
-    return `<div class="kb-card2 num"><div class="kb-t"><span class="kb-nm">${esc(h.name)}<small>${esc(h.code)}</small></span>${f ? badge[f.st] : ""}</div>
-      <div class="kb-m"><span class="kb-q">${fmtNum(h.qty)}주 · ${won(h.val)}</span><span class="kb-p ${c}">${pct(h.rate)}<small>${signed(h.pnl, fmtKrw)}원</small></span></div>
-      <div class="kb-l">평단 ${fmtNum(avg)} · 현재가 ${fmtNum(h.price)}</div>${chg}</div>`;
+  const badge = { new: `<span class="kb-badge new">신규</span>`, upd: `<span class="kb-badge upd">갱신</span>` };
+  // 종목 줄 (증권사 앱처럼 이름·수량 / 평가금액·수익률만). 자세한 값은 누르면 뜨는 상세 시트에. f(앱에 반영했을 때의 상태)는 계좌가 하나일 때만 줄에 붙고, 여러 계좌면 아래 '반영 미리보기'에서 합산 기준으로 보여줌
+  kbRows = [];
+  const card = (h, f, accName) => {
+    const c = pnlCls(h.pnl);
+    kbRows.push({ h, f, acc: h.accs ? h.accs.map(a => a.name).join(", ") : accName || "" });
+    return `<div class="kb-it num" data-i="${kbRows.length - 1}"><span class="kb-logo">${esc(h.name.slice(0, 1))}</span>
+      <div class="kb-lt"><div class="kb-nm">${esc(h.name)}${f && badge[f.st] ? badge[f.st] : ""}</div><div class="kb-q">${fmtNum(h.qty)}주</div></div>
+      <div class="kb-rt"><div class="kb-v">${won(h.val)}</div><div class="kb-r ${c}">${kbSort.key === "pnl" ? signed(h.pnl, fmtKrw) + "원" : pct(h.rate)}</div></div></div>`;
   };
-  const byVal = (a, b) => b.val - a.val;
   let list;
   if (multi) {   // 계좌별로 나눠서: 계좌 이름 + 그 계좌 총자산·손익, 아래에 그 계좌의 종목 카드
     list = d.accounts.map(a => `<div class="kb-acc-h"><b>${esc(a.name)}</b><span class="num">${won(a.total)} · <i class="${pnlCls(a.pnl)}">${signed(a.pnl, fmtKrw)}원 (${pct(a.rate)})</i></span></div>
-      <div class="kb-cards">${[...a.holdings].sort(byVal).map(h => card(h)).join("") || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>`).join("");
+      <div class="kb-cards">${sortKb([...a.holdings]).map(h => card(h, null, a.name)).join("") || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>`).join("");
   } else {
-    list = `<div class="kb-sec"><span>보유종목 ${d.holdings.length}개 · 평가금액순</span><span>${p.same.length}개 동일</span></div>
-      <div class="kb-cards">${[...d.holdings].sort(byVal).map(h => card(h, p.info.get(h.code))).join("") || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>`;
+    list = `<div class="kb-cards">${sortKb([...d.holdings]).map(h => card(h, p.info.get(h.code))).join("") || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>`;
   }
   let prev = "";
   if (multi && (p.upd.length || p.add.length)) {   // 관심종목은 종목당 한 칸이라, 반영할 때는 계좌를 합산한 값이 들어감
@@ -2010,7 +2092,8 @@ function renderKb() {
   if (p.upd.length) parts.push(`${p.upd.length}종목 수량·평단 갱신`);
   if (p.add.length) parts.push(`${p.add.length}종목 '${KB_GROUP}' 그룹에 새로 담기`);
   const note = d.others ? `국내 주식이 아닌 ${d.others}건(해외·기타 상품)은 총자산에만 포함돼요. ` : "";
-  $("kbBody").innerHTML = warn + hero + list + prev + `<div class="kb-note">${note}${parts.length ? "반영하면: " + parts.join(", ") + "." : "관심종목 값이 이미 모두 같아요."}</div>`;
+  const sortBar = `<div class="kb-sortbar"><button type="button" id="kbSortBtn" class="kb-sortbtn">${KB_SORTS.find(o => o[0] === kbSort.key)[1]} <span>${kbSort.dir === "desc" ? "▾" : "▴"}</span></button><span class="num">보유 ${d.holdings.length}종목${multi ? "" : ` · ${p.same.length}개 동일`}</span></div>`;
+  $("kbBody").innerHTML = warn + hero + sortBar + list + prev + `<div class="kb-note">${note}${parts.length ? "반영하면: " + parts.join(", ") + "." : "관심종목 값이 이미 모두 같아요."}</div>`;
   const can = p.upd.length || p.add.length;   // 반영할 게 없으면 버튼을 숨기지 않고 흐리게 보여줌
   $("kbApply").hidden = false; $("kbApply").disabled = !can; $("kbApply").textContent = can ? "관심종목에 반영" : "반영할 것 없음";
 }
@@ -2035,6 +2118,81 @@ function applyKb() {
 $("kbApply").addEventListener("click", applyKb);
 $("kbClose").addEventListener("click", () => { $("kbModal").hidden = true; });
 $("kbModal").addEventListener("click", e => { if (e.target === $("kbModal")) $("kbModal").hidden = true; });
+
+// 종목 상세 시트: 카드를 누르면 평가금액·손익·수량·현재가·평단·매입금액·구분·계좌. 확인=닫기, 현재가=닫고 그 종목 상세의 호가 탭으로 이동
+let kbDetCode = null;
+function kbCandle(q) {   // 오늘 시가·고가·저가·현재가로 그린 캔들 하나 (현재가가 시가보다 높으면 빨강, 낮으면 파랑)
+  if (!q || !(q.open > 0) || !(q.high > 0) || !(q.low > 0) || !(q.price > 0)) return "";
+  const hi = Math.max(q.high, q.open, q.price), lo = Math.min(q.low, q.open, q.price), W = 28, H = 46, pad = 3;
+  const y = v => hi === lo ? H / 2 : pad + (hi - v) / (hi - lo) * (H - pad * 2);
+  const col = q.price >= q.open ? "var(--up)" : "var(--down)", y1 = y(q.open), y2 = y(q.price), top = Math.min(y1, y2), bh = Math.max(Math.abs(y1 - y2), 2);
+  return `<svg width="${W}" height="${H}" viewBox="0 0 ${W} ${H}" aria-label="오늘 캔들"><line x1="${W / 2}" x2="${W / 2}" y1="${y(hi)}" y2="${y(lo)}" stroke="${col}" stroke-width="2" stroke-linecap="round"/><rect x="5" y="${top}" width="${W - 10}" height="${bh}" rx="1.5" fill="${col}"/></svg>`;
+}
+function paintKbDet(r, q) {
+  const h = r.h, f = r.f, avg = Math.round(h.avg * 100) / 100, c = pnlCls(h.pnl), cost = Math.round(h.qty * h.avg);
+  const pct = x => `${x > 0 ? "+" : ""}${x.toFixed(2)}%`, qc = q && q.rate ? (q.rate > 0 ? "up" : "down") : "";
+  $("kbDetCandle").innerHTML = kbCandle(q);
+  $("kbDetHero").innerHTML = `<span class="lb">평가금액</span><span class="r"><b>${fmtKrw(h.val)}원</b><span class="${c}">${signed(h.pnl, fmtKrw)}원 (${pct(h.rate)})</span></span>`;
+  const row = (k, v) => `<div class="kd-row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+  const chg = !f ? "" : f.st === "upd" ? row("관심종목 반영", `${f.q0 ? fmtNum(f.q0) + "주" : "없음"}${f.a0 ? " · " + fmtNum(f.a0) + "원" : ""} → ${fmtNum(h.qty)}주 · ${fmtNum(avg)}원`)
+    : f.st === "new" ? row("관심종목 반영", `'${KB_GROUP}' 그룹에 새로 담겨요`) : "";
+  $("kbDetRows").innerHTML = row("보유수량", `${fmtNum(h.qty)}주`)
+    + row("현재가", `${fmtNum(h.price)}원${q && q.rate !== undefined && q.rate !== null ? ` <span class="${qc}">(${pct(q.rate)})</span>` : ""}`)
+    + row("평균단가", `${fmtNum(avg)}원`) + row("매입금액", `${fmtNum(cost)}원`)
+    + row("구분", h.kind ? `주식(${esc(h.kind)})` : "주식") + (r.acc ? row("계좌", esc(r.acc)) : "") + chg;
+}
+async function openKbDet(i) {
+  const r = kbRows[i]; if (!r) return;
+  const code = r.h.code;
+  kbDetCode = code;
+  $("kbDetName").textContent = r.h.name; $("kbDetCode").textContent = code;
+  paintKbDet(r, lastQuotes[code]);
+  const listed = gstate.groups.some(g => g.items.some(it => it.code === code));
+  $("kbDetPrice").disabled = !listed;
+  $("kbDetHint").textContent = listed ? "" : "관심종목에 없는 종목이에요. '관심종목에 반영' 후에 호가를 볼 수 있어요.";
+  $("kbDet").hidden = false;
+  if (!lastQuotes[code]) {   // 지금 보는 그룹에 없는 종목이라 시세가 없으면 그 종목만 따로 받아서 현재가 등락률·캔들을 채움
+    try {
+      const res = await fetch(`/api/quotes?codes=${code}`), arr = await res.json();
+      if (kbDetCode === code && !$("kbDet").hidden && Array.isArray(arr) && arr[0]) paintKbDet(r, arr[0]);
+    } catch (e) { /* 시세를 못 받으면 캔들만 비워 둠 */ }
+  }
+}
+const closeKbDet = () => { $("kbDet").hidden = true; };
+$("kbBody").addEventListener("click", e => { const c = e.target.closest(".kb-it[data-i]"); if (c) openKbDet(+c.dataset.i); });
+$("kbDetOk").addEventListener("click", closeKbDet);
+// 내투자 정렬 조건 시트: 평가금액·수익률·손익금액·종목명. 같은 항목을 다시 누르면 내림·오름 전환, 선택은 저장
+function openKbSort() {
+  $("kbSortOpts").innerHTML = KB_SORTS.map(([k, label]) => {
+    const on = kbSort.key === k;
+    return `<button type="button" class="sheet-opt${on ? " on" : ""}" data-k="${k}">${label}<span class="sk">${on ? (kbSort.dir === "desc" ? "내림 ▼" : "오름 ▲") : ""}</span></button>`;
+  }).join("");
+  $("kbSortSheet").hidden = false;
+}
+const closeKbSort = () => { $("kbSortSheet").hidden = true; };
+$("kbBody").addEventListener("click", e => { if (e.target.closest("#kbSortBtn")) openKbSort(); });
+$("kbSortCancel").addEventListener("click", closeKbSort);
+$("kbSortSheet").addEventListener("click", e => {
+  if (e.target.id === "kbSortSheet") { closeKbSort(); return; }
+  const b = e.target.closest(".sheet-opt"); if (!b) return;
+  const k = b.dataset.k;
+  kbSort = kbSort.key === k ? { key: k, dir: kbSort.dir === "desc" ? "asc" : "desc" } : { key: k, dir: k === "name" ? "asc" : "desc" };   // 종목명은 가나다순부터
+  try { localStorage.setItem("stocktick_kb_sort", JSON.stringify(kbSort)); } catch (err) { /* 저장이 막혀도 이번 화면에서는 동작 */ }
+  closeKbSort();
+  if (kbData) { const sc = document.querySelector("#kbModal .kb-card"), top = sc.scrollTop; renderKb(); sc.scrollTop = top; }
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("kbSortSheet").hidden) closeKbSort(); });
+$("kbDet").addEventListener("click", e => { if (e.target === $("kbDet")) closeKbDet(); });
+let kbBack = false;
+$("kbDetPrice").addEventListener("click", () => {
+  const code = kbDetCode;
+  const gi = gstate.groups[gstate.active].items.some(it => it.code === code) ? gstate.active : gstate.groups.findIndex(g => g.items.some(it => it.code === code));
+  if (gi < 0) return;
+  closeKbDet(); $("kbModal").hidden = true;
+  if (gi !== gstate.active) switchGroup(gi);   // 다른 그룹에 있는 종목이면 그 그룹으로 이동
+  openChart(code); showTab("book", true);
+  kbBack = !isWide();   // 폰: 상세를 닫으면 내투자 목록으로 돌아감
+});
 
 // ---------- 평단 계산기 (추가 매수) ----------
 // 저장해 둔 보유 수량·매입단가에 "이 가격에 이만큼 더 사면"을 더해서 새 평단·수익률을 보여줌. 저장값은 바꾸지 않음
@@ -3273,6 +3431,7 @@ function openChart(code) {
 
 function closeChart() {
   if (isWide()) return;
+  if (kbBack && kbData) { kbBack = false; $("kbModal").hidden = false; renderKb(); }   // 내투자 → 현재가로 온 경우: 닫으면 내투자 목록으로 (다시 불러오지 않고 보던 데이터 그대로)
   detailEl.classList.remove("open");
   detailEl.setAttribute("aria-hidden", "true");
   document.body.style.overflow = "";
