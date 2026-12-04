@@ -5,7 +5,8 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 
 ## 환경
 - 집 PC `C:\stocktick`: 실서버(KIS 키 있음). 폰은 Tailscale `http://100.68.30.55:5000`으로 접속 (집 PC 서버가 켜져 있어야 함).
-- 회사 PC: 데모만 (`StockTick데모.bat`, 가상 시세). 실서버 값은 여기서 확인할 수 없음.
+- 회사 PC: KIS는 막혀서 시세는 데모만 (`StockTick데모.bat`, 가상 시세). KB 서버는 접속됨 → KB 잔고는 회사에서도 실제 호출로 확인 가능.
+- `.env`는 git에 안 올라가므로 PC마다 따로 둔다 (KIS_*, KB_*). 집 PC `.env`에 KB 키 두 줄이 있어야 KB 기능이 동작.
 - 데모 모드: `STOCKTICK_MOCK=1`, 시세는 `mock_kis.py`. 서버 쪽 변경은 `kis_client.py`와 `mock_kis.py`를 같이 맞출 것.
 - 배포: Render(`render.yaml`), 비밀값은 `.env`(커밋 금지).
 
@@ -27,24 +28,38 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - NXT: 프리 08:00~08:50, 메인 09:00:30~15:20, 애프터 15:30~20:00 (15:30~15:40은 시가 단일가)
 - KRX 애프터마켓 체결은 `H0STCNT0` 채널로 들어옴 (실측 확인)
 
-## 현재 상태 (2026-12-03)
+## 현재 상태 (2026-12-04)
 - 폰 상세 화면은 탭: 차트 | 호가 | 정보 | 매매동향 | 일별 시세 (PC 2열에는 차트·정보 탭 없음, `placeTabs`·`placeInfoGrid`가 DOM을 옮김)
 - 관심종목 정렬: 표시 순서만 바꾸고 저장 순서는 그대로, 고를 때와 그룹 전환 후 첫 시세 때만 정렬 (`sortState`, `viewOrder`, `displayList()`)
 - 호가 탭: 호가가 있고 폭 330px 이상이면 오른쪽 위 코너 패널(세 묶음을 위에서부터 7px 간격으로 쌓음), 좁거나 호가가 없으면 시·고·저 한 줄 띠 (`bookSideHtml`, 띠는 `.solo`)
 - 최근 체결 내역: 호가가 330px 이상일 때 호가 왼쪽 아래 칸에 10건(가격·수량, 가격 색은 기준가 대비). `/api/ticks` → `kis_client.get_ticks`(FHKST01010300), `loadTicks`·`.bk-ticks`
 - 지수 칸(코스피·코스닥·미국 지수): 폭 350px 이상이면 시·고·저를 오른쪽 위 세 줄, 좁으면 아래 한 줄. QQQ·환율 칸은 제외
+- 다우 장중 값은 DIA ETF로 추정 (`kis_client._dji_live_by_dia`, 태그 "DIA")
+- 미국 개별 종목: 코드는 `US.티커`, 검색창 하나로 국내·미국 통합 검색(`/api/search`, `us_stocks.py`), 가격 `$`, 세션 태그(주간거래·프리·정규·애프터, 뉴욕 시각 기준 `_qqq_session`). 상세는 차트만(보유·알림·탭 없음). `kis_client.get_us_quote`·`get_us_history`
+- 조작: 그룹 전환(목록 좌우 쓸기)과 종목 상세 이동(탭 내용 영역 쓸기)에 손가락 따라가는 슬라이드 효과. 차트·가로 스크롤 표·탭 바는 쓸기 제외
+- 상세 시세 줄 오른쪽에 평단계산·알림 아이콘 버튼, 헤더 상태줄에 장 마감/개장까지 남은 시간(`updateMarketStatus`)
 
-## 아직 확인 못 한 것 (실서버 장중에 확인)
-- 국내 지수 시·고·저는 개장 후 값이 나오는지 (`/api/kr-indices`의 `detail`)
-- 08:30~08:50 동시호가 예상체결가가 실제로 나오는지
+## KB증권 연동 (읽기 전용 잔고·총자산, 2026-12-04 구현)
+- 주계좌는 KB증권. 시세는 계속 KIS, KB는 잔고·총자산·보유종목(수량·평단)만. 주문 기능은 만들지 않음.
+- 화면: 그룹 옆 `⋯` 메뉴 → "KB증권 계좌 불러오기" 카드 창(총자산 카드 + 종목별 카드, 신규·갱신·동일 표시). "관심종목에 반영" 시 같은 코드는 수량·평단만 갱신, 목록에 없는 국내 종목은 'KB 보유' 그룹에 추가, 해외주식은 총자산에만 포함, KB에 없는 종목은 건드리지 않음.
+- 코드: `kb_client.py`(토큰 `.kb_token.json` 캐시, `get_balance` = `ssqm2952` 체결기준 잔고현황, 10초 캐시), `app.py`의 `/api/kb-balance`, `/api/kb-raw`(원본 응답, 확인용), 데모는 `mock_kis.get_kb_balance`.
+- 실서버 확인(회사 PC): 토큰·잔고 성공. 국내 10종목 수량 = 평가금액/현재가와 일치(수량 = hld_q + 미결제매수 − 미결제매도), 총자산(nt_asts_val_amt) = 평가금액합계 + D+2 예수금. 해외주식은 `clsf='외화증권'`, `crncy_cd='USD'` 행. 펀드는 응답에 행으로 안 보임(계좌에 없는지 미포함인지 미확인).
+- API 규칙: 포털 https://openapi.kbsec.com (개발가이드 /guide_b2c, API문서 /doc-intro, Excel/JSON 다운로드 가능). REST+JSON, 운영 `https://developer.kbsec.com:32484` 하나뿐(**모의투자 없음**). 토큰 `POST /oauth2/token`은 `{dataHeader:{ipAddr,macAddr}, dataBody:{appKey,appSecret,grantType:"client_credentials"}}`로 **감싸서** 보냄(개발가이드의 평평한 예시는 틀림, 안 감싸면 E021 "앱키로 앱정보 추출 오류"). 응답 토큰도 dataBody 안, 24시간. 호출은 `POST /api/v1/<api코드 소문자>` + dataHeader/dataBody, `Authorization: Bearer`. `.apidocs/`는 받아 둔 문서 샘플(로컬 전용, .gitignore).
+- 키: 발급 2026-12-04, **만료 2027-12-04 → 만료 전 갱신**. `.env`의 `KB_APP_KEY`, `KB_APP_SECRET`. 키는 채팅·카톡에 붙이지 말 것.
+
+## 아직 확인 못 한 것
+- (실서버 장중) 국내 지수 시·고·저는 개장 후 값이 나오는지 (`/api/kr-indices`의 `detail`)
+- (실서버 장중) 08:30~08:50 동시호가 예상체결가가 실제로 나오는지
+- (집 PC 실서버) 미국: DIA 조회·"DIA" 태그(`/api/qqq-debug?symb=DIA&excd=AMS,NYS`), 미국 시세의 시·고·저 필드, 주간거래 코드(BAQ/BAY/BAA), 일봉 `HHDFS76240000` 응답
+- (집 PC) KB: `git pull` 후 `.env`에 KB 키, `/api/kb-raw`와 앱 "KB증권 계좌 불러오기" 동작, 집 IP·MAC 헤더가 통하는지, 펀드 합산 여부, 호출 제한, 계좌번호 지정 방식(여러 계좌일 때)
+- 폰에서: 쓸기 감도, 헤더 카운트다운 글자 폭, KB 카드 창 모양(긴 종목명)
+- 오늘 손익 계산을 증권사 앱과 비교(애프터마켓 기준, 신규 매수분 영향)
 
 (2026-12-03 확인 끝: 최근 체결 내역·매수/매도 색, 호가 코너 패널 전체 — 시·고·저, VI, 상·하한가, 개장 전후 호가 표시)
 
 ## 보류 (확인 대상 아님)
 - 서버를 15:30 이후에 켜거나 공휴일 다음 날에는 정규장 종가 줄이 안 보일 수 있음 (분봉이 당일 것만 제공)
 - ETF·ETN 16~20시 태그를 '지연' 대신 '종가'로 구분하기 (종목 구분 정보 필요, 미구현)
-- 잔고·총자산 연동(보유수량·평단 자동): 주계좌는 KB증권. KIS 주식계좌는 0원이라 검증 불가 → KB 쪽으로 `kb_client.py` 신규 작성 예정(읽기 전용부터, 시세는 계속 KIS). 주문은 PIN·확인창·한도·로그 필수, 키는 집 PC `.env`에만(Render 금지)
-- KB증권 Open API (2026-08 오픈베타, 키 발급 2026-12-04, 만료 2027-12-04 → 만료 전 갱신): 포털 https://openapi.kbsec.com (개발가이드 /guide_b2c, API문서 /doc-intro, 전체 문서 Excel/JSON 다운로드 가능). REST+JSON, 운영 `https://developer.kbsec.com:32484` 하나뿐(**모의투자 환경 없음** → 주문은 실계좌로만 검증 가능, 신중). 토큰 `POST /oauth2/token` — 요청도 `{dataHeader:{ipAddr,macAddr}, dataBody:{appKey, appSecret, grantType: client_credentials}}`로 **감싸서** 보내야 함(개발가이드 페이지의 평평한 예시는 틀림, 안 감싸면 E021 "앱키로 앱정보 추출 오류"), 응답 토큰도 dataBody 안, 유효 24시간(86400s), `Authorization: Bearer`. 호출은 `POST /api/v1/<api코드 소문자>` (예: ssqm1801) + `dataHeader`{ipAddr, macAddr} / `dataBody`. 계좌잔고 API: 보유주식 SSQM1801(수량만), 잔고현황 조회(체결기준/결제기준)=총자산·평가손익·종목별 매입평균가/현재가/평가손익(주식+금융상품+예수금), 예수금내역, 해외주식계좌잔고평가조회 등. 해외주식 API도 있음. `.env`: KB_APP_KEY, KB_APP_SECRET
-- 실서버 확인(2026-12-04, 회사 PC에서도 KB 접속 가능): 토큰·잔고 조회 성공. 국내 10종목 수량이 평가금액/현재가와 일치, 총자산 = 평가금액합계 + D+2 예수금(해외주식 원화환산 포함). 해외주식은 `clsf='외화증권'`·`crncy_cd='USD'` 행으로 옴(앱 목록엔 미반영, 총자산엔 포함). 펀드는 이 응답에 행으로 안 보임(계좌에 없거나 미포함, 미확인)
-- 구현됨(2026-12-04): `kb_client.py`(읽기 전용, 토큰 `.kb_token.json` 캐시, `get_balance`=ssqm2952 체결기준 잔고현황) + `/api/kb-balance`, `/api/kb-raw`(원본 응답 확인용) + 화면 그룹 메뉴 "KB증권 계좌 불러오기"(총자산·보유종목 표시, "관심종목에 반영" 시 수량·평단 갱신, 목록에 없는 종목은 'KB 보유' 그룹으로 추가). 집 PC 실서버에서 첫 호출은 `/api/kb-raw`로 응답 확인할 것 (수량은 hld_q+미결제매수−미결제매도로 계산, 샘플 응답 기준이라 실데이터 검증 필요)
-- KB 미확인: 펀드 계좌가 잔고현황에 잡히는지(설명에 "금융상품" 포함), 요청 헤더의 계좌번호 지정 방식, 호출 제한
+- 주문 기능: 만들게 되면 PIN·확인창·1회 한도·주문 로그 필수, KB는 모의투자가 없어 실계좌로만 검증됨, 키는 집 PC `.env`에만(Render 금지)
+- 미국 종목 보유수량·평단(투자 시작하면), 미국 종목 시세정보(52주 등), KB 해외주식 보유를 앱 목록에 반영
+- 미사용 `/api/search-us` 정리
