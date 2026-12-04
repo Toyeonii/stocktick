@@ -867,7 +867,7 @@ def qqq():
 def kb_balance():
     """내 KB증권 계좌 잔고·총자산·보유종목(수량·평단). 버튼을 눌렀을 때만 조회 (읽기 전용)"""
     if not kb_client.configured():
-        return jsonify({"error": "KB증권 키가 없어요. 이 PC의 .env 에 KB_APP_KEY, KB_APP_SECRET 을 넣어 주세요."}), 503
+        return jsonify({"error": "KB증권 키가 없어요. 이 PC의 .env 에 KB_APP_KEY, KB_APP_SECRET 을 넣어 주세요. (계좌가 여러 개면 KB_APP_KEY_2 ... 로 이어서)"}), 503
     try:
         return jsonify(kb_client.get_balance(force=request.args.get("force") == "1"))
     except Exception as e:
@@ -877,11 +877,11 @@ def kb_balance():
 
 @app.route("/api/kb-raw")
 def kb_raw():
-    """[확인용] KB 잔고 응답 원본 (펀드 등 금융상품이 포함되는지 볼 때). 데모 모드에서는 쓸 수 없음"""
+    """[확인용] KB 잔고 응답 원본 (?acc=1,2 ... 계좌 순서). 데모 모드에서는 쓸 수 없음"""
     if MOCK:
         return jsonify({"error": "데모 모드에서는 KB에 접속하지 않아요"}), 400
     try:
-        return jsonify(kb_client.get_balance_raw())
+        return jsonify(kb_client.get_balance_raw(request.args.get("acc", "1")))
     except Exception as e:
         return jsonify({"error": str(e)}), 502
 

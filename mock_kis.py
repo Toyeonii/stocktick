@@ -708,19 +708,25 @@ def block_outbound():
 
 
 def get_kb_balance(force=False):
-    """데모: KB 잔고 모양의 가상 값 (보유종목 중 일부는 평단·수량이 목록과 다르고, 목록에 없는 종목도 하나 넣음)"""
-    rows = [("005930", "삼성전자", 46, 176200, 182500), ("005935", "삼성전자우", 103, 98000, 101500),
-            ("009150", "삼성전기", 25, 110000, 128000), ("000660", "SK하이닉스", 7, 905000, 868000)]
-    holdings, cost, val = [], 0, 0
-    for code, name, qty, avg, price in rows:
-        c, v = qty * avg, qty * price
-        cost += c; val += v
-        holdings.append({"code": code, "name": name, "kind": "현금", "qty": qty, "avg": float(avg), "price": float(price),
-                         "val": float(v), "pnl": float(v - c), "rate": round((v / c - 1) * 100, 2)})
-    cash = 1_250_000
-    return {"total": float(val + cash), "stock_val": float(val), "cost": float(cost), "pnl": float(val - cost),
-            "rate": round((val / cost - 1) * 100, 2), "cash": float(cash), "cash_d2": float(cash), "withdrawable": float(cash),
-            "holdings": holdings, "others": 0, "fetched_at": int(time.time())}
+    """데모: KB 잔고 모양의 가상 값 (계좌 2개를 합침: 삼성전자는 두 계좌에 나뉘어 있고, 목록에 없는 종목도 하나 넣음)"""
+    import kb_client
+
+    def acct(rows, cash):
+        hs, cost, val = [], 0, 0
+        for code, name, qty, avg, price in rows:
+            c, v = qty * avg, qty * price
+            cost += c; val += v
+            hs.append({"code": code, "name": name, "kind": "현금", "qty": qty, "avg": float(avg), "price": float(price),
+                       "val": float(v), "pnl": float(v - c), "rate": round((v / c - 1) * 100, 2)})
+        return {"total": float(val + cash), "stock_val": float(val), "cost": float(cost), "pnl": float(val - cost), "rate": round((val / cost - 1) * 100, 2) if cost else 0.0,
+                "cash": float(cash), "cash_d2": float(cash), "withdrawable": float(cash), "holdings": hs, "others": 0}
+
+    a = acct([("005930", "삼성전자", 30, 175000, 182500), ("005935", "삼성전자우", 103, 98000, 101500),
+              ("009150", "삼성전기", 25, 110000, 128000)], 850_000)
+    b = acct([("005930", "삼성전자", 16, 179000, 182500), ("000660", "SK하이닉스", 7, 905000, 868000)], 400_000)
+    data = kb_client.merge_accounts([("위탁", a), ("연금", b)])
+    data["fetched_at"] = int(time.time())
+    return data
 
 
 def install(kc):

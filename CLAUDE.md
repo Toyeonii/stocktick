@@ -6,7 +6,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 ## 환경
 - 집 PC `C:\stocktick`: 실서버(KIS 키 있음). 폰은 Tailscale `http://100.68.30.55:5000`으로 접속 (집 PC 서버가 켜져 있어야 함).
 - 회사 PC: KIS는 막혀서 시세는 데모만 (`StockTick데모.bat`, 가상 시세). KB 서버는 접속됨 → KB 잔고는 회사에서도 실제 호출로 확인 가능.
-- `.env`는 git에 안 올라가므로 PC마다 따로 둔다 (KIS_*, KB_*). 집 PC `.env`에 KB 키 두 줄이 있어야 KB 기능이 동작.
+- `.env`는 git에 안 올라가므로 PC마다 따로 둔다 (KIS_*, KB_*). 집 PC `.env`에 KB 키가 있어야 KB 기능이 동작(두 번째 계좌 키는 `_2` 이름으로).
 - 데모 모드: `STOCKTICK_MOCK=1`, 시세는 `mock_kis.py`. 서버 쪽 변경은 `kis_client.py`와 `mock_kis.py`를 같이 맞출 것.
 - 배포: Render(`render.yaml`), 비밀값은 `.env`(커밋 금지).
 
@@ -43,7 +43,8 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 ## KB증권 연동 (읽기 전용 잔고·총자산, 2026-12-04 구현)
 - 주계좌는 KB증권. 시세는 계속 KIS, KB는 잔고·총자산·보유종목(수량·평단)만. 주문 기능은 만들지 않음.
 - 화면: 그룹 옆 `⋯` 메뉴 → "KB증권 계좌 불러오기" 카드 창(총자산 카드 + 종목별 카드, 신규·갱신·동일 표시). "관심종목에 반영" 시 같은 코드는 수량·평단만 갱신, 목록에 없는 국내 종목은 'KB 보유' 그룹에 추가, 해외주식은 총자산에만 포함, KB에 없는 종목은 건드리지 않음.
-- 코드: `kb_client.py`(토큰 `.kb_token.json` 캐시, `get_balance` = `ssqm2952` 체결기준 잔고현황, 10초 캐시), `app.py`의 `/api/kb-balance`, `/api/kb-raw`(원본 응답, 확인용), 데모는 `mock_kis.get_kb_balance`.
+- 코드: `kb_client.py`(계좌별 토큰을 `.kb_token.json`에 캐시, `get_balance` = 계좌마다 `ssqm2952` 체결기준 잔고현황을 불러와 `merge_accounts`로 합산, 10초 캐시), `app.py`의 `/api/kb-balance`, `/api/kb-raw?acc=1`(원본 응답, 확인용), 데모는 `mock_kis.get_kb_balance`(2계좌 합산 예시).
+- **여러 계좌**: KB는 계좌마다 App Key를 따로 발급(요청에 계좌번호 칸이 없고 키가 계좌를 정함). `.env`에 `KB_APP_KEY`/`KB_APP_SECRET`/`KB_NAME`, 두 번째부터 `_2`, `_3` … (최대 5). 화면은 위에 총자산(합산) 카드, 아래에 **계좌별 섹션**(계좌 이름·총자산·손익 + 그 계좌의 종목 카드, 종목은 합치지 않고 계좌마다 따로)이고, 맨 아래 '관심종목에 반영될 내용' 미리보기에서만 계좌를 합산(수량 합, 평단은 매입금액 기준 가중평균 — 관심종목은 종목당 한 칸이라서). 계좌가 하나면 카드에 신규·갱신·동일 표시. 한 계좌만 실패하면 나머지만 합치고 창에 경고, 전부 실패하면 오류. 사용자는 계좌 2개(삼성전자만 겹침, 현대차는 두 번째 계좌에만 있음).
 - 실서버 확인(회사 PC): 토큰·잔고 성공. 국내 10종목 수량 = 평가금액/현재가와 일치(수량 = hld_q + 미결제매수 − 미결제매도), 총자산(nt_asts_val_amt) = 평가금액합계 + D+2 예수금. 해외주식은 `clsf='외화증권'`, `crncy_cd='USD'` 행. 펀드는 KB가 아니라 한국투자증권 계좌에 있음(KB 응답에 펀드 행이 없는 건 정상).
 - API 규칙: 포털 https://openapi.kbsec.com (개발가이드 /guide_b2c, API문서 /doc-intro, Excel/JSON 다운로드 가능). REST+JSON, 운영 `https://developer.kbsec.com:32484` 하나뿐(**모의투자 없음**). 토큰 `POST /oauth2/token`은 `{dataHeader:{ipAddr,macAddr}, dataBody:{appKey,appSecret,grantType:"client_credentials"}}`로 **감싸서** 보냄(개발가이드의 평평한 예시는 틀림, 안 감싸면 E021 "앱키로 앱정보 추출 오류"). 응답 토큰도 dataBody 안, 24시간. 호출은 `POST /api/v1/<api코드 소문자>` + dataHeader/dataBody, `Authorization: Bearer`. `.apidocs/`는 받아 둔 문서 샘플(로컬 전용, .gitignore).
 - 키: 발급 2026-12-04, **만료 2027-12-04 → 만료 전 갱신**. `.env`의 `KB_APP_KEY`, `KB_APP_SECRET`. 키는 채팅·카톡에 붙이지 말 것.
@@ -53,6 +54,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - (실서버 장중) 08:30~08:50 동시호가 예상체결가가 실제로 나오는지
 - (실서버 16~20시) ETF·ETN 종목(예: KODEX 200)에 '종가' 태그가 뜨고 일반 종목은 '지연' 그대로인지
 - (집 PC 실서버) 미국: DIA 조회·"DIA" 태그(`/api/qqq-debug?symb=DIA&excd=AMS,NYS`), 미국 시세의 시·고·저 필드, 주간거래 코드(BAQ/BAY/BAA), 일봉 `HHDFS76240000` 응답
+- (두 번째 계좌) `.env`에 `KB_APP_KEY_2`/`KB_APP_SECRET_2`/`KB_NAME_2` 넣고 `/api/kb-raw?acc=2`와 앱 합산 결과(삼성전자 수량·평단 합산, 현대차 표시)가 맞는지 — 합산 코드는 단위 테스트와 데모로만 확인됨
 - (집 PC) KB: `git pull` 후 `.env`에 KB 키, `/api/kb-raw`와 앱 "KB증권 계좌 불러오기" 동작, 집 IP·MAC 헤더가 통하는지, 호출 제한, 계좌번호 지정 방식(여러 계좌일 때)
 - 폰에서: 쓸기 감도, 헤더 카운트다운 글자 폭, KB 카드 창 모양(긴 종목명)
 - 오늘 손익 계산을 증권사 앱과 비교(애프터마켓 기준, 신규 매수분 영향)

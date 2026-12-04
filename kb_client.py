@@ -1,8 +1,10 @@
-"""KB증권 Open API 클라이언트 (읽기 전용: 잔고·총자산 조회).
+"""KB증권 Open API 클라이언트 (읽기 전용: 잔고·총자산 조회, 여러 계좌 합산).
 
 - 시세는 계속 kis_client(한국투자증권)가 맡고, 이 파일은 내 KB 계좌의 보유종목·평단·총자산만 가져옴
 - 주문 기능은 일부러 넣지 않음 (KB는 모의투자 환경이 없어서 실계좌로만 확인 가능)
-- 인증: POST /oauth2/token (client_credentials, 유효 24시간) -> Authorization: Bearer
+- KB는 계좌마다 App Key를 따로 발급함 (요청에 계좌번호 칸이 없고 키가 계좌를 정함)
+  -> .env 에 KB_APP_KEY/KB_APP_SECRET (+ 선택 KB_NAME), 계좌가 더 있으면 _2, _3 ... 로 이어서 넣음
+- 인증: POST /oauth2/token (client_credentials, 유효 24시간) -> Authorization: Bearer (계좌마다 토큰 따로)
 - 잔고: POST /api/v1/ssqm2952 (잔고현황 조회, 체결기준) — 주식·금융상품·예수금 합산 총자산
 - 문서: https://openapi.kbsec.com (개발가이드 /guide_b2c, API문서 /doc-intro)
 """
@@ -18,76 +20,59 @@ import requests
 from paths import app_path
 
 BASE = "https://developer.kbsec.com:32484"
-APP_KEY = os.environ.get("KB_APP_KEY", "")
-APP_SECRET = os.environ.get("KB_APP_SECRET", "")
 TOKEN_FILE = app_path(".kb_token.json")
 BALANCE_TTL = 10          # 초: 버튼을 연타해도 KB로는 10초에 한 번만 조회
+MAX_ACCOUNTS = 5
 _TIMEOUT = 10
 
+
+def _load_accounts():
+    """.env 의 KB_APP_KEY[_N] / KB_APP_SECRET[_N] / KB_NAME[_N] -> [{id, name, key, secret}]"""
+    accs = []
+    for i in range(1, MAX_ACCOUNTS + 1):
+        suf = "" if i == 1 else f"_{i}"
+        key, sec = os.environ.get(f"KB_APP_KEY{suf}", "").strip(), os.environ.get(f"KB_APP_SECRET{suf}", "").strip()
+        if key and sec:
+            accs.append({"id": str(i), "name": os.environ.get(f"KB_NAME{suf}", "").strip() or f"계좌{i}", "key": key, "secret": sec})
+    return accs
+
+
+ACCOUNTS = _load_accounts()
+
 _lock = threading.Lock()
-_token = {"token": None, "expires_at": 0}
-_token_fail = {"at": 0.0, "msg": None}
-_file_checked = False
+_tokens = {}              # 계좌 id -> {"token", "expires_at"}
+_token_fail = {}          # 계좌 id -> {"at", "msg"}
+_file_loaded = False
 _cache = {"data": None, "at": 0.0}
 
 
 def configured():
-    return bool(APP_KEY and APP_SECRET)
+    return bool(ACCOUNTS)
 
 
 def _load_token_file():
+    """저장된 토큰 불러오기. 키가 바뀐 계좌의 토큰은 버림. 예전 형식(계좌 1개)도 읽음"""
     try:
         with open(TOKEN_FILE, "r", encoding="utf-8") as f:
             d = json.load(f)
-        if d.get("key") == APP_KEY[:6]:           # 다른 키로 받은 토큰이면 버림
-            _token["token"], _token["expires_at"] = d["token"], d["expires_at"]
     except Exception:
-        pass
+        return
+    if "token" in d:                                   # 예전 형식: 계좌 1개짜리
+        d = {"1": d}
+    for acc in ACCOUNTS:
+        t = d.get(acc["id"]) or {}
+        if t.get("token") and t.get("key") == acc["key"][:6]:
+            _tokens[acc["id"]] = {"token": t["token"], "expires_at": t["expires_at"]}
 
 
 def _save_token_file():
     try:
+        data = {a["id"]: {"token": _tokens[a["id"]]["token"], "expires_at": _tokens[a["id"]]["expires_at"], "key": a["key"][:6]}
+                for a in ACCOUNTS if a["id"] in _tokens}
         with open(TOKEN_FILE, "w", encoding="utf-8") as f:
-            json.dump({"token": _token["token"], "expires_at": _token["expires_at"], "key": APP_KEY[:6]}, f)
+            json.dump(data, f)
     except Exception as e:
         print(f"[KB] 토큰 파일 저장 실패: {e}", flush=True)
-
-
-def _get_token():
-    global _file_checked
-    with _lock:
-        now = time.time()
-        if _token["token"] and now < _token["expires_at"] - 60:
-            return _token["token"]
-        if not _file_checked:
-            _file_checked = True
-            _load_token_file()
-            if _token["token"] and now < _token["expires_at"] - 60:
-                return _token["token"]
-        wait = 30 - (now - _token_fail["at"])     # 실패 직후 연속 재시도로 발급 제한에 걸리지 않게
-        if wait > 0 and _token_fail["msg"]:
-            raise RuntimeError(f"KB 토큰 발급이 실패했어요. {int(wait)}초 후 다시 시도해요 ({_token_fail['msg']})")
-        ip, mac = _client_ids()   # 포털 샘플(token.json)처럼 dataHeader/dataBody로 감싸서 보냄
-        resp = requests.post(f"{BASE}/oauth2/token",
-                             json={"dataHeader": {"ipAddr": ip, "macAddr": mac},
-                                   "dataBody": {"appKey": APP_KEY, "appSecret": APP_SECRET, "grantType": "client_credentials"}},
-                             timeout=_TIMEOUT)
-        try:
-            data = resp.json()
-        except Exception:
-            data = {}
-        data = data.get("dataBody") or data     # 응답도 dataBody 안에 들어 있음 (감싸지 않은 응답이면 그대로)
-        if resp.status_code != 200 or not data.get("access_token"):
-            _token_fail["at"] = now
-            _token_fail["msg"] = f"HTTP {resp.status_code} {resp.text[:200]}"
-            print(f"[KB] 토큰 발급 실패: {_token_fail['msg']}", flush=True)
-            raise RuntimeError(f"KB 토큰 발급 실패 ({_token_fail['msg']})")
-        _token["token"] = data["access_token"]
-        _token["expires_at"] = now + int(data.get("expires_in", 86400))
-        _token_fail["msg"] = None
-        _save_token_file()
-        print("[KB] access token 발급/갱신 완료", flush=True)
-        return _token["token"]
 
 
 def _client_ids():
@@ -103,12 +88,51 @@ def _client_ids():
     return ip, mac
 
 
-def _call(api, body):
+def _get_token(acc):
+    global _file_loaded
+    with _lock:
+        now = time.time()
+        t = _tokens.get(acc["id"])
+        if t and now < t["expires_at"] - 60:
+            return t["token"]
+        if not _file_loaded:
+            _file_loaded = True
+            _load_token_file()
+            t = _tokens.get(acc["id"])
+            if t and now < t["expires_at"] - 60:
+                return t["token"]
+        fail = _token_fail.get(acc["id"]) or {}
+        wait = 30 - (now - fail.get("at", 0))      # 실패 직후 연속 재시도로 발급 제한에 걸리지 않게
+        if wait > 0 and fail.get("msg"):
+            raise RuntimeError(f"KB 토큰 발급이 실패했어요. {int(wait)}초 후 다시 시도해요 ({fail['msg']})")
+        ip, mac = _client_ids()   # 포털 샘플(token.json)처럼 dataHeader/dataBody로 감싸서 보냄
+        resp = requests.post(f"{BASE}/oauth2/token",
+                             json={"dataHeader": {"ipAddr": ip, "macAddr": mac},
+                                   "dataBody": {"appKey": acc["key"], "appSecret": acc["secret"], "grantType": "client_credentials"}},
+                             timeout=_TIMEOUT)
+        try:
+            data = resp.json()
+        except Exception:
+            data = {}
+        data = data.get("dataBody") or data     # 응답도 dataBody 안에 들어 있음 (감싸지 않은 응답이면 그대로)
+        if resp.status_code != 200 or not data.get("access_token"):
+            msg = f"HTTP {resp.status_code} {resp.text[:200]}"
+            _token_fail[acc["id"]] = {"at": now, "msg": msg}
+            print(f"[KB] 토큰 발급 실패 ({acc['name']}): {msg}", flush=True)
+            raise RuntimeError(f"KB 토큰 발급 실패 ({msg})")
+        _tokens[acc["id"]] = {"token": data["access_token"], "expires_at": now + int(data.get("expires_in", 86400))}
+        _token_fail.pop(acc["id"], None)
+        _save_token_file()
+        print(f"[KB] access token 발급/갱신 완료 ({acc['name']})", flush=True)
+        return _tokens[acc["id"]]["token"]
+
+
+def _call(acc, api, body):
     """KB API 1회 호출 -> dataBody. 실패하면 RuntimeError"""
     ip, mac = _client_ids()
     payload = {"dataHeader": {"ipAddr": ip, "macAddr": mac}, "dataBody": body}
     resp = requests.post(f"{BASE}/api/v1/{api}", json=payload,
-                         headers={"Authorization": f"Bearer {_get_token()}", "Content-Type": "application/json"},
+                         headers={"Authorization": f"Bearer {_get_token(acc)}", "Content-Type": "application/json"},
                          timeout=_TIMEOUT)
     try:
         data = resp.json()
@@ -138,7 +162,7 @@ def _code(c):
 
 
 def parse_balance(body):
-    """잔고현황 응답(dataBody) -> 화면용 값. 국내 종목만 holdings에 담고, 그 밖의 행은 others로 센다"""
+    """계좌 1개의 잔고현황 응답(dataBody) -> 화면용 값. 국내 종목만 holdings에 담고, 그 밖의 행은 others로 센다"""
     holdings, others = [], 0
     for r in body.get("Record1") or []:
         code = _code(r.get("is_cd"))
@@ -166,21 +190,66 @@ def parse_balance(body):
     }
 
 
+_SUM_KEYS = ("total", "stock_val", "cost", "pnl", "cash", "cash_d2", "withdrawable", "others")
+
+
+def merge_accounts(parts, errors=None):
+    """[(계좌 이름, parse_balance 결과), ...] -> 계좌를 합친 값.
+    합계는 더하고, 같은 종목은 수량을 더하고 평단은 매입금액 기준 가중평균. 종목마다 계좌별 수량·평단(accs)을 남김"""
+    out = {k: sum(p[k] for _, p in parts) for k in _SUM_KEYS}
+    out["rate"] = round(out["pnl"] / out["cost"] * 100, 2) if out["cost"] > 0 else 0.0
+    merged = {}
+    for name, p in parts:
+        for h in p["holdings"]:
+            m = merged.setdefault(h["code"], {"code": h["code"], "name": h["name"], "kind": h["kind"], "qty": 0, "cost": 0.0,
+                                              "price": h["price"], "val": 0.0, "pnl": 0.0, "accs": []})
+            m["qty"] += h["qty"]
+            m["cost"] += h["qty"] * h["avg"]
+            m["val"] += h["val"]
+            m["pnl"] += h["pnl"]
+            m["price"] = h["price"] or m["price"]
+            m["accs"].append({"name": name, "qty": h["qty"], "avg": h["avg"]})
+    holdings = []
+    for m in merged.values():
+        cost = m.pop("cost")
+        m["avg"] = round(cost / m["qty"], 2) if m["qty"] else 0.0
+        m["rate"] = round(m["pnl"] / cost * 100, 2) if cost > 0 else 0.0
+        holdings.append(m)
+    out["holdings"] = holdings
+    out["accounts"] = [{"name": n, "total": p["total"], "stock_val": p["stock_val"], "cost": p["cost"], "pnl": p["pnl"], "rate": p["rate"],
+                        "cash_d2": p["cash_d2"], "count": len(p["holdings"]), "holdings": p["holdings"]} for n, p in parts]   # 화면에서 계좌별로 보여줌
+    out["errors"] = errors or []
+    return out
+
+
 def get_balance(force=False):
-    """내 KB 계좌 잔고 -> parse_balance 결과 + fetched_at. 10초 캐시"""
+    """내 KB 계좌들의 잔고를 합친 값 + fetched_at. 10초 캐시.
+    한 계좌만 실패하면 나머지만 합치고 errors 에 실패한 계좌를 알림 (전부 실패하면 오류)"""
     now = time.time()
     if not force and _cache["data"] and now - _cache["at"] < BALANCE_TTL:
         return _cache["data"]
     if not configured():
         raise RuntimeError("KB_APP_KEY / KB_APP_SECRET 이 .env 에 없어요")
-    data = parse_balance(_call("ssqm2952", {"excg_mktpr_ccd": "A"}))   # A: 통합시세 (K: KRX, N: NXT)
+    parts, errors = [], []
+    for acc in ACCOUNTS:
+        try:
+            parts.append((acc["name"], parse_balance(_call(acc, "ssqm2952", {"excg_mktpr_ccd": "A"}))))   # A: 통합시세 (K: KRX, N: NXT)
+        except Exception as e:
+            print(f"[KB] {acc['name']} 잔고 조회 실패: {type(e).__name__}: {e}", flush=True)
+            errors.append({"name": acc["name"], "error": str(e)})
+    if not parts:
+        raise RuntimeError("; ".join(f"{e['name']}: {e['error']}" for e in errors))
+    data = merge_accounts(parts, errors)
     data["fetched_at"] = int(now)
     _cache["data"], _cache["at"] = data, now
     return data
 
 
-def get_balance_raw():
-    """진단용: KB가 준 응답 그대로 (펀드 등 금융상품이 포함되는지 확인할 때)"""
+def get_balance_raw(acc_id="1"):
+    """진단용: KB가 준 응답 그대로 (acc_id: 1, 2 ... 계좌 순서)"""
     if not configured():
         raise RuntimeError("KB_APP_KEY / KB_APP_SECRET 이 .env 에 없어요")
-    return _call("ssqm2952", {"excg_mktpr_ccd": "A"})
+    acc = next((a for a in ACCOUNTS if a["id"] == str(acc_id)), None)
+    if not acc:
+        raise RuntimeError(f"{acc_id}번 계좌 키가 .env 에 없어요 (있는 계좌: {', '.join(a['id'] for a in ACCOUNTS)})")
+    return _call(acc, "ssqm2952", {"excg_mktpr_ccd": "A"})

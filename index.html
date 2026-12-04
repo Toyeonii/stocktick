@@ -507,6 +507,15 @@
   .kb-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
   .kb-stats .lb { display: block; font-size: 11px; }
   .kb-stats b { display: block; margin-top: 2px; font-size: 13px; white-space: nowrap; }
+  .kb-acc-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 16px 2px 6px; padding-bottom: 5px; border-bottom: 2px solid var(--gold); color: var(--text); font-size: 13px; }
+  .kb-acc-h b { font-size: 15px; }
+  .kb-acc-h span { font-size: 12px; color: var(--dim); text-align: right; }
+  .kb-acc-h i { font-style: normal; font-weight: 700; } .kb-acc-h i.up { color: var(--up); } .kb-acc-h i.down { color: var(--down); }
+  .kb-prev { margin-top: 14px; padding: 10px 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--gold); color: var(--text); font-size: 12px; }
+  .kb-prev .lb { margin-bottom: 4px; color: var(--gold); font-weight: 700; }
+  .kb-prev div + div { margin-top: 3px; } .kb-prev small { color: var(--faint); }
+  .kb-warn { margin-bottom: 10px; padding: 8px 10px; border-radius: 10px; font-size: 12px; color: var(--up); background: var(--raised); border: 1px solid var(--up); }
+  .kb-card2 .kb-a { margin-top: 3px; font-size: 12px; color: var(--faint); }
   .kb-sec { margin: 14px 2px 6px; font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; }
   .kb-cards { display: grid; gap: 8px; }
   .kb-card2 { padding: 11px 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); color: var(--text); }
@@ -1966,27 +1975,45 @@ async function openKb() {
   } catch (e) { $("kbBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
 function renderKb() {
-  const d = kbData, p = kbPlan(), won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`;
-  const hero = `<div class="kb-hero num"><div class="lb">총자산</div><div class="tot">${fmtKrw(d.total)}<small>원</small></div>
+  const d = kbData, p = kbPlan(), won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`, multi = (d.accounts || []).length > 1;
+  const hero = `<div class="kb-hero num"><div class="lb">${multi ? "총자산 (계좌 합산)" : "총자산"}</div><div class="tot">${fmtKrw(d.total)}<small>원</small></div>
     <span class="kb-chip ${pnlCls(d.pnl)}">평가손익 ${signed(d.pnl, fmtKrw)}원 (${pct(d.rate)})</span>
     <div class="kb-stats"><div><span class="lb">주식 평가</span><b>${fmtKrw(d.stock_val)}</b></div>
       <div><span class="lb">매입금액</span><b>${fmtKrw(d.cost)}</b></div><div><span class="lb">예수금(D+2)</span><b>${fmtKrw(d.cash_d2)}</b></div></div></div>`;
+  const warn = (d.errors || []).length ? `<div class="kb-warn">${d.errors.map(e => `${esc(e.name)} 조회 실패: ${esc(e.error)}`).join("<br>")}<br>실패한 계좌는 합계에서 빠져 있어요.</div>` : "";
   const badge = { new: `<span class="kb-badge new">신규</span>`, upd: `<span class="kb-badge upd">갱신</span>`, same: `<span class="kb-badge">동일</span>` };
-  const cards = [...d.holdings].sort((a, b) => b.val - a.val).map(h => {
-    const f = p.info.get(h.code), avg = Math.round(h.avg * 100) / 100, c = pnlCls(h.pnl);
-    const chg = f.st === "upd" ? `<div class="kb-c num">앱 값 ${f.q0 ? fmtNum(f.q0) + "주" : "없음"}${f.a0 ? " · " + fmtNum(f.a0) + "원" : ""} → ${fmtNum(h.qty)}주 · ${fmtNum(avg)}원</div>`
+  // 종목 카드. f(앱에 반영했을 때의 상태)는 계좌가 하나일 때만 카드에 붙이고, 여러 계좌면 아래 '반영 미리보기'에서 합산 기준으로 보여줌
+  const card = (h, f) => {
+    const avg = Math.round(h.avg * 100) / 100, c = pnlCls(h.pnl);
+    const chg = !f ? "" : f.st === "upd" ? `<div class="kb-c num">앱 값 ${f.q0 ? fmtNum(f.q0) + "주" : "없음"}${f.a0 ? " · " + fmtNum(f.a0) + "원" : ""} → ${fmtNum(h.qty)}주 · ${fmtNum(avg)}원</div>`
       : f.st === "new" ? `<div class="kb-c num">'${KB_GROUP}' 그룹에 새로 담겨요</div>` : "";
-    return `<div class="kb-card2 num"><div class="kb-t"><span class="kb-nm">${esc(h.name)}<small>${esc(h.code)}</small></span>${badge[f.st]}</div>
+    return `<div class="kb-card2 num"><div class="kb-t"><span class="kb-nm">${esc(h.name)}<small>${esc(h.code)}</small></span>${f ? badge[f.st] : ""}</div>
       <div class="kb-m"><span class="kb-q">${fmtNum(h.qty)}주 · ${won(h.val)}</span><span class="kb-p ${c}">${pct(h.rate)}<small>${signed(h.pnl, fmtKrw)}원</small></span></div>
       <div class="kb-l">평단 ${fmtNum(avg)} · 현재가 ${fmtNum(h.price)}</div>${chg}</div>`;
-  }).join("");
+  };
+  const byVal = (a, b) => b.val - a.val;
+  let list;
+  if (multi) {   // 계좌별로 나눠서: 계좌 이름 + 그 계좌 총자산·손익, 아래에 그 계좌의 종목 카드
+    list = d.accounts.map(a => `<div class="kb-acc-h"><b>${esc(a.name)}</b><span class="num">${won(a.total)} · <i class="${pnlCls(a.pnl)}">${signed(a.pnl, fmtKrw)}원 (${pct(a.rate)})</i></span></div>
+      <div class="kb-cards">${[...a.holdings].sort(byVal).map(h => card(h)).join("") || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>`).join("");
+  } else {
+    list = `<div class="kb-sec"><span>보유종목 ${d.holdings.length}개 · 평가금액순</span><span>${p.same.length}개 동일</span></div>
+      <div class="kb-cards">${[...d.holdings].sort(byVal).map(h => card(h, p.info.get(h.code))).join("") || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>`;
+  }
+  let prev = "";
+  if (multi && (p.upd.length || p.add.length)) {   // 관심종목은 종목당 한 칸이라, 반영할 때는 계좌를 합산한 값이 들어감
+    const lines = [...p.upd, ...p.add].map(h => {
+      const f = p.info.get(h.code), avg = Math.round(h.avg * 100) / 100, who = h.accs.map(a => esc(a.name)).join("+");
+      return f.st === "new" ? `<div><b>${esc(h.name)}</b> 새로 담기 · ${fmtNum(h.qty)}주 · ${fmtNum(avg)}원 <small>(${who})</small></div>`
+        : `<div><b>${esc(h.name)}</b> ${f.q0 ? fmtNum(f.q0) + "주" : "없음"}${f.a0 ? " · " + fmtNum(f.a0) + "원" : ""} → ${fmtNum(h.qty)}주 · ${fmtNum(avg)}원 <small>(${who}${h.accs.length > 1 ? " 합산" : ""})</small></div>`;
+    }).join("");
+    prev = `<div class="kb-prev"><div class="lb">관심종목에 반영될 내용 (계좌를 합친 값)</div>${lines}</div>`;
+  }
   const parts = [];
   if (p.upd.length) parts.push(`${p.upd.length}종목 수량·평단 갱신`);
   if (p.add.length) parts.push(`${p.add.length}종목 '${KB_GROUP}' 그룹에 새로 담기`);
   const note = d.others ? `국내 주식이 아닌 ${d.others}건(해외·기타 상품)은 총자산에만 포함돼요. ` : "";
-  $("kbBody").innerHTML = hero + `<div class="kb-sec"><span>보유종목 ${d.holdings.length}개 · 평가금액순</span><span>${p.same.length}개 동일</span></div>
-    <div class="kb-cards">${cards || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>
-    <div class="kb-note">${note}${parts.length ? "반영하면: " + parts.join(", ") + "." : "관심종목 값이 이미 모두 같아요."}</div>`;
+  $("kbBody").innerHTML = warn + hero + list + prev + `<div class="kb-note">${note}${parts.length ? "반영하면: " + parts.join(", ") + "." : "관심종목 값이 이미 모두 같아요."}</div>`;
   const can = p.upd.length || p.add.length;   // 반영할 게 없으면 버튼을 숨기지 않고 흐리게 보여줌
   $("kbApply").hidden = false; $("kbApply").disabled = !can; $("kbApply").textContent = can ? "관심종목에 반영" : "반영할 것 없음";
 }
