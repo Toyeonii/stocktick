@@ -397,7 +397,14 @@
   }
   .d-close:hover { color: var(--text); }
 
-  .d-quote { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; margin: 14px 0 18px; }
+  .d-quote { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 14px 0 18px; }
+  .q-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
+  .q-tools { display: flex; gap: 6px; flex: none; align-self: flex-start; margin-top: 2px; }   /* 가격 줄 오른쪽 끝에, 가격 글자 높이에 맞춰 붙임 (아래 줄이 늘어나도 따라 내려가지 않게) */
+  .q-tool { position: relative; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; color: var(--dim); background: var(--raised); border: 1px solid transparent; border-radius: 10px; cursor: pointer; }
+  .q-tool:hover { color: var(--text); border-color: var(--line); }
+  .q-tool.on { color: var(--gold); border-color: var(--gold); }
+  .q-tool.on::after { content: ""; position: absolute; top: 5px; right: 5px; width: 6px; height: 6px; border-radius: 50%; background: var(--gold); }   /* 알림이 설정돼 있으면 점 표시 */
+  .detail-body.index-mode .q-tools { display: none; }
   .d-price { font-size: 36px; font-weight: 800; letter-spacing: -0.03em; line-height: 1; }
   .pill.big { font-size: 13.5px; padding: 4px 9px; border-radius: 8px; }
   .d-quote:has(~ .nxt-line:not([hidden])) { margin-bottom: 14px; }   /* 큰 가격의 쉼표 아랫부분과 겹치지 않게 */
@@ -490,10 +497,6 @@
   .hold-actions .danger { background: none; color: var(--up); padding-left: 0; }
 
   /* 평단 계산 창 (보유 입력 창과 같은 틀) */
-  .calc-btn { align-self: center; padding: 5px 10px; font-size: 12px; font-weight: 700; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 8px; cursor: pointer; }
-  .calc-btn:hover { border-color: var(--gold); }
-  .detail-body.index-mode .calc-btn { display: none; }
-  .calc-btn.on { color: var(--gold); border-color: var(--gold); }
   .alert-toasts { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); z-index: 120; display: flex; flex-direction: column; gap: 8px; width: min(420px, calc(100vw - 24px)); }
   .alert-toast { display: flex; align-items: center; gap: 10px; padding: 12px 14px; background: var(--raised); border: 1px solid var(--gold); border-radius: 12px; box-shadow: 0 8px 28px rgba(0, 0, 0, .5); font-size: 14px; }
   .alert-toast .tx { flex: 1; line-height: 1.45; }
@@ -1033,11 +1036,19 @@
       </div>
 
       <div class="d-quote">
-        <span id="dPrice" class="d-price num">-</span>
-        <span id="dChange" class="pill big flat num">-</span>
-        <span id="liveTag" class="live-tag" hidden>실시간</span>
-        <button id="calcBtn" class="calc-btn" type="button" title="추가 매수했을 때 평균 매입단가를 계산해요">평단계산</button>
-        <button id="alertBtn" class="calc-btn" type="button" title="목표가·손절가에 닿으면 화면에 알려줘요">알림</button>
+        <div class="q-main">
+          <span id="dPrice" class="d-price num">-</span>
+          <span id="dChange" class="pill big flat num">-</span>
+          <span id="liveTag" class="live-tag" hidden>실시간</span>
+        </div>
+        <div class="q-tools">
+          <button id="calcBtn" class="q-tool" type="button" aria-label="평단 계산" title="평단 계산: 추가 매수했을 때 평균 매입단가를 계산해요">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="2.5" width="14" height="19" rx="2.5"/><path d="M8.5 7h7"/><path d="M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 16h.01M12 16h.01M15.5 16h.01"/></svg>
+          </button>
+          <button id="alertBtn" class="q-tool" type="button" aria-label="가격 알림" title="가격 알림: 목표가·손절가에 닿으면 화면에 알려줘요">
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>
+          </button>
+        </div>
       </div>
       <div class="nxt-line num" id="rcLine" hidden>
         <span class="nxt-tag reg">KRX</span><span>정규장 종가</span>
@@ -1955,7 +1966,7 @@ function paintAlertBtn() {
   const it = chartState && chartState.kind !== "index" ? alertItem(chartState.code) : null;
   const on = !!(it && (it.alertUp > 0 || it.alertDown > 0));
   $("alertBtn").classList.toggle("on", on);
-  $("alertBtn").textContent = on ? "알림 ●" : "알림";
+  $("alertBtn").title = on ? "가격 알림 (설정됨): 목표가·손절가에 닿으면 화면에 알려줘요" : "가격 알림: 목표가·손절가에 닿으면 화면에 알려줘요";
 }
 function openAlert() {
   if (!chartState || chartState.kind === "index") return;
