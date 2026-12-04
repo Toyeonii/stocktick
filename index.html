@@ -2107,30 +2107,76 @@ function updateDetailNav() {
   $("dPrev").disabled = $("dkPrev").disabled = idx === 0;
   $("dNext").disabled = $("dkNext").disabled = idx === watchlist.length - 1;
 }
-function stepStock(dir) {   // dir: +1 다음 종목, -1 이전 종목 (목록 순서대로, 끝에서는 멈춤)
+function stepStock(dir, noAnim) {   // dir: +1 다음 종목, -1 이전 종목 (목록 순서대로, 끝에서는 멈춤). noAnim: 쓸기 효과가 따로 있으면 기본 효과를 생략
   if (!chartState || (chartState.kind === "index" && !chartState.us)) return;
   const dl = displayList(), idx = dl.findIndex(w => w.code === chartState.code), nx = idx + dir;
   if (idx < 0 || nx < 0 || nx >= dl.length) return;
-  const body = $("detailBody");
-  body.classList.remove("slide-next", "slide-prev"); void body.offsetWidth;
-  body.classList.add(dir > 0 ? "slide-next" : "slide-prev");
+  if (!noAnim) {
+    const body = $("detailBody");
+    body.classList.remove("slide-next", "slide-prev"); void body.offsetWidth;
+    body.classList.add(dir > 0 ? "slide-next" : "slide-prev");
+  }
   openChart(dl[nx].code);
 }
 $("dPrev").addEventListener("click", () => stepStock(-1));
 $("dNext").addEventListener("click", () => stepStock(1));
-// 쓸어넘기기: 이름·가격이 있는 위쪽 영역에서만 (차트는 좌우로 끌어서 움직이는 영역이라 겹치지 않게)
+// 쓸어넘기기: 이름·가격이 있는 위쪽 영역에서만 (차트는 좌우로 끌어서 움직이는 영역이라 겹치지 않게).
+// 손가락을 따라 상세 화면이 움직이고, 충분히 쓸면 밀려 나간 뒤 다음 종목이 반대쪽에서 들어옴. 모자라면 제자리로, 첫/끝 종목에서는 저항
 (function () {
-  let sx = 0, sy = 0, st = 0, on = false;
-  const down = e => { const t = e.touches[0]; sx = t.clientX; sy = t.clientY; st = Date.now(); on = true; };
+  const bodyEl = $("detailBody");
+  let sx = 0, sy = 0, st = 0, on = false, lock = null, busy = false;
+  const canGo = dx => {
+    if (!chartState || (chartState.kind === "index" && !chartState.us)) return false;
+    const dl = displayList(), idx = dl.findIndex(w => w.code === chartState.code), nx = idx + (dx < 0 ? 1 : -1);
+    return idx >= 0 && nx >= 0 && nx < dl.length;
+  };
+  const reset = anim => {
+    bodyEl.style.transition = anim ? "transform .2s ease-out, opacity .2s ease-out" : "none";
+    bodyEl.style.transform = ""; bodyEl.style.opacity = "";
+    if (anim) setTimeout(() => { bodyEl.style.transition = ""; }, 220);
+  };
+  const down = e => { const t = e.touches[0]; on = !busy && !isWide() && e.touches.length === 1; sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; };
+  const move = e => {
+    if (!on) return;
+    const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
+    if (lock === null) {
+      if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+      lock = Math.abs(dx) > 1.3 * Math.abs(dy) ? "h" : "v";   // 처음 움직인 방향으로 가로/세로 결정
+    }
+    if (lock !== "h") return;
+    const shown = canGo(dx) ? dx : dx * 0.25;
+    bodyEl.style.transition = "none";
+    bodyEl.style.transform = `translateX(${shown}px)`;
+    bodyEl.style.opacity = String(1 - Math.min(Math.abs(shown) / (innerWidth * 1.3), 0.45));
+  };
   const up = e => {
     if (!on) return; on = false;
-    if (isWide()) return;
-    const t = e.changedTouches[0], dx = t.clientX - sx, dy = t.clientY - sy;
-    if (Math.abs(dx) > 56 && Math.abs(dx) > 1.6 * Math.abs(dy) && Date.now() - st < 800) stepStock(dx < 0 ? 1 : -1);
+    if (lock !== "h") return;
+    lock = null;
+    const dx = e.changedTouches[0].clientX - sx, dt = Date.now() - st;
+    const go = canGo(dx) && (Math.abs(dx) >= 90 || (Math.abs(dx) >= 35 && Math.abs(dx) / Math.max(dt, 1) > 0.5));
+    if (!go) { reset(true); return; }
+    busy = true;
+    const sign = dx < 0 ? -1 : 1, W = bodyEl.offsetWidth || innerWidth;
+    bodyEl.style.transition = "transform .16s ease-in, opacity .16s ease-in";
+    bodyEl.style.transform = `translateX(${sign * W}px)`; bodyEl.style.opacity = "0";
+    setTimeout(() => {
+      stepStock(dx < 0 ? 1 : -1, true);
+      bodyEl.style.transition = "none";
+      bodyEl.style.transform = `translateX(${-sign * W * 0.35}px)`; bodyEl.style.opacity = "0";   // 반대쪽에서 들어옴
+      void bodyEl.offsetWidth;
+      bodyEl.style.transition = "transform .24s ease-out, opacity .24s ease-out";
+      bodyEl.style.transform = ""; bodyEl.style.opacity = "";
+      setTimeout(() => { bodyEl.style.transition = ""; busy = false; }, 260);
+    }, 160);
   };
+  const cancel = () => { if (on && lock === "h") reset(true); on = false; lock = null; };
   document.querySelectorAll("#detailBody .d-head, #detailBody .d-quote, #detailBody .nxt-line, #detailBody .d-dock-in").forEach(el => {
+    el.style.touchAction = "pan-y";   // 세로 스크롤은 브라우저가, 가로 쓸기는 직접 처리
     el.addEventListener("touchstart", down, { passive: true });
+    el.addEventListener("touchmove", move, { passive: true });
     el.addEventListener("touchend", up, { passive: true });
+    el.addEventListener("touchcancel", cancel, { passive: true });
   });
 })();
 
