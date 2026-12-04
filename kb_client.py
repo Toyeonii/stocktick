@@ -67,12 +67,16 @@ def _get_token():
         wait = 30 - (now - _token_fail["at"])     # 실패 직후 연속 재시도로 발급 제한에 걸리지 않게
         if wait > 0 and _token_fail["msg"]:
             raise RuntimeError(f"KB 토큰 발급이 실패했어요. {int(wait)}초 후 다시 시도해요 ({_token_fail['msg']})")
-        resp = requests.post(f"{BASE}/oauth2/token", json={"appKey": APP_KEY, "appSecret": APP_SECRET,
-                                                           "grantType": "client_credentials"}, timeout=_TIMEOUT)
+        ip, mac = _client_ids()   # 포털 샘플(token.json)처럼 dataHeader/dataBody로 감싸서 보냄
+        resp = requests.post(f"{BASE}/oauth2/token",
+                             json={"dataHeader": {"ipAddr": ip, "macAddr": mac},
+                                   "dataBody": {"appKey": APP_KEY, "appSecret": APP_SECRET, "grantType": "client_credentials"}},
+                             timeout=_TIMEOUT)
         try:
             data = resp.json()
         except Exception:
             data = {}
+        data = data.get("dataBody") or data     # 응답도 dataBody 안에 들어 있음 (감싸지 않은 응답이면 그대로)
         if resp.status_code != 200 or not data.get("access_token"):
             _token_fail["at"] = now
             _token_fail["msg"] = f"HTTP {resp.status_code} {resp.text[:200]}"
