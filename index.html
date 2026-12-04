@@ -497,18 +497,32 @@
   .kb-card { width: min(420px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
   .kb-body { font-size: 13px; color: var(--dim); }
   .kb-body .err { color: var(--up); }
-  .kb-sum { display: grid; grid-template-columns: auto 1fr; gap: 4px 12px; margin-bottom: 10px; color: var(--text); }
-  .kb-sum .k { color: var(--dim); font-size: 12px; }
-  .kb-sum .v { text-align: right; font-weight: 700; }
-  .kb-sum .v.up { color: var(--up); } .kb-sum .v.down { color: var(--down); }
-  .kb-sum .big { font-size: 18px; }
-  .kb-list { border-top: 1px solid var(--line); }
-  .kb-list .r { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 4px 10px; padding: 7px 0; border-bottom: 1px solid var(--line); color: var(--text); align-items: baseline; }
-  .kb-list .nm { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; }
-  .kb-list .nm small { color: var(--faint); font-weight: 400; margin-left: 4px; }
-  .kb-list .sub { grid-column: 1 / -1; font-size: 12px; color: var(--dim); }
-  .kb-list .up { color: var(--up); } .kb-list .down { color: var(--down); }
-  .kb-note { margin-top: 8px; font-size: 12px; color: var(--faint); }
+  .kb-hero { padding: 14px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); color: var(--text); }
+  .kb-hero .lb { font-size: 12px; color: var(--dim); }
+  .kb-hero .tot { margin-top: 2px; font-size: 26px; font-weight: 800; letter-spacing: -.5px; }
+  .kb-hero .tot small { font-size: 15px; font-weight: 600; margin-left: 2px; }
+  .kb-chip { display: inline-block; margin-top: 6px; padding: 3px 9px; border-radius: 999px; font-size: 13px; font-weight: 700; background: var(--bg); }
+  .kb-chip.up { color: var(--up); } .kb-chip.down { color: var(--down); }
+  .kb-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .kb-stats .lb { display: block; font-size: 11px; }
+  .kb-stats b { display: block; margin-top: 2px; font-size: 13px; white-space: nowrap; }
+  .kb-sec { margin: 14px 2px 6px; font-size: 12px; color: var(--dim); display: flex; justify-content: space-between; }
+  .kb-cards { display: grid; gap: 8px; }
+  .kb-card2 { padding: 11px 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); color: var(--text); }
+  .kb-card2 .kb-t { display: flex; align-items: center; gap: 6px; }
+  .kb-card2 .kb-nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 700; font-size: 14px; }
+  .kb-card2 .kb-nm small { margin-left: 5px; color: var(--faint); font-weight: 400; font-size: 11px; }
+  .kb-badge { flex: none; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; background: var(--bg); color: var(--faint); }
+  .kb-badge.upd { color: var(--gold); border: 1px solid var(--gold); padding: 0 6px; }
+  .kb-badge.new { color: #1a1406; background: var(--gold); }
+  .kb-card2 .kb-m { display: flex; justify-content: space-between; align-items: baseline; margin-top: 6px; }
+  .kb-card2 .kb-m .kb-q { font-size: 13px; }
+  .kb-card2 .kb-m .kb-p { font-size: 15px; font-weight: 800; text-align: right; }
+  .kb-card2 .kb-m .kb-p small { display: block; font-size: 12px; font-weight: 600; }
+  .kb-card2 .kb-l { margin-top: 3px; font-size: 12px; color: var(--dim); }
+  .kb-card2 .kb-c { margin-top: 6px; padding: 5px 8px; border-radius: 8px; font-size: 12px; color: var(--gold); background: var(--bg); }
+  .kb-card2 .up { color: var(--up); } .kb-card2 .down { color: var(--down); }
+  .kb-note { margin-top: 10px; font-size: 12px; color: var(--faint); }
   .hold-actions .danger { background: none; color: var(--up); padding-left: 0; }
 
   /* 평단 계산 창 (보유 입력 창과 같은 틀) */
@@ -1924,17 +1938,17 @@ let kbData = null;
 const KB_GROUP = "KB 보유";   // 관심종목에 없는 보유종목을 담는 그룹
 const pnlCls = n => n > 0 ? "up" : n < 0 ? "down" : "";
 const signed = (n, f) => `${n > 0 ? "+" : n < 0 ? "-" : ""}${f(Math.abs(n))}`;
-function kbPlan() {   // 반영하면 어떻게 되는지: 값이 바뀌는 종목 / 그대로인 종목 / 새로 담을 종목
+function kbPlan() {   // 반영하면 어떻게 되는지: 값이 바뀌는 종목 / 그대로인 종목 / 새로 담을 종목 (+ 종목별 상태·이전 값)
   const found = new Map();
   gstate.groups.forEach(g => g.items.forEach(it => { if (!found.has(it.code)) found.set(it.code, it); }));
-  const upd = [], same = [], add = [];
+  const upd = [], same = [], add = [], info = new Map();
   kbData.holdings.forEach(h => {
     const it = found.get(h.code), avg = Math.round(h.avg * 100) / 100;
-    if (!it) add.push(h);
-    else if (it.qty === h.qty && it.avg === avg) same.push(h);
-    else upd.push(h);
+    if (!it) { add.push(h); info.set(h.code, { st: "new" }); }
+    else if (it.qty === h.qty && it.avg === avg) { same.push(h); info.set(h.code, { st: "same" }); }
+    else { upd.push(h); info.set(h.code, { st: "upd", q0: it.qty || 0, a0: it.avg || 0 }); }
   });
-  return { upd, same, add };
+  return { upd, same, add, info };
 }
 async function openKb() {
   $("kbModal").hidden = false; $("kbApply").hidden = true; kbData = null;
@@ -1947,21 +1961,27 @@ async function openKb() {
   } catch (e) { $("kbBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
 function renderKb() {
-  const d = kbData, p = kbPlan(), won = n => fmtKrw(n) + "원";
-  const sum = [["총자산", `<span class="big">${won(d.total)}</span>`, ""],
-    ["주식 평가금액", won(d.stock_val), ""], ["매입금액", won(d.cost), ""],
-    ["평가손익", `${signed(d.pnl, fmtKrw)}원 (${d.rate > 0 ? "+" : ""}${d.rate.toFixed(2)}%)`, pnlCls(d.pnl)],
-    ["예수금(D+2 기준)", won(d.cash_d2), ""]]
-    .map(([k, v, c]) => `<span class="k">${k}</span><span class="v ${c}">${v}</span>`).join("");
-  const rows = d.holdings.map(h => `<div class="r"><span class="nm">${esc(h.name)}<small>${esc(h.code)}</small></span>
-    <span class="num">${fmtNum(h.qty)}주</span><span class="num ${pnlCls(h.pnl)}">${h.rate > 0 ? "+" : ""}${h.rate.toFixed(2)}%</span>
-    <span class="sub num">평단 ${fmtNum(Math.round(h.avg * 100) / 100)} · 현재가 ${fmtNum(h.price)} · 평가손익 ${signed(h.pnl, fmtKrw)}원</span></div>`).join("");
+  const d = kbData, p = kbPlan(), won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`;
+  const hero = `<div class="kb-hero num"><div class="lb">총자산</div><div class="tot">${fmtKrw(d.total)}<small>원</small></div>
+    <span class="kb-chip ${pnlCls(d.pnl)}">평가손익 ${signed(d.pnl, fmtKrw)}원 (${pct(d.rate)})</span>
+    <div class="kb-stats"><div><span class="lb">주식 평가</span><b>${fmtKrw(d.stock_val)}</b></div>
+      <div><span class="lb">매입금액</span><b>${fmtKrw(d.cost)}</b></div><div><span class="lb">예수금(D+2)</span><b>${fmtKrw(d.cash_d2)}</b></div></div></div>`;
+  const badge = { new: `<span class="kb-badge new">신규</span>`, upd: `<span class="kb-badge upd">갱신</span>`, same: `<span class="kb-badge">동일</span>` };
+  const cards = [...d.holdings].sort((a, b) => b.val - a.val).map(h => {
+    const f = p.info.get(h.code), avg = Math.round(h.avg * 100) / 100, c = pnlCls(h.pnl);
+    const chg = f.st === "upd" ? `<div class="kb-c num">앱 값 ${f.q0 ? fmtNum(f.q0) + "주" : "없음"}${f.a0 ? " · " + fmtNum(f.a0) + "원" : ""} → ${fmtNum(h.qty)}주 · ${fmtNum(avg)}원</div>`
+      : f.st === "new" ? `<div class="kb-c num">'${KB_GROUP}' 그룹에 새로 담겨요</div>` : "";
+    return `<div class="kb-card2 num"><div class="kb-t"><span class="kb-nm">${esc(h.name)}<small>${esc(h.code)}</small></span>${badge[f.st]}</div>
+      <div class="kb-m"><span class="kb-q">${fmtNum(h.qty)}주 · ${won(h.val)}</span><span class="kb-p ${c}">${pct(h.rate)}<small>${signed(h.pnl, fmtKrw)}원</small></span></div>
+      <div class="kb-l">평단 ${fmtNum(avg)} · 현재가 ${fmtNum(h.price)}</div>${chg}</div>`;
+  }).join("");
   const parts = [];
   if (p.upd.length) parts.push(`${p.upd.length}종목 수량·평단 갱신`);
-  if (p.add.length) parts.push(`${p.add.length}종목은 '${KB_GROUP}' 그룹에 새로 담기`);
+  if (p.add.length) parts.push(`${p.add.length}종목 '${KB_GROUP}' 그룹에 새로 담기`);
   const note = d.others ? `국내 주식이 아닌 ${d.others}건(해외·기타 상품)은 총자산에만 포함돼요. ` : "";
-  $("kbBody").innerHTML = `<div class="kb-sum num">${sum}</div><div class="kb-list">${rows || "<div class='r'><span class='nm'>보유 종목이 없어요</span></div>"}</div>
-    <div class="kb-note">${note}${parts.length ? "반영하면: " + parts.join(", ") + "." : "관심종목 값이 이미 같아요."}</div>`;
+  $("kbBody").innerHTML = hero + `<div class="kb-sec"><span>보유종목 ${d.holdings.length}개 · 평가금액순</span><span>${p.same.length}개 동일</span></div>
+    <div class="kb-cards">${cards || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>
+    <div class="kb-note">${note}${parts.length ? "반영하면: " + parts.join(", ") + "." : "관심종목 값이 이미 모두 같아요."}</div>`;
   $("kbApply").hidden = !(p.upd.length || p.add.length);
 }
 function applyKb() {
