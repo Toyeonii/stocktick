@@ -707,6 +707,22 @@ def block_outbound():
     socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo = connect, connect_ex, getaddrinfo
 
 
+def get_kb_balance(force=False):
+    """데모: KB 잔고 모양의 가상 값 (보유종목 중 일부는 평단·수량이 목록과 다르고, 목록에 없는 종목도 하나 넣음)"""
+    rows = [("005930", "삼성전자", 46, 176200, 182500), ("005935", "삼성전자우", 103, 98000, 101500),
+            ("009150", "삼성전기", 25, 110000, 128000), ("000660", "SK하이닉스", 7, 905000, 868000)]
+    holdings, cost, val = [], 0, 0
+    for code, name, qty, avg, price in rows:
+        c, v = qty * avg, qty * price
+        cost += c; val += v
+        holdings.append({"code": code, "name": name, "kind": "현금", "qty": qty, "avg": float(avg), "price": float(price),
+                         "val": float(v), "pnl": float(v - c), "rate": round((v / c - 1) * 100, 2)})
+    cash = 1_250_000
+    return {"total": float(val + cash), "stock_val": float(val), "cost": float(cost), "pnl": float(val - cost),
+            "rate": round((val / cost - 1) * 100, 2), "cash": float(cash), "cash_d2": float(cash), "withdrawable": float(cash),
+            "holdings": holdings, "others": 0, "fetched_at": int(time.time())}
+
+
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",

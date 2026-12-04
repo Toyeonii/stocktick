@@ -17,3 +17,5 @@ closed_cache.json
 watchlists_demo.json
 static/vendor/
 regular_close.json
+.kb_token.json
+.apidocs/

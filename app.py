@@ -186,6 +186,11 @@ if MOCK:
             print(f"[데모] 경고: {_rel} 파일이 없어요. 차트·글꼴이 안 나올 수 있어요 (데모는 외부에서 내려받지 않고 이 파일을 써요).", flush=True)
     print("[데모] 데모 모드로 시작해요. 모든 시세는 가상이고, 한국투자증권에는 접속하지 않아요.", flush=True)
 
+import kb_client   # KB증권 잔고 조회 (읽기 전용). KB_APP_KEY/KB_APP_SECRET 이 없으면 화면에서 안내만 나옴
+if MOCK:
+    kb_client.get_balance = mock_kis.get_kb_balance
+    kb_client.configured = lambda: True
+
 app = Flask(__name__, static_folder=res_path("static"))
 
 
@@ -862,6 +867,29 @@ def qqq():
         return jsonify(kis_client.get_qqq())
     except Exception as e:
         return jsonify({"error": f"QQQ 조회 실패: {e}"}), 502
+
+
+@app.route("/api/kb-balance")
+def kb_balance():
+    """내 KB증권 계좌 잔고·총자산·보유종목(수량·평단). 버튼을 눌렀을 때만 조회 (읽기 전용)"""
+    if not kb_client.configured():
+        return jsonify({"error": "KB증권 키가 없어요. 이 PC의 .env 에 KB_APP_KEY, KB_APP_SECRET 을 넣어 주세요."}), 503
+    try:
+        return jsonify(kb_client.get_balance(force=request.args.get("force") == "1"))
+    except Exception as e:
+        print(f"[KB] 잔고 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 502
+
+
+@app.route("/api/kb-raw")
+def kb_raw():
+    """[확인용] KB 잔고 응답 원본 (펀드 등 금융상품이 포함되는지 볼 때). 데모 모드에서는 쓸 수 없음"""
+    if MOCK:
+        return jsonify({"error": "데모 모드에서는 KB에 접속하지 않아요"}), 400
+    try:
+        return jsonify(kb_client.get_balance_raw())
+    except Exception as e:
+        return jsonify({"error": str(e)}), 502
 
 
 @app.route("/api/qqq-debug")

@@ -43,3 +43,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 ## 보류 (확인 대상 아님)
 - 서버를 15:30 이후에 켜거나 공휴일 다음 날에는 정규장 종가 줄이 안 보일 수 있음 (분봉이 당일 것만 제공)
 - ETF·ETN 16~20시 태그를 '지연' 대신 '종가'로 구분하기 (종목 구분 정보 필요, 미구현)
+- 잔고·총자산 연동(보유수량·평단 자동): 주계좌는 KB증권. KIS 주식계좌는 0원이라 검증 불가 → KB 쪽으로 `kb_client.py` 신규 작성 예정(읽기 전용부터, 시세는 계속 KIS). 주문은 PIN·확인창·한도·로그 필수, 키는 집 PC `.env`에만(Render 금지)
+- KB증권 Open API (2026-08 오픈베타, 키 발급 2026-12-04, 만료 2027-12-04 → 만료 전 갱신): 포털 https://openapi.kbsec.com (개발가이드 /guide_b2c, API문서 /doc-intro, 전체 문서 Excel/JSON 다운로드 가능). REST+JSON, 운영 `https://developer.kbsec.com:32484` 하나뿐(**모의투자 환경 없음** → 주문은 실계좌로만 검증 가능, 신중). 토큰 `POST /oauth2/token` {appKey, appSecret, grantType: client_credentials}, 유효 24시간(86400s), `Authorization: Bearer`. 호출은 `POST /api/v1/<api코드 소문자>` (예: ssqm1801) + `dataHeader`{ipAddr, macAddr} / `dataBody`. 계좌잔고 API: 보유주식 SSQM1801(수량만), 잔고현황 조회(체결기준/결제기준)=총자산·평가손익·종목별 매입평균가/현재가/평가손익(주식+금융상품+예수금), 예수금내역, 해외주식계좌잔고평가조회 등. 해외주식 API도 있음. `.env`: KB_APP_KEY, KB_APP_SECRET
+- 구현됨(2026-12-04, 데모만 확인): `kb_client.py`(읽기 전용, 토큰 `.kb_token.json` 캐시, `get_balance`=ssqm2952 체결기준 잔고현황) + `/api/kb-balance`, `/api/kb-raw`(원본 응답 확인용) + 화면 그룹 메뉴 "KB증권 계좌 불러오기"(총자산·보유종목 표시, "관심종목에 반영" 시 수량·평단 갱신, 목록에 없는 종목은 'KB 보유' 그룹으로 추가). 집 PC 실서버에서 첫 호출은 `/api/kb-raw`로 응답 확인할 것 (수량은 hld_q+미결제매수−미결제매도로 계산, 샘플 응답 기준이라 실데이터 검증 필요)
+- KB 미확인: 펀드 계좌가 잔고현황에 잡히는지(설명에 "금융상품" 포함), 요청 헤더의 계좌번호 지정 방식, 호출 제한
