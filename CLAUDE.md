@@ -23,6 +23,14 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - 커밋 메시지는 한글로 짧게.
 - 사용자가 "오늘 작업 정리하자"라고 하면: 이 CLAUDE.md의 "현재 상태"와 "아직 확인 못 한 것"에서 바뀐 부분만 최신화하고, 커밋·푸시까지 한다 (PC를 옮겨 작업하므로 맥락은 이 파일로 넘긴다).
 
+## 문제 해결
+- 시세가 안 나오고 서버 로그에 `ConnectTimeout ... openapi.koreainvestment.com:9443`이 찍히면 코드 문제가 아니라 네트워크나 KIS 쪽이다. 먼저 `Test-NetConnection openapi.koreainvestment.com -Port 9443`로 확인 (`TcpTestSucceeded : False`면 연결 자체가 안 되는 것)
+- 키가 틀렸다면 연결은 되고 KIS가 인증 오류로 응답한다. 시간 초과는 키와 무관. 토큰은 로그에 `저장된 access token 재사용`으로 확인
+- 구분 순서: hosts 파일(`type C:\Windows\System32\drivers\etc\hosts`)과 `nslookup openapi.koreainvestment.com 8.8.8.8` 비교 → `tracert -d 210.107.75.32` → 폰 LTE로 같은 주소 접속. 그동안 서버는 꺼 둠 (연결 실패 시 5초마다 재시도함)
+- 회사망은 KIS가 막혀 있어 실서버가 안 된다. 회사에서는 데모 모드(`StockTick데모.bat`)만 가능
+- 사례: 2026-12-04 저녁 한투 본 사이트는 열리는데 Open API(9443)만 몇 시간 연결 안 됨(DNS·hosts·키·집 회선 정상), 밤에 복구. 코드 수정 없이 서버 재시작만 하면 됐음
+- 폰 화면이 안 바뀌면 `sw.js` 캐시 의심 (홈 화면 앱은 완전히 닫았다 열기)
+
 ## 시장 시간표 (확인된 것)
 - KRX: 정규장 09:00~15:30 (동시호가 08:30~09:00, 15:20~15:30), 시간외 종가 15:40~16:00, 애프터마켓 16:00~20:00 (ETF·ETN 제외)
 - NXT: 프리 08:00~08:50, 메인 09:00:30~15:20, 애프터 15:30~20:00 (15:30~15:40은 시가 단일가)
