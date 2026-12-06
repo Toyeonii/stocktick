@@ -1,12 +1,16 @@
 """업비트 코인 시세 (공개 시세 API만 사용: 키 필요 없음, 읽기 전용).
 코드는 앱 안에서 "CR.KRW-BTC" 형식 (미국 종목의 "US.NVDA"처럼 앞에 CR.). 원화(KRW) 마켓만 지원.
 데모 모드(STOCKTICK_MOCK=1)는 외부에 접속하지 않고 가짜 시세를 만듦."""
+import base64
 import hashlib
+import hmac
+import json
 import math
 import os
 import random
 import threading
 import time
+import uuid
 from datetime import datetime, timedelta, timezone
 
 MOCK = os.environ.get("STOCKTICK_MOCK", "").strip() == "1"
@@ -359,4 +363,90 @@ def get_ticks(code):
         buy = sum(r["qty"] for r in rows if r["side"] == "buy")
         data["strength"] = {"buy": int(round(buy / tot * 100)), "n": len(rows)}
     _tk_cache[market] = (now, data)
+    return data
+
+
+# ---------- 내 자산 조회 (읽기 전용: 자산조회 권한만 있는 키 사용) ----------
+# .env 의 UPBIT_ACCESS_KEY / UPBIT_SECRET_KEY. 키는 서버에서만 쓰고 화면에는 내려보내지 않음. 주문·출금 요청은 코드에 없음
+BAL_TTL = 10.0
+_bal_cache = {"at": 0, "data": None}
+
+
+def configured():
+    return MOCK or bool(os.environ.get("UPBIT_ACCESS_KEY", "").strip() and os.environ.get("UPBIT_SECRET_KEY", "").strip())
+
+
+def _b64(b):
+    return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
+
+
+def _jwt():
+    """업비트 인증 토큰 (HS256 JWT). 쿼리 없는 GET 요청용이라 query_hash 없음"""
+    head = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
+    body = _b64(json.dumps({"access_key": os.environ["UPBIT_ACCESS_KEY"].strip(), "nonce": str(uuid.uuid4())}, separators=(",", ":")).encode())
+    sig = hmac.new(os.environ["UPBIT_SECRET_KEY"].strip().encode(), f"{head}.{body}".encode(), hashlib.sha256).digest()
+    return f"{head}.{body}.{_b64(sig)}"
+
+
+def _accounts():
+    if MOCK:
+        return [{"currency": "KRW", "balance": "1520340", "locked": "0", "avg_buy_price": "0", "unit_currency": "KRW"},
+                {"currency": "BTC", "balance": "0.0152", "locked": "0", "avg_buy_price": "52000000", "unit_currency": "KRW"},
+                {"currency": "ETH", "balance": "0.85", "locked": "0.1", "avg_buy_price": "4300000", "unit_currency": "KRW"},
+                {"currency": "XRP", "balance": "420", "locked": "0", "avg_buy_price": "2650", "unit_currency": "KRW"},
+                {"currency": "DOGE", "balance": "1500", "locked": "0", "avg_buy_price": "0", "unit_currency": "KRW"}]
+    r = _http().get(BASE + "/accounts", headers={"Authorization": "Bearer " + _jwt()}, timeout=8)
+    if r.status_code != 200:
+        try:
+            e = (r.json().get("error") or {})
+            msg, name = e.get("message") or "", e.get("name") or ""
+        except Exception:
+            msg = name = ""
+        hint = {"no_authorization_ip": "이 PC의 공인 IP가 업비트 Open API 허용 IP에 등록돼 있지 않아요 (업비트 Open API 관리에서 등록).",
+                "invalid_access_key": "업비트 Access Key가 올바르지 않아요.", "jwt_verification": "업비트 Secret Key가 올바르지 않아요.",
+                "out_of_scope": "이 키에 '자산조회' 권한이 없어요.", "expired_access_key": "업비트 키가 만료됐어요."}.get(name)
+        raise RuntimeError(hint or f"업비트 자산 조회 실패 (HTTP {r.status_code}{', ' + name if name else ''}{': ' + msg if msg else ''})")
+    return r.json()
+
+
+def get_balance(force=False):
+    """-> {total, cash, coin_val, cost, pnl, rate, holdings: [{code, name, sym, qty, locked, avg, price, val, pnl, rate, day_rate}], others}
+    total = 코인 평가금액 + 원화. 원화 마켓(KRW-)이 없는 코인은 평가에서 빠지고 others 개수로만 알림"""
+    now = time.time()
+    if not force and _bal_cache["data"] and now - _bal_cache["at"] < BAL_TTL:
+        return _bal_cache["data"]
+    rows = _accounts()
+    cash, hold, others = 0.0, [], 0
+    listed = {m["market"] for m in markets()}
+    for a in rows:
+        cur = str(a.get("currency", ""))
+        qty, lk = float(a.get("balance") or 0), float(a.get("locked") or 0)
+        if cur == "KRW":
+            cash += qty + lk
+            continue
+        if qty + lk <= 0:
+            continue
+        mk = f"KRW-{cur}"
+        if mk not in listed or a.get("unit_currency", "KRW") != "KRW":
+            others += 1
+            continue
+        hold.append({"market": mk, "qty": qty + lk, "locked": lk, "avg": float(a.get("avg_buy_price") or 0)})
+    quotes = get_quotes(["CR." + h["market"] for h in hold]) if hold else {}
+    out, coin_val, cost = [], 0.0, 0.0
+    for h in hold:
+        q = quotes.get("CR." + h["market"])
+        if not q:
+            others += 1
+            continue
+        val, c = h["qty"] * q["price"], h["qty"] * h["avg"]
+        out.append({"code": "CR." + h["market"], "name": name_of(h["market"]), "sym": h["market"][4:], "qty": h["qty"], "locked": h["locked"], "avg": h["avg"],
+                    "price": q["price"], "val": val, "pnl": val - c if c > 0 else 0, "rate": (val / c - 1) * 100 if c > 0 else 0, "day_rate": q["rate"]})
+        coin_val += val
+        cost += c
+    out.sort(key=lambda x: -x["val"])
+    priced = sum(x["val"] for x in out if x["avg"] > 0)   # 매입가를 아는 코인만으로 손익 계산 (에어드랍 등 평단 0은 제외)
+    pnl = priced - sum(x["qty"] * x["avg"] for x in out if x["avg"] > 0)
+    base = sum(x["qty"] * x["avg"] for x in out if x["avg"] > 0)
+    data = {"total": cash + coin_val, "cash": cash, "coin_val": coin_val, "cost": cost, "pnl": pnl, "rate": pnl / base * 100 if base > 0 else 0, "holdings": out, "others": others}
+    _bal_cache.update(at=now, data=data)
     return data

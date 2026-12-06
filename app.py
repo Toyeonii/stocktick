@@ -932,6 +932,18 @@ def kb_balance():
         return jsonify({"error": str(e)}), 502
 
 
+@app.route("/api/upbit-balance")
+def upbit_balance():
+    """내 업비트 코인 자산 (읽기 전용, 자산조회 권한 키). 버튼을 눌렀을 때만 조회"""
+    if not upbit_client.configured():
+        return jsonify({"error": "업비트 키가 없어요. 이 PC의 .env 에 UPBIT_ACCESS_KEY, UPBIT_SECRET_KEY 를 넣어 주세요. (업비트 Open API 관리에서 '자산조회' 권한만 켜서 발급)"}), 503
+    try:
+        return jsonify(upbit_client.get_balance(force=request.args.get("force") == "1"))
+    except Exception as e:
+        print(f"[업비트] 자산 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 502
+
+
 @app.route("/api/kb-raw")
 def kb_raw():
     """[확인용] KB 잔고 응답 원본 (?acc=1,2 ... 계좌 순서). 데모 모드에서는 쓸 수 없음"""

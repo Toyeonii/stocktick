@@ -1067,6 +1067,14 @@
   </div>
 </div>
 
+<div class="hold-modal" id="cxModal" hidden>
+  <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="cxTitle">
+    <h3 id="cxTitle">내 코인</h3>
+    <div id="cxBody" class="kb-body">불러오는 중…</div>
+    <div class="hold-actions"><span class="sp"></span><button id="cxClose" type="button">닫기</button></div>
+  </div>
+</div>
+
 <div class="sheet-back" id="kbSortSheet" hidden>
   <div class="sheet" role="dialog" aria-label="내투자 정렬 조건">
     <div class="sheet-card">
@@ -1560,7 +1568,7 @@ function openGroupMenu(anchor) {
   const g = gstate.groups[gstate.active];
   const m = document.createElement("div");
   m.className = "gmenu"; m.id = "gMenu";
-  m.innerHTML = `<button data-act="kb">내투자</button><button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
+  m.innerHTML = `<button data-act="kb">내투자</button><button data-act="cx">내 코인</button><button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
     + (listStyle === "broker" ? `<button data-act="edit">삭제 버튼 ${listEditing ? "숨기기" : "표시하기"}</button>` : "")
     + `<button data-act="rename">'${esc(g.name)}' 이름 바꾸기</button><button data-act="delete" class="danger">'${esc(g.name)}' 그룹 삭제</button>`;
   document.body.appendChild(m);
@@ -1594,6 +1602,7 @@ document.addEventListener("click", e => {
   const g = gstate.groups[gstate.active];
   closeGroupMenu();
   if (btn.dataset.act === "kb") { openKb(); return; }
+  if (btn.dataset.act === "cx") { openCx(); return; }
   if (btn.dataset.act === "style") { toggleListStyle(); return; }
   if (btn.dataset.act === "edit") { listEditing = !listEditing; $("list").classList.toggle("editing", listEditing); return; }
   if (btn.dataset.act === "rename") {
@@ -2223,6 +2232,44 @@ $("kbDetPrice").addEventListener("click", () => {
   openChart(code); showTab("book", true);
   kbBack = !isWide();   // 폰: 상세를 닫으면 내투자 목록으로 돌아감
 });
+
+// ---------- 내 코인 (업비트 자산 조회, 읽기 전용) ----------
+let cxData = null;
+async function openCx() {
+  $("cxModal").hidden = false; cxData = null;
+  $("cxBody").innerHTML = "업비트에서 불러오는 중…";
+  try {
+    const r = await fetch("/api/upbit-balance?force=1");
+    const d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+    cxData = d; renderCx();
+  } catch (e) { $("cxBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+}
+function renderCx() {
+  const d = cxData, won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`;
+  const listed = c => gstate.groups.some(g => g.items.some(it => it.code === c));
+  const hero = `<div class="kb-hero num"><div class="kb-top"><span class="lb">코인 평가금액</span><span class="rt"><b>${won(d.coin_val)}</b><span class="${pnlCls(d.pnl)}">${signed(d.pnl, fmtKrw)}원 (${pct(d.rate)})</span></span></div>
+    <div class="kb-stats"><div><span class="lb">총자산 (원화 포함)</span><b>${fmtKrw(d.total)}</b></div>
+      <div><span class="lb">매입금액</span><b>${fmtKrw(d.cost)}</b></div><div><span class="lb">보유 원화</span><b>${fmtKrw(d.cash)}</b></div></div></div>`;
+  const rows = d.holdings.map((h, i) => `<div class="kb-it num" data-i="${i}"><span class="kb-logo">${esc(h.name.slice(0, 1))}</span>
+      <div class="kb-lt"><div class="kb-nm">${esc(h.name)}${listed(h.code) ? "" : `<span class="kb-badge new">+ 담기</span>`}</div><div class="kb-q">${fmtCoinQty(h.qty)} ${esc(h.sym)}</div></div>
+      <div class="kb-rt"><div class="kb-v">${won(h.val)}</div><div class="kb-r ${pnlCls(h.pnl)}">${h.avg > 0 ? pct(h.rate) : "평단 없음"}</div></div></div>`).join("");
+  const note = (d.others ? `원화 마켓이 없는 코인 ${d.others}건은 평가에서 빠졌어요. ` : "") + "평단이 없는 코인(에어드랍 등)은 손익 계산에서 제외돼요. 코인을 누르면 차트로 가요 (관심종목에 없으면 현재 그룹에 담아요).";
+  $("cxBody").innerHTML = hero + `<div class="kb-sortbar"><span class="num">보유 ${d.holdings.length}종목 · 평가금액순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>보유 코인이 없어요</div>"}</div><div class="kb-note">${note}</div>`;
+}
+$("cxBody").addEventListener("click", e => {
+  const it = e.target.closest(".kb-it[data-i]");
+  if (!it || !cxData) return;
+  const h = cxData.holdings[Number(it.dataset.i)];
+  if (!h) return;
+  if (!gstate.groups.some(g => g.items.some(x => x.code === h.code))) addStock({ code: h.code, name: h.name, market: "코인" });   // 관심종목에 없으면 현재 그룹에 담음
+  const gi = gstate.groups[gstate.active].items.some(x => x.code === h.code) ? gstate.active : gstate.groups.findIndex(g => g.items.some(x => x.code === h.code));
+  $("cxModal").hidden = true;
+  if (gi >= 0 && gi !== gstate.active) switchGroup(gi);
+  openChart(h.code);
+});
+$("cxClose").addEventListener("click", () => { $("cxModal").hidden = true; });
+$("cxModal").addEventListener("click", e => { if (e.target === $("cxModal")) $("cxModal").hidden = true; });
 
 // ---------- 평단 계산기 (추가 매수) ----------
 // 저장해 둔 보유 수량·매입단가에 "이 가격에 이만큼 더 사면"을 더해서 새 평단·수익률을 보여줌. 저장값은 바꾸지 않음
