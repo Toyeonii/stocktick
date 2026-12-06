@@ -117,12 +117,20 @@ def _mock_price(market, t=None):
     return _round_tick(base * (1 + wob))
 
 
+_TICKS = ((2e6, 1000), (1e6, 500), (5e5, 100), (1e5, 50), (1e4, 10), (1e3, 1), (100, 0.1), (10, 0.01), (1, 0.001), (0.1, 0.0001))
+
+
+def _tick_size(p):
+    for lim, step in _TICKS:
+        if p >= lim:
+            return step
+    return 0.00001
+
+
 def _round_tick(p):
     """업비트 호가 단위에 가깝게 반올림 (표시용)"""
-    for lim, step in ((2e6, 1000), (1e6, 500), (5e5, 100), (1e5, 50), (1e4, 10), (1e3, 1), (100, 0.1), (10, 0.01), (1, 0.001), (0.1, 0.0001)):
-        if p >= lim:
-            return round(round(p / step) * step, 6)
-    return round(p, 5)
+    step = _tick_size(p)
+    return round(round(p / step) * step, 6)
 
 
 def _mock_quote(market):
@@ -290,3 +298,65 @@ def get_sparks(codes):
 
 
 _spark_cache = {}
+
+
+# ---------- 호가 · 체결 (호가 탭) ----------
+OB_TTL, TK_TTL = 1.0, 1.5
+_ob_cache, _tk_cache = {}, {}
+LEVELS = 10   # 화면은 매도·매수 10단 (업비트는 15단을 줌)
+
+
+def get_orderbook(code):
+    """매도·매수 10단 호가 -> kis_client.get_orderbook 과 같은 모양 {available, asks[ask10..ask1], bids[bid1..bid10], total_ask, total_bid, time(ms)}
+    asks/bids 항목은 {price, qty, chg}. qty는 코인 개수 (소수). chg는 없음(None): 화면이 직전 조회와 비교해서 계산"""
+    market = market_of(code)
+    now = time.time()
+    c = _ob_cache.get(market)
+    if c and now - c[0] < OB_TTL:
+        return c[1]
+    if MOCK:
+        p = _mock_price(market); st = _tick_size(p); rnd = random.Random(int(now // 2) + len(market))
+        units = [{"ask_price": round(p + st * (i + 1), 6), "bid_price": round(p - st * i, 6),
+                  "ask_size": round(rnd.uniform(0.01, 3) * (1e6 / max(p, 1)) ** 0.5, 4), "bid_size": round(rnd.uniform(0.01, 3) * (1e6 / max(p, 1)) ** 0.5, 4)} for i in range(15)]
+        body = {"orderbook_units": units, "total_ask_size": sum(u["ask_size"] for u in units), "total_bid_size": sum(u["bid_size"] for u in units), "timestamp": int(now * 1000)}
+    else:
+        arr = _get("/orderbook", {"markets": market})
+        if not arr:
+            return {"available": False, "msg": "호가 정보가 없어요."}
+        body = arr[0]
+    u = (body.get("orderbook_units") or [])[:LEVELS]
+    if not u:
+        return {"available": False, "msg": "호가가 비어 있어요."}
+    asks = [{"price": x["ask_price"], "qty": x["ask_size"], "chg": None} for x in reversed(u)]
+    bids = [{"price": x["bid_price"], "qty": x["bid_size"], "chg": None} for x in u]
+    data = {"available": True, "asks": asks, "bids": bids, "total_ask": body.get("total_ask_size"), "total_bid": body.get("total_bid_size"),
+            "time": body.get("timestamp")}
+    _ob_cache[market] = (now, data)
+    return data
+
+
+def get_ticks(code):
+    """최근 체결 10건 -> {available, rows: [{time, price, qty, side(buy|sell)}] 최신이 앞, strength: {buy(%), n}}
+    side: 업비트 ask_bid가 BID면 사는 쪽이 먼저 걸어 체결(매수 체결), ASK면 매도 체결"""
+    market = market_of(code)
+    now = time.time()
+    c = _tk_cache.get(market)
+    if c and now - c[0] < TK_TTL:
+        return c[1]
+    if MOCK:
+        p = _mock_price(market); st = _tick_size(p); rnd = random.Random(int(now // 2) + 7 * len(market))
+        raw = [{"timestamp": int((now - i * 3) * 1000), "trade_price": round(p + st * rnd.choice((-1, 0, 1)), 6),
+                "trade_volume": round(rnd.uniform(0.001, 0.4) * (1e6 / max(p, 1)) ** 0.5, 5), "ask_bid": rnd.choice(("ASK", "BID"))} for i in range(10)]
+    else:
+        raw = _get("/trades/ticks", {"market": market, "count": 10})
+    rows = []
+    for r in raw:
+        t = datetime.fromtimestamp(r["timestamp"] / 1000, KST).strftime("%H%M%S")
+        rows.append({"time": t, "price": float(r["trade_price"]), "qty": float(r["trade_volume"]), "side": "buy" if r.get("ask_bid") == "BID" else "sell"})
+    data = {"available": bool(rows), "rows": rows}
+    tot = sum(r["qty"] for r in rows)
+    if tot > 0:
+        buy = sum(r["qty"] for r in rows if r["side"] == "buy")
+        data["strength"] = {"buy": int(round(buy / tot * 100)), "n": len(rows)}
+    _tk_cache[market] = (now, data)
+    return data

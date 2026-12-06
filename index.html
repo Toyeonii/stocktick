@@ -161,6 +161,9 @@
   .idx-tip .hint { margin-top: 6px; font-size: 11px; color: var(--faint); }
   /* 지수 차트: 종목 전용 정보(시세·투자정보, 매매동향 탭)를 숨기고 차트를 넓게 */
   .detail-body.index-mode .info-grid, .detail-body.index-mode .info-col { display: none; }
+  /* 코인 상세: 차트 + 호가 탭만 (시세정보·투자정보·보유 입력·알림·거래원·매매동향·일별 시세는 없음) */
+  .detail-body.coin-mode .info-grid, .detail-body.coin-mode .q-tools { display: none; }
+  .detail-body.coin-mode #infoTabs button:not([data-tab="chart"]):not([data-tab="book"]) { display: none; }
   .us-toggle {
     display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 6px; padding: 8px 10px;
     border: 0; border-radius: 10px; background: var(--panel); color: var(--dim); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer;
@@ -622,6 +625,16 @@
     .detail-body.m-info:not(.index-mode) .chart-col { height: 0; min-height: 0 !important; overflow: hidden; visibility: hidden; padding: 0; margin-bottom: -26px; }
   }
   .tabs button[aria-selected="true"] { background: var(--bg); color: var(--text); }
+  /* 코인 호가: 가격이 "60,197,000"처럼 길어서 가격 칸을 넓힘 */
+  .detail-body.coin-mode .bk-row { grid-template-columns: 1fr 88px 1fr; }
+  .detail-body.coin-mode .ohlc, .detail-body.coin-mode .ma-info { flex: none; }   /* 8자리 가격이라 시·고·저·종이 두 줄로 넘어가도 이평 줄을 덮지 않게 */
+  @container bk (min-width: 330px) {
+    .detail-body.coin-mode .bk-row { grid-template-columns: 1fr 88px 56px 1fr; }
+    .detail-body.coin-mode .bk-side:not(.solo), .detail-body.coin-mode .bk-ticks { width: calc((100% - 144px) / 2); }
+    .detail-body.coin-mode .bk-ticks { font-size: 10px; }
+    .detail-body.coin-mode .bk-ticks > div { gap: 2px; }
+    .detail-body.coin-mode .bk-ticks .t-p { padding-left: 2px; }
+  }
   /* 일별 시세: 날짜 열 고정 + 나머지 가로 이동 */
   .dwrap { position: relative; }
   .dscroll { overflow-x: auto; scroll-behavior: smooth; scrollbar-width: none; }
@@ -941,7 +954,7 @@
     .chart-col { overflow-y: auto; min-height: 0; padding-right: 6px; }
     .chart-col .chart-box { height: clamp(280px, 42vh, 430px); }
     .detail-body.index-mode .d-main { grid-template-columns: minmax(0, 1fr); }
-    .detail-body.index-mode .chart-col .chart-box { height: clamp(320px, 62vh, 680px); }
+    .detail-body.index-mode .chart-col .chart-box, .detail-body.coin-mode .chart-col .chart-box { height: clamp(320px, 62vh, 680px); }
     .info-col { overflow-y: auto; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
     .tabs { background: var(--panel); }
     .dtable th:first-child, .dtable td:first-child { background: var(--bg); }
@@ -1370,6 +1383,12 @@ const isFx = c => isUs(c) || isCoin(c);   // 미국·코인: 국내 주식 전�
 const shortCode = c => isUs(c) ? c.slice(3) : isCoin(c) ? c.slice(7) : c;   // 화면에 보일 코드: US.NVDA → NVDA, CR.KRW-BTC → BTC
 const krCodes = () => watchlist.filter(w => !isFx(w.code)).map(w => w.code);   // 국내 전용 요청(예상체결·NXT)에 보낼 코드
 const sparkCodes = () => watchlist.filter(w => !isUs(w.code)).map(w => w.code);   // 스파크라인은 국내 + 코인 (미국 제외)
+// 코인 수량(개수): 크면 정수, 작으면 소수 자리를 늘림
+function fmtCoinQty(n) {
+  if (n === null || n === undefined || n === "") return "-";
+  const a = Math.abs(Number(n)), d = a >= 1000 ? 0 : a >= 10 ? 2 : a >= 1 ? 3 : 4;
+  return Number(n).toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
 // 코인 가격: 업비트 호가 단위에 맞춰 소수 자리 (100원 이상은 정수, 그 아래는 가격이 낮을수록 자리 늘림)
 function fmtCoin(n, ref) {
   if (n === null || n === undefined || n === "") return "-";
@@ -3323,13 +3342,13 @@ detailScrollEl.addEventListener("scroll", () => {
     if (infoLocked() && Math.abs(detailScrollEl.scrollTop - infoLockAt) > 30) unlockInfo();
   }, 200);
 }, { passive: true });
-function showTab(tab, user) {   // user: 탭 버튼을 직접 누른 경우
+function showTab(tab, user, noSave) {   // user: 탭 버튼을 직접 누른 경우, noSave: 저장해 둔 PC 탭을 바꾸지 않음 (코인처럼 잠깐 다른 탭을 쓸 때)
   const wide = isWide();
   if ((tab === "chart" || tab === "info") && wide) tab = activeTab;   // PC에는 차트·정보 탭이 없음
   const isChart = tab === "chart", phoneOnly = isChart || tab === "info";
   if (user) unlockInfo(); else lockInfoHeight();   // 직접 바꿀 때는 높이를 고정하지 않음 (탭마다 새 화면으로 시작)
   curTab = tab;
-  if (!phoneOnly) { activeTab = tab; localStorage.setItem(TAB_KEY, tab); }   // PC에서 쓰는 마지막 탭만 저장
+  if (!phoneOnly && !noSave) { activeTab = tab; localStorage.setItem(TAB_KEY, tab); }   // PC에서 쓰는 마지막 탭만 저장
   if (tab === "book") { if (chartState) startBook(chartState.code); } else stopBook();   // 호가는 보고 있을 때만 2초마다 조회
   if (tab !== "mem") stopMem(); else if (chartState) startMem(chartState.code);   // 거래원은 보고 있을 때만 3초마다 조회
   detailScrollEl.classList.toggle("m-chart", !wide && isChart);
@@ -3417,7 +3436,8 @@ function openChart(code) {
 
   $("detailEmpty").hidden = true;
   $("detailBody").hidden = false;
-  $("detailBody").classList.remove("index-mode");
+  $("detailBody").classList.remove("index-mode", "coin-mode");
+  if (tabBeforeCoin) { curTab = tabBeforeCoin; tabBeforeCoin = null; }   // 코인을 보느라 바꿨던 탭을 주식으로 돌아오면 되돌림
   document.querySelectorAll(".ucell.sel").forEach(c => c.classList.remove("sel"));
   $("dName").textContent = item.name;
   $("dCode").innerHTML = `<span>${code}</span>${marketSpan(item.market)}`;
@@ -3716,8 +3736,8 @@ var bookTimer = null, bookReq = 0, bookData, tickData, prevBook = null;   // boo
 function krTick(p) { return p < 2000 ? 1 : p < 5000 ? 5 : p < 20000 ? 10 : p < 50000 ? 50 : p < 200000 ? 100 : p < 500000 ? 500 : 1000; }
 const tickUp = raw => { const t = krTick(raw); return Math.ceil(raw / t) * t; };
 const tickDown = raw => { const t = krTick(raw); return Math.floor(raw / t) * t; };
-function bookSideHtml(base, q, solo) {   // solo: 호가가 없을 때 시가·고가·저가만 한 줄 띠로   // 코너 패널: 시가·고가·저가(+전일 대비 %), 기준가·상한가·하한가, 상승VI·하락VI(시가 ±10% 정적 VI 참고값)
-  const f = n => (n > 0 ? fmtNum(n) : "-");
+function bookSideHtml(base, q, solo, coin) {   // solo: 호가가 없을 때 시가·고가·저가만 한 줄 띠로   // 코너 패널: 시가·고가·저가(+전일 대비 %), 기준가·상한가·하한가, 상승VI·하락VI(시가 ±10% 정적 VI 참고값)
+  const f = n => (n > 0 ? (coin ? fmtCoin(n) : fmtNum(n)) : "-");
   const cls = p => (!base || !(p > 0) ? "" : p > base ? "up" : p < base ? "down" : "");
   const rt = p => (base && p > 0 ? fmtRate((p - base) / base * 100) : "");
   const price3 = (label, p) => `<div class="bs-r"><span class="l">${label}</span><span class="v"><b class="${cls(p)}">${f(p)}</b><small class="${cls(p)}">${rt(p)}</small></span></div>`;
@@ -3726,6 +3746,7 @@ function bookSideHtml(base, q, solo) {   // solo: 호가가 없을 때 시가·�
   const si = stockInfo || {};
   const up = si.upper_limit > 0 ? si.upper_limit : base > 0 ? tickDown(base * 13 / 10) : 0;   // 응답에 없으면 기준가 ±30%를 호가 단위로 맞춘 값
   const dn = si.lower_limit > 0 ? si.lower_limit : base > 0 ? tickUp(base * 7 / 10) : 0;
+  if (coin) return `<div class="bk-side${solo ? " solo" : ""}"><div class="bs-g a">${price3("시가", o)}${price3("고가", q && q.high)}${price3("저가", q && q.low)}</div></div>`;   // 코인은 상·하한가·VI 없음
   return `<div class="bk-side${solo ? " solo" : ""}">`
     + `<div class="bs-g a">${price3("시가", o)}${price3("고가", q && q.high)}${price3("저가", q && q.low)}</div>`
     + `<div class="bs-g">${row("기준가", f(base))}${row("상한가", f(up), "up")}${row("하한가", f(dn), "down")}</div>`
@@ -3733,40 +3754,44 @@ function bookSideHtml(base, q, solo) {   // solo: 호가가 없을 때 시가·�
     + `</div>`;
 }
 function renderBook() {
-  const box = $("bookBox"), note = $("bookNote"), d = bookData;
+  const box = $("bookBox"), note = $("bookNote"), d = bookData, coin = !!(chartState && chartState.coin);
+  const qn = coin ? fmtCoinQty : fmtNum;   // 코인 수량은 소수
   const demoNote = "데모 값이에요. 실제 호가가 아닌 가상 데이터예요.";
   if (!d || !d.available) {
     const q0 = d !== undefined && chartState && lastQuotes[chartState.code];   // 호가가 비어 있어도 시가·고가·저가는 한 줄 띠로
-    box.innerHTML = q0 ? bookSideHtml(stockInfo && stockInfo.base, q0, true) : "";
+    box.innerHTML = q0 ? bookSideHtml(coin ? q0.price - q0.change : stockInfo && stockInfo.base, q0, true, coin) : "";
     $("bookSub").textContent = "";
     note.textContent = d === undefined ? "호가를 불러오는 중…" : (window.IS_DEMO ? demoNote : (d.msg || "호가 정보가 없어요. 장이 열려 있지 않을 수 있어요."));
     return;
   }
-  const base = stockInfo && stockInfo.base, q = chartState && lastQuotes[chartState.code], now = q && q.price;
+  const q = chartState && lastQuotes[chartState.code], now = q && q.price;
+  const base = coin ? (q && q.price > 0 ? q.price - q.change : null) : stockInfo && stockInfo.base;   // 코인 기준은 전일 종가(= 현재가 - 전일 대비)
+  const pf = coin ? fmtCoin : fmtNum;
   const maxQ = Math.max(1, ...d.asks.map(r => r.qty || 0), ...d.bids.map(r => r.qty || 0));
   const dir = p => (!base || !p ? "" : p > base ? "up" : p < base ? "down" : "");
   const hl = q && q.high > 0 && q.low > 0 && q.high !== q.low ? { [q.high]: ["hi", "고"], [q.low]: ["lo", "저"] } : {};   // 당일 고가·저가와 같은 가격 줄에 표시
   const rate = p => (base && p ? fmtRate((p - base) / base * 100) : "") + (hl[p] ? `<em class="bk-hl ${hl[p][0]}" title="당일 ${hl[p][1]}가">${hl[p][1]}</em>` : "");
   const bar = qty => `<i style="width:${Math.max(2, (qty || 0) / maxQ * 100).toFixed(1)}%"></i>`;
-  const dl = r => (r.chg ? `<em class="bk-d ${r.chg > 0 ? "pos" : "neg"}">${r.chg > 0 ? "+" : "-"}${fmtNum(Math.abs(r.chg))}</em>` : "");
-  const qtyCell = r => `<span class="bk-q">${r.price ? bar(r.qty) : ""}<b>${r.price ? fmtNum(r.qty) : "-"}</b>${r.price ? dl(r) : ""}</span>`;
-  const priceCell = r => `<span class="bk-p ${dir(r.price)}">${r.price ? fmtNum(r.price) : "-"}</span>`;
+  const dl = r => (r.chg ? `<em class="bk-d ${r.chg > 0 ? "pos" : "neg"}">${r.chg > 0 ? "+" : "-"}${qn(Math.abs(r.chg))}</em>` : "");
+  const qtyCell = r => `<span class="bk-q">${r.price ? bar(r.qty) : ""}<b>${r.price ? qn(r.qty) : "-"}</b>${r.price ? dl(r) : ""}</span>`;
+  const priceCell = r => `<span class="bk-p ${dir(r.price)}">${r.price ? pf(r.price) : "-"}</span>`;
   const cls = (side, r) => `bk-row ${side}${now && r.price === now ? " now" : ""}`;
   const askRows = d.asks.map(r => `<div class="${cls("ask", r)}">${qtyCell(r)}${priceCell(r)}<span class="bk-e">${rate(r.price)}</span></div>`);
   const bidRows = d.bids.map(r => `<div class="${cls("bid", r)}"><span class="bk-e">${rate(r.price)}</span>${priceCell(r)}${qtyCell(r)}</div>`);
   const sum = rows => rows.reduce((a, r) => a + (r.qty || 0), 0);
   const ta = d.total_ask != null ? d.total_ask : sum(d.asks), tb = d.total_bid != null ? d.total_bid : sum(d.bids);
   const pa = ta + tb > 0 ? ta / (ta + tb) * 100 : 50;
-  const tickRows = tickData && tickData.available ? tickData.rows.map(r => `<div><span class="t-p ${dir(r.price)}">${fmtNum(r.price)}</span><span class="t-q ${r.side === "buy" ? "up" : r.side === "sell" ? "down" : ""}">${fmtNum(r.qty)}</span></div>`).join("") : "";
+  const tickRows = tickData && tickData.available ? tickData.rows.map(r => `<div><span class="t-p ${dir(r.price)}">${pf(r.price)}</span><span class="t-q ${r.side === "buy" ? "up" : r.side === "sell" ? "down" : ""}">${qn(r.qty)}</span></div>`).join("") : "";
   const st = tickData && tickData.available && tickData.strength;   // 최근 체결 중 매수·매도 체결 비율 (서버를 켠 뒤 받은 체결 기준)
   const strHtml = st ? `<div class="bk-str" title="서버가 받은 최근 ${st.n}건 체결 기준 (수량 가중)"><span class="a">매도 ${100 - st.buy}%</span><span class="bar"><i style="width:${st.buy}%"></i></span><span class="b">매수 ${st.buy}%</span><em>${st.n}건</em></div>` : "";
-  box.innerHTML = bookSideHtml(base, q) + askRows.join("") + bidRows.join("") + (tickRows ? `<div class="bk-ticks">${tickRows}</div>` : "")
+  box.innerHTML = bookSideHtml(base, q, false, coin) + askRows.join("") + bidRows.join("") + (tickRows ? `<div class="bk-ticks">${tickRows}</div>` : "")
     + strHtml
-    + `<div class="bk-total"><span class="a">${fmtNum(ta)}</span><em>총 잔량</em><span class="b">${fmtNum(tb)}</span></div>`
+    + `<div class="bk-total"><span class="a">${qn(ta)}</span><em>총 잔량</em><span class="b">${qn(tb)}</span></div>`
     + `<div class="bk-ratio"><span class="a" style="width:${pa.toFixed(1)}%"></span><span class="b" style="width:${(100 - pa).toFixed(1)}%"></span></div>`;
-  const t = d.time && d.time.length === 6 ? `${d.time.slice(0, 2)}:${d.time.slice(2, 4)}:${d.time.slice(4, 6)} 기준` : "매도·매수 10단";
+  const t = typeof d.time === "number" ? `${new Date(d.time).toLocaleTimeString("en-GB", { timeZone: "Asia/Seoul" })} 기준`   // 코인: 밀리초 시각
+    : d.time && d.time.length === 6 ? `${d.time.slice(0, 2)}:${d.time.slice(2, 4)}:${d.time.slice(4, 6)} 기준` : "매도·매수 10단";
   $("bookSub").textContent = t;
-  note.textContent = window.IS_DEMO ? demoNote : "한국투자증권 호가 기준, 2초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 잔량이에요. VI는 시가 ±10%로 계산한 정적 VI 참고값이라 증권사 앱과 한 호가 다를 수 있어요.";
+  note.textContent = window.IS_DEMO ? demoNote : coin ? "업비트 호가 기준(매도·매수 10단), 2초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 잔량이고 수량 단위는 코인 개수예요. 잔량 증감은 직전 조회와 비교한 값이에요." : "한국투자증권 호가 기준, 2초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 잔량이에요. VI는 시가 ±10%로 계산한 정적 VI 참고값이라 증권사 앱과 한 호가 다를 수 있어요.";
 }
 async function loadBook(code) {
   const reqId = ++bookReq;
@@ -3950,6 +3975,7 @@ function openIndexChart(key) {
   document.querySelectorAll(".ucell").forEach(c => c.classList.toggle("sel", c.dataset.key === key));
   $("detailEmpty").hidden = true;
   $("detailBody").hidden = false;
+  $("detailBody").classList.remove("coin-mode");
   $("detailBody").classList.add("index-mode");
   $("dName").textContent = i.name;
   $("dCode").innerHTML = `<span>${i.kind === "kr" ? "국내 지수" : "미국 지수"}</span>`;
@@ -3990,6 +4016,7 @@ function openUsChart(code) {
   document.querySelectorAll(".ucell.sel").forEach(c => c.classList.remove("sel"));
   $("detailEmpty").hidden = true;
   $("detailBody").hidden = false;
+  $("detailBody").classList.remove("coin-mode");
   $("detailBody").classList.add("index-mode");
   $("dName").textContent = item.name;
   $("dCode").innerHTML = `<span>${esc(code.slice(3))}</span>${marketSpan(item.market)}`;
@@ -4030,7 +4057,9 @@ function openCoinChart(code) {
   document.querySelectorAll(".ucell.sel").forEach(c => c.classList.remove("sel"));
   $("detailEmpty").hidden = true;
   $("detailBody").hidden = false;
-  $("detailBody").classList.add("index-mode");
+  $("detailBody").classList.remove("index-mode");
+  $("detailBody").classList.add("coin-mode");
+  stockInfo = null;   // 직전 주식의 기준가 등이 호가에 섞이지 않게
   $("dName").textContent = item.name;
   $("dCode").innerHTML = `<span>${esc(shortCode(code))}</span>${marketSpan(item.market)}`;
   chartState = { code, kind: "index", coin: true, period: currentPeriod, bars: [], includesToday: false };   // 가격 표시(chartNum 등)가 코인 형식이 되도록 먼저 지정
@@ -4048,7 +4077,13 @@ function openCoinChart(code) {
   candleSeries.setData([]); volSeries.setData([]); renderOhlc(null); renderMAInfo(null);
   MA_DEFS.forEach(({ n }) => { maSeries[n].setData([]); maValues[n] = new Map(); });
   loadHistory();
+  // 코인에는 차트·호가 탭만 있음: 다른 탭(거래원·매매동향 등)을 보고 있었으면 잠깐 바꿨다가 주식으로 돌아오면 되돌림 (저장해 둔 PC 탭은 건드리지 않음)
+  const okTab = isWide() ? curTab === "book" : (curTab === "chart" || curTab === "book");
+  if (!okTab && tabBeforeCoin == null) tabBeforeCoin = curTab;
+  showTab(okTab ? curTab : (isWide() ? "book" : "chart"), false, true);
+  unlockInfo();
 }
+var tabBeforeCoin = null;
 // 코인 시세가 올 때마다 마지막 봉(지금 진행 중인 봉)의 종가·고가·저가를 현재가로
 function updateCoinBar(q) {
   if (!chartState || !chartState.coin || !chartState.includesToday || !chartState.bars.length || !(q.price > 0)) return;

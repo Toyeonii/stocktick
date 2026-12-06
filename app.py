@@ -725,6 +725,12 @@ def expected_quotes():
 def orderbook():
     """호가창: 매도·매수 10단과 잔량 (선택한 종목만, 화면이 2초마다 조회)"""
     code = request.args.get("code", "").strip().upper()
+    if re.fullmatch(r"CR\.KRW-[A-Z0-9]{1,10}", code):   # 코인: 업비트 호가 (10단으로 줄여서)
+        try:
+            return jsonify(upbit_client.get_orderbook(code))
+        except Exception as e:
+            print(f"[업비트] 호가 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+            return jsonify({"error": f"호가 조회 실패: {e}"}), 502
     if not re.fullmatch(r"[0-9A-Z]{6}", code):
         return jsonify({"error": "종목코드는 6자리여야 해요."}), 400
     try:
@@ -738,6 +744,12 @@ def orderbook():
 def ticks():
     """최근 체결 내역 10건 (호가 탭 왼쪽 아래, 선택한 종목만)"""
     code = request.args.get("code", "").strip().upper()
+    if re.fullmatch(r"CR\.KRW-[A-Z0-9]{1,10}", code):   # 코인: 업비트 최근 체결
+        try:
+            return jsonify(upbit_client.get_ticks(code))
+        except Exception as e:
+            print(f"[업비트] 체결 내역 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+            return jsonify({"error": f"체결 내역 조회 실패: {e}"}), 502
     if not re.fullmatch(r"[0-9A-Z]{6}", code):
         return jsonify({"error": "종목코드는 6자리여야 해요."}), 400
     try:
