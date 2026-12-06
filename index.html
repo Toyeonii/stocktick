@@ -310,12 +310,9 @@
     color: var(--faint); font-size: 15px; font-weight: 400; line-height: 1;
   }
   .r-del:hover { color: #fff; background: var(--up); }
-  .r-mv { flex: none; display: inline-grid; place-items: center; width: 22px; height: 18px; margin-left: 2px; padding: 0; background: none; border: 0; border-radius: 4px; cursor: pointer; color: var(--faint); font-size: 11px; line-height: 1; }   /* 순서 바꾸기 ▲▼ (삭제 버튼과 같은 조건에서만 보임) */
-  .r-mv:hover { color: var(--text); background: var(--raised); }
-  .r-mv[hidden] { display: inline-grid; visibility: hidden; }   /* 맨 위·맨 아래 행은 자리만 남겨서 ▲▼×가 행마다 같은 위치에 */
   @media (hover: hover) {
-    .r-del, .r-mv { opacity: 0; transition: opacity .15s; }
-    .row:hover .r-del, .r-del:focus-visible, .row:hover .r-mv, .r-mv:focus-visible { opacity: 1; }
+    .r-del { opacity: 0; transition: opacity .15s; }
+    .row:hover .r-del, .r-del:focus-visible { opacity: 1; }
   }
 
   .empty { text-align: center; color: var(--dim); padding: 64px 24px 40px; font-size: 14px; line-height: 1.7; }
@@ -472,7 +469,7 @@
   .list.broker .r-chg { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; color: var(--dim); }
   .list.broker .r-chg.up { color: var(--up); }
   .list.broker .r-chg.down { color: var(--down); }
-  @media (hover: none) { .list.broker:not(.editing) .r-del, .list.broker:not(.editing) .r-mv { display: none; } }   /* 터치 화면은 깔끔하게, 삭제 버튼은 ⋯ 메뉴의 "삭제 버튼 표시"로 */
+  @media (hover: none) { .list.broker:not(.editing) .r-del { display: none; } }   /* 터치 화면은 깔끔하게, 삭제 버튼은 ⋯ 메뉴의 "삭제 버튼 표시"로 */
   body.broker-list { --side-w: clamp(390px, 28vw, 440px); }   /* 넓은 화면에서는 목록을 조금 더 넓게 (차트 영역은 그만큼 줄어듦) */
   .side-scroll { container-type: inline-size; }
   @container (max-width: 380px) {   /* 작은 폰: 막대·가격 칸을 조금 줄이고 보유 줄 글자를 줄여서 긴 금액도 안 잘리게 */
@@ -1625,7 +1622,7 @@ function openGroupMenu(anchor) {
   const m = document.createElement("div");
   m.className = "gmenu"; m.id = "gMenu"; m.dataset.own = "group";
   m.innerHTML = `<button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
-    + (listStyle === "broker" ? `<button data-act="edit">순서·삭제 버튼 ${listEditing ? "숨기기" : "표시하기"}</button>` : "")
+    + (listStyle === "broker" ? `<button data-act="edit">삭제 버튼 ${listEditing ? "숨기기" : "표시하기"}</button>` : "")
     + `<button data-act="rename">'${esc(g.name)}' 이름 바꾸기</button><button data-act="delete" class="danger">'${esc(g.name)}' 그룹 삭제</button>`;
   document.body.appendChild(m);
   // 화면 오른쪽 끝에서 잘리지 않게 위치 조정
@@ -1809,22 +1806,6 @@ $("sortSheet").addEventListener("click", e => {
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sortSheet").hidden) closeSortSheet(); });
 syncSortBtn();
 
-function moveStock(code, dir) {   // 그룹 안에서 한 칸 위(-1)/아래(1)로. 정렬 중이면 지금 보이는 순서를 기준으로 삼고 정렬을 풀어야 함
-  if (sortState.key) {
-    if (!confirm("정렬 중이라 순서를 직접 바꾸려면 정렬을 해제해야 해요.\n지금 보이는 순서를 그대로 저장하고 정렬을 해제할까요?")) return;
-    const order = displayList().slice();
-    watchlist.splice(0, watchlist.length, ...order);
-    sortState = { key: null, dir: "desc" };
-    try { localStorage.setItem("stocktick_sort", JSON.stringify(sortState)); } catch (err) { /* 저장이 막혀도 이번 화면에서는 동작 */ }
-    viewOrder = []; resortSoon = false; syncSortBtn();
-  }
-  const i = watchlist.findIndex(w => w.code === code), j = i + dir;
-  if (i < 0 || j < 0 || j >= watchlist.length) return;
-  [watchlist[i], watchlist[j]] = [watchlist[j], watchlist[i]];
-  save(); scheduleServerSave();
-  renderList();
-  $(`row-${code}`)?.scrollIntoView({ block: "nearest" });
-}
 function renderList() {
   $("count").textContent = watchlist.length || "";
   $("emptyState").hidden = watchlist.length > 0;
@@ -1833,7 +1814,7 @@ function renderList() {
   $("list").innerHTML = displayList().map(item => `
     <li class="row${item.code === sel ? " sel" : ""}${isCoin(item.code) ? " coin" : ""}" id="row-${item.code}" data-code="${item.code}" tabindex="0">
       <div class="r-name"><span class="r-logo" aria-hidden="true">${esc(Array.from(item.name || "?")[0])}</span><div class="r-nt">
-        <div class="nm" title="${esc(item.name)}"><span class="nm-t">${esc(item.name)}</span><span class="mk">${mkLetter(item.market)}</span><button class="r-mv" data-mv="-1" data-code="${item.code}" aria-label="${esc(item.name)} 위로" title="위로"${watchlist[0] && watchlist[0].code === item.code ? " hidden" : ""}>▲</button><button class="r-mv" data-mv="1" data-code="${item.code}" aria-label="${esc(item.name)} 아래로" title="아래로"${watchlist[watchlist.length - 1] && watchlist[watchlist.length - 1].code === item.code ? " hidden" : ""}>▼</button><button class="r-del" data-del="${item.code}" aria-label="${esc(item.name)} 삭제" title="목록에서 삭제">×</button></div>
+        <div class="nm" title="${esc(item.name)}"><span class="nm-t">${esc(item.name)}</span><span class="mk">${mkLetter(item.market)}</span><button class="r-del" data-del="${item.code}" aria-label="${esc(item.name)} 삭제" title="목록에서 삭제">×</button></div>
         <div class="cd num"><span>${shortCode(item.code)}</span>${marketSpan(item.market)}</div>
         <div class="hd num" id="hd-${item.code}"></div>
       </div></div>
@@ -1864,8 +1845,6 @@ function renderList() {
 $("list").addEventListener("click", e => {
   const hold = e.target.closest("[data-hold]");
   if (hold) { e.stopPropagation(); openHold(hold.dataset.hold); return; }   // 보유 수량·수익률 줄을 누르면 보유 입력 (종목 상세는 안 열림)
-  const mv = e.target.closest("[data-mv]");
-  if (mv) { e.stopPropagation(); moveStock(mv.dataset.code, Number(mv.dataset.mv)); return; }   // ▲▼ : 이 그룹 안에서 순서 바꾸기
   const del = e.target.closest("[data-del]");
   if (del) {
     const w = watchlist.find(x => x.code === del.dataset.del);
