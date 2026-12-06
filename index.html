@@ -1081,15 +1081,6 @@
   </div>
 </div>
 
-<div class="hold-modal" id="bkModal" hidden>
-  <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="bkTitle">
-    <h3 id="bkTitle">관심종목 백업</h3>
-    <div id="bkMsg" class="kb-note"></div>
-    <textarea id="bkText" rows="8" spellcheck="false" style="display:block;width:100%;box-sizing:border-box;margin-top:8px;padding:10px;font-size:12px;font-family:monospace;color:var(--text);background:var(--bg);border:1px solid var(--line);border-radius:10px"></textarea>
-    <div class="hold-actions"><button id="bkCopy" type="button" class="primary">복사</button><button id="bkShare" type="button">공유</button><button id="bkSave" type="button">파일 저장</button><button id="bkFile" type="button" hidden>파일 선택</button><button id="bkGo" type="button" class="primary" hidden>불러오기</button><span class="sp"></span><button id="bkClose" type="button">닫기</button></div>
-  </div>
-</div>
-
 <div class="hold-modal" id="allModal" hidden>
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="allTitle">
     <h3 id="allTitle">전체 자산</h3>
@@ -1644,7 +1635,7 @@ function openGroupMenu(anchor) {
   m.innerHTML = `<button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
     + (listStyle === "broker" ? `<button data-act="edit">삭제 버튼 ${listEditing ? "숨기기" : "표시하기"}</button>` : "")
     + `<button data-act="rename">'${esc(g.name)}' 이름 바꾸기</button>`
-    + `<button data-act="export">관심종목 백업</button><button data-act="import">관심종목 복원</button>`
+    + `<button data-act="export">관심종목 백업 (파일로 저장)</button><button data-act="import">관심종목 복원 (파일에서 불러오기)</button>`
     + `<button data-act="delete" class="danger">'${esc(g.name)}' 그룹 삭제</button>`;
   document.body.appendChild(m);
   // 화면 오른쪽 끝에서 잘리지 않게 위치 조정
@@ -1686,7 +1677,7 @@ document.addEventListener("click", e => {
   if (btn.dataset.act === "cx") { openCx(); return; }
   if (btn.dataset.act === "style") { toggleListStyle(); return; }
   if (btn.dataset.act === "export") { exportWatchlists(); return; }
-  if (btn.dataset.act === "import") { openBackup("import"); return; }
+  if (btn.dataset.act === "import") { $("importFile").click(); return; }
   if (btn.dataset.act === "edit") { listEditing = !listEditing; $("list").classList.toggle("editing", listEditing); return; }
   if (btn.dataset.act === "rename") {
     const name = (prompt("그룹 이름", g.name) || "").trim().slice(0, 30);
@@ -1703,48 +1694,23 @@ document.addEventListener("click", e => {
 });
 // ---------- 관심종목 백업·복원 (JSON 파일) ----------
 // 백업 파일에는 그룹·종목과 보유 수량·매입단가, 알림 값이 그대로 들어감 -> 다른 사람에게 보내지 말 것
-// 백업 창: 백업 내용(JSON 텍스트)을 보여 주고 복사·공유·파일 저장을 고르게 함. 복원 창: 붙여넣기 또는 파일 선택
-// (아이폰은 파일 다운로드가 저장 없이 미리보기만 열리는 일이 있어서 복사·공유를 기본으로 둠)
-var bkMode = "";
-function bkSay(msg, bad) { const m = $("bkMsg"); m.textContent = msg; m.style.color = bad ? "var(--up)" : ""; }
-function openBackup(mode) {
-  bkMode = mode;
-  const ex = mode === "export";
-  $("bkTitle").textContent = ex ? "관심종목 백업" : "관심종목 복원";
-  $("bkText").value = ex ? JSON.stringify(gstate, null, 1) : "";
-  $("bkText").readOnly = ex; $("bkText").placeholder = ex ? "" : "백업 텍스트를 여기에 붙여넣거나, 아래 '파일 선택'을 누르세요";
-  ["bkCopy", "bkShare", "bkSave"].forEach(id => { $(id).hidden = !ex; });
-  ["bkFile", "bkGo"].forEach(id => { $(id).hidden = ex; });
-  $("bkShare").hidden = !ex || !navigator.share;
-  bkSay(ex ? "보유 수량·평단·알림 값이 들어 있어요. 남에게 보내지 마세요. '복사'한 뒤 메모 앱 등에 붙여넣어 두면 돼요." : "백업 때 복사해 둔 텍스트를 붙여넣고 '불러오기'를 누르세요. 현재 목록은 통째로 바뀌어요.");
-  $("bkModal").hidden = false;
+function exportWatchlists() {
+  const name = `stocktick-watchlist-${kstDate()}.json`, text = JSON.stringify(gstate, null, 1);
+  const file = new File([text], name, { type: "text/plain" });   // 아이폰은 application/json 파일을 공유 시트에 허용하지 않아서 텍스트로 (이름은 .json 그대로)
+  // 아이폰(홈 화면 앱 포함)은 다운로드 링크가 저장 없이 미리보기만 열려서, 공유 시트(파일에 저장·AirDrop 등)를 먼저 씀
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    navigator.share({ files: [file], title: "StockTick 관심종목 백업" }).catch(err => { if (err && err.name !== "AbortError") downloadWatchlists(file); });
+    return;
+  }
+  downloadWatchlists(file);
 }
-function exportWatchlists() { openBackup("export"); }
-function bkFile() {
-  const name = `stocktick-watchlist-${kstDate()}.json`;
-  return new File([$("bkText").value], name, { type: "text/plain" });
-}
-$("bkCopy").addEventListener("click", async () => {
-  try { await navigator.clipboard.writeText($("bkText").value); bkSay("복사했어요. 메모 앱 등에 붙여넣어 두세요."); return; } catch (e) { /* 아래 방법으로 */ }
-  try { $("bkText").readOnly = false; $("bkText").select(); $("bkText").setSelectionRange(0, 1e9); const ok = document.execCommand("copy"); $("bkText").readOnly = true; bkSay(ok ? "복사했어요. 메모 앱 등에 붙여넣어 두세요." : "복사가 막혀 있어요. 글을 길게 눌러 전체 선택 후 복사하세요.", !ok); }
-  catch (e) { bkSay("복사가 막혀 있어요. 글을 길게 눌러 전체 선택 후 복사하세요.", true); }
-});
-$("bkShare").addEventListener("click", async () => {
-  try {
-    const f = bkFile();
-    if (navigator.canShare && navigator.canShare({ files: [f] })) await navigator.share({ files: [f], title: "StockTick 관심종목 백업" });
-    else await navigator.share({ text: $("bkText").value, title: "StockTick 관심종목 백업" });
-  } catch (e) { if (e && e.name !== "AbortError") bkSay(`공유하지 못했어요 (${e.name}). '복사'를 쓰세요.`, true); }
-});
-$("bkSave").addEventListener("click", () => {
-  const f = bkFile(), a = document.createElement("a");
-  a.href = URL.createObjectURL(f); a.download = f.name;
+function downloadWatchlists(file) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(file);
+  a.download = file.name;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-});
-$("bkFile").addEventListener("click", () => $("importFile").click());
-$("bkGo").addEventListener("click", () => importFromText($("bkText").value));
-$("bkClose").addEventListener("click", () => { $("bkModal").hidden = true; });
+}
 function validWatchlists(d) {   // 서버(_valid_watchlists)와 같은 기준으로 미리 검사
   if (!d || !Array.isArray(d.groups) || d.groups.length < 1 || d.groups.length > 50) return false;
   return d.groups.every(g => g && typeof g.name === "string" && g.name.length >= 1 && g.name.length <= 30
@@ -1752,24 +1718,21 @@ function validWatchlists(d) {   // 서버(_valid_watchlists)와 같은 기준으
     && g.items.every(it => it && /^([0-9A-Z]{6}|US\.[A-Z]{1,5}|CR\.KRW-[A-Z0-9]{1,10})$/.test(String(it.code)) && typeof it.name === "string" && it.name.length <= 60
       && ["qty", "avg", "alertUp", "alertDown"].every(k => !(k in it) || (typeof it[k] === "number" && it[k] >= 0 && it[k] <= 1e12))));
 }
-async function importFromText(text) {
+$("importFile").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
   let d;
-  try { d = JSON.parse(text); } catch (err) { bkSay("읽을 수 없는 내용이에요. StockTick에서 백업한 텍스트가 맞는지 확인하세요.", true); return; }
-  if (!validWatchlists(d)) { bkSay("관심종목 백업 형식이 아니에요. 아무것도 바꾸지 않았어요.", true); return; }
+  try { d = JSON.parse(await f.text()); } catch (err) { alert("파일을 읽을 수 없어요. StockTick에서 백업한 JSON 파일이 맞는지 확인하세요."); return; }
+  if (!validWatchlists(d)) { alert("관심종목 백업 파일 형식이 아니에요. 아무것도 바꾸지 않았어요."); return; }
   const n = d.groups.reduce((a, g) => a + g.items.length, 0);
-  if (!confirm(`현재 관심종목을 이 백업의 내용으로 바꿀까요?
+  if (!confirm(`현재 관심종목을 이 파일의 내용으로 바꿀까요?
 (그룹 ${d.groups.length}개, 종목 ${n}개)
-지금 목록은 사라져요. 먼저 '백업'해 두면 안전해요.`)) return;
+지금 목록은 사라져요. 먼저 '백업'으로 저장해 두면 안전해요.`)) return;
   gstate = { groups: d.groups, active: Math.min(Math.max(0, Number(d.active) || 0), d.groups.length - 1) };
   localStorage.setItem(GROUPS_KEY, JSON.stringify(gstate));
   applyActiveGroup();
   scheduleServerSave();
-  $("bkModal").hidden = true;
-}
-$("importFile").addEventListener("change", async e => {
-  const f = e.target.files[0];
-  e.target.value = "";
-  if (f) { $("bkText").value = await f.text(); importFromText($("bkText").value); }
 });
 function fmtNum(n) { return (n === null || n === undefined || n === "") ? "-" : Number(n).toLocaleString("ko-KR"); }
 function fmtRate(r) { return `${r > 0 ? "+" : ""}${Number(r).toFixed(2)}%`; }
