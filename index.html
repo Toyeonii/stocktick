@@ -1081,6 +1081,14 @@
   </div>
 </div>
 
+<div class="hold-modal" id="allModal" hidden>
+  <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="allTitle">
+    <h3 id="allTitle">전체 자산</h3>
+    <div id="allBody" class="kb-body">불러오는 중…</div>
+    <div class="hold-actions"><button id="allRefresh" type="button">새로고침</button><span class="sp"></span><button id="allClose" type="button" class="primary">닫기</button></div>
+  </div>
+</div>
+
 <div class="hold-modal" id="cxModal" hidden>
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="cxTitle">
     <h3 id="cxTitle">내 코인</h3>
@@ -1613,7 +1621,7 @@ function openAssetMenu(anchor) {   // 내 자산: 내 주식(KB증권) / 내 코
   closeGroupMenu();
   const m = document.createElement("div");
   m.className = "gmenu"; m.id = "gMenu"; m.dataset.own = "asset";
-  m.innerHTML = `<button data-act="kb">내 주식 (KB증권)</button><button data-act="cx">내 코인 (업비트)</button>`;
+  m.innerHTML = `<button data-act="all">전체 자산 (주식+코인 합산)</button><button data-act="kb">내 주식 (KB증권)</button><button data-act="cx">내 코인 (업비트)</button>`;
   document.body.appendChild(m);
   const r = anchor.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
@@ -1664,6 +1672,7 @@ document.addEventListener("click", e => {
   if (!btn) { if (!e.target.closest("#gMenuBtn, #assetBtn")) closeGroupMenu(); return; }
   const g = gstate.groups[gstate.active];
   closeGroupMenu();
+  if (btn.dataset.act === "all") { openAll(); return; }
   if (btn.dataset.act === "kb") { openKb(); return; }
   if (btn.dataset.act === "cx") { openCx(); return; }
   if (btn.dataset.act === "style") { toggleListStyle(); return; }
@@ -2468,6 +2477,33 @@ $("cxDetPrice").addEventListener("click", () => {
   openChart(h.code); showTab("book", true, true);
   cxBack = !isWide();
 });
+// ---------- 전체 자산 (KB증권 주식 + 업비트 코인 합산, 읽기 전용) ----------
+// 한국투자증권 펀드·주식계좌는 조회하지 않아 빠져 있음. 한쪽이 실패하거나 키가 없으면 나머지만 합산하고 안내
+async function openAll() {
+  $("allModal").hidden = false;
+  $("allBody").innerHTML = "KB증권·업비트에서 불러오는 중…";
+  const get = async url => { const r = await fetch(url), d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`); return d; };
+  const [kb, cx] = await Promise.allSettled([get("/api/kb-balance?force=1"), get("/api/upbit-balance?force=1")]);
+  renderAll(kb, cx);
+}
+function renderAll(kb, cx) {
+  const won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`;
+  const src = [];
+  if (kb.status === "fulfilled") { const d = kb.value; src.push({ name: "주식 (KB증권)", total: d.total, val: d.stock_val, cash: d.cash_d2, cashLb: "예수금(D+2)", cost: d.cost, pnl: d.pnl }); }
+  if (cx.status === "fulfilled") { const d = cx.value; src.push({ name: "코인 (업비트)", total: d.total, val: d.coin_val, cash: d.cash, cashLb: "보유 원화", cost: d.cost, pnl: d.pnl }); }
+  const errs = [["KB증권", kb], ["업비트", cx]].filter(x => x[1].status === "rejected").map(x => `${x[0]}: ${esc(x[1].reason && x[1].reason.message || x[1].reason)}`);
+  const total = src.reduce((a, x) => a + x.total, 0), cost = src.reduce((a, x) => a + x.cost, 0), pnl = src.reduce((a, x) => a + x.pnl, 0);
+  const hero = src.length ? `<div class="kb-hero num"><div class="kb-top"><span class="lb">전체 자산</span><span class="rt"><b>${won(total)}</b><span class="${pnlCls(pnl)}">${signed(pnl, fmtKrw)}원 (${cost > 0 ? pct(pnl / cost * 100) : "-"})</span></span></div>
+    <div class="kb-stats"><div><span class="lb">매입금액</span><b>${fmtKrw(cost)}</b></div><div><span class="lb">평가손익</span><b class="${pnlCls(pnl)}">${signed(pnl, fmtKrw)}</b></div></div></div>` : "";
+  const rows = src.map(x => `<div class="kb-it num"><div class="kb-lt"><div class="kb-nm">${x.name}</div><div class="kb-q">${total > 0 ? (x.total / total * 100).toFixed(1) : "0.0"}% · 평가 ${fmtKrw(x.val)} · ${x.cashLb} ${fmtKrw(x.cash)}</div></div>
+      <div class="kb-rt"><div class="kb-v">${won(x.total)}</div><div class="kb-r ${pnlCls(x.pnl)}">${x.cost > 0 ? pct(x.pnl / x.cost * 100) : "-"}</div></div></div>`).join("");
+  const warn = errs.length ? `<div class="kb-warn">${errs.join("<br>")}<br>조회에 실패한 쪽은 합계에서 빠져 있어요.</div>` : "";
+  $("allBody").innerHTML = (hero + (rows ? `<div class="kb-cards">${rows}</div>` : "") + warn) || `<div class="err">불러온 자산이 없어요</div>`;
+  if (src.length) $("allBody").insertAdjacentHTML("beforeend", `<div class="kb-note">한국투자증권(펀드 등)은 포함되지 않아요. 주식은 해외주식과 예수금 포함 총자산이에요.</div>`);
+}
+$("allRefresh").addEventListener("click", openAll);
+$("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
+$("allModal").addEventListener("click", e => { if (e.target === $("allModal")) $("allModal").hidden = true; });
 $("cxClose").addEventListener("click", () => { $("cxModal").hidden = true; });
 $("cxModal").addEventListener("click", e => { if (e.target === $("cxModal")) $("cxModal").hidden = true; });
 
