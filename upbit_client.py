@@ -1,0 +1,292 @@
+"""업비트 코인 시세 (공개 시세 API만 사용: 키 필요 없음, 읽기 전용).
+코드는 앱 안에서 "CR.KRW-BTC" 형식 (미국 종목의 "US.NVDA"처럼 앞에 CR.). 원화(KRW) 마켓만 지원.
+데모 모드(STOCKTICK_MOCK=1)는 외부에 접속하지 않고 가짜 시세를 만듦."""
+import hashlib
+import math
+import os
+import random
+import threading
+import time
+from datetime import datetime, timedelta, timezone
+
+MOCK = os.environ.get("STOCKTICK_MOCK", "").strip() == "1"
+BASE = "https://api.upbit.com/v1"
+KST = timezone(timedelta(hours=9))
+
+QUOTE_TTL = 2.0       # 시세 캐시 (초). 화면이 2초마다 요청해도 업비트에는 마켓 묶음으로 한 번만
+MARKET_TTL = 6 * 3600  # 마켓 목록 캐시
+_lock = threading.Lock()
+_quote_cache = {}      # market -> (fetched_at, data)
+_market_cache = {"at": 0, "list": []}
+_session = None
+
+# 데모/조회 실패 때 쓰는 내장 목록 (마켓, 한글 이름, 영문 이름)
+FALLBACK = [
+    ("KRW-BTC", "비트코인", "Bitcoin"), ("KRW-ETH", "이더리움", "Ethereum"), ("KRW-XRP", "리플", "XRP"),
+    ("KRW-SOL", "솔라나", "Solana"), ("KRW-DOGE", "도지코인", "Dogecoin"), ("KRW-ADA", "에이다", "Cardano"),
+    ("KRW-USDT", "테더", "Tether"), ("KRW-TRX", "트론", "TRON"), ("KRW-LINK", "체인링크", "Chainlink"),
+    ("KRW-AVAX", "아발란체", "Avalanche"), ("KRW-SUI", "수이", "Sui"), ("KRW-SHIB", "시바이누", "Shiba Inu"),
+]
+_MOCK_BASE = {"KRW-BTC": 59972000, "KRW-ETH": 4100000, "KRW-XRP": 3150, "KRW-SOL": 215000, "KRW-DOGE": 380,
+              "KRW-ADA": 1120, "KRW-USDT": 1465, "KRW-TRX": 410, "KRW-LINK": 32000, "KRW-AVAX": 58000,
+              "KRW-SUI": 4300, "KRW-SHIB": 0.0312}
+
+
+def is_coin(code):
+    return isinstance(code, str) and code.startswith("CR.")
+
+
+def market_of(code):
+    return code[3:]
+
+
+def _http():
+    global _session
+    if _session is None:
+        import requests
+        _session = requests.Session()
+        _session.headers.update({"Accept": "application/json", "User-Agent": "StockTick/1.0"})
+    return _session
+
+
+def _get(path, params=None):
+    r = _http().get(BASE + path, params=params, timeout=6)
+    if r.status_code == 429:
+        raise RuntimeError("업비트가 요청이 많다고 잠시 막았어요 (429). 잠시 후 다시 시도해 주세요.")
+    r.raise_for_status()
+    return r.json()
+
+
+# ---------- 마켓 목록 · 검색 ----------
+def markets():
+    """원화 마켓 목록 [{market, name, en}]. 6시간 캐시, 실패하면 내장 목록"""
+    now = time.time()
+    with _lock:
+        if _market_cache["list"] and now - _market_cache["at"] < MARKET_TTL:
+            return _market_cache["list"]
+    out = []
+    if not MOCK:
+        try:
+            for m in _get("/market/all", {"is_details": "false"}):
+                if str(m.get("market", "")).startswith("KRW-"):
+                    out.append({"market": m["market"], "name": m.get("korean_name") or m["market"][4:], "en": m.get("english_name") or ""})
+        except Exception as e:
+            print(f"[업비트] 마켓 목록 조회 실패: {type(e).__name__}: {e}", flush=True)
+    if not out:
+        out = [{"market": m, "name": n, "en": e} for m, n, e in FALLBACK]
+    with _lock:
+        _market_cache.update(at=now if len(out) > len(FALLBACK) or MOCK else now - MARKET_TTL + 60, list=out)   # 내장 목록이면 1분 뒤 다시 시도
+    return out
+
+
+def name_of(market):
+    for m in markets():
+        if m["market"] == market:
+            return m["name"]
+    return market[4:]
+
+
+def search(q, limit=6):
+    """이름(한글·영문)이나 심볼로 검색 -> [{name, code, market}]"""
+    nq = q.replace(" ", "").upper()
+    if not nq:
+        return []
+    ranked = []
+    for m in markets():
+        sym = m["market"][4:].upper()
+        nm, en = m["name"].replace(" ", "").upper(), m["en"].replace(" ", "").upper()
+        if nq in (sym, nm, en) or q.upper() == m["market"]:
+            r = 0
+        elif nm.startswith(nq) or en.startswith(nq) or sym.startswith(nq):
+            r = 1
+        elif nq in nm or nq in en:
+            r = 2
+        else:
+            continue
+        ranked.append((r, len(nm), {"name": m["name"], "code": "CR." + m["market"], "market": "코인"}))
+    ranked.sort(key=lambda x: (x[0], x[1]))
+    return [x[2] for x in ranked[:limit]]
+
+
+# ---------- 현재가 ----------
+def _mock_price(market, t=None):
+    t = time.time() if t is None else t
+    base = _MOCK_BASE.get(market, 1000)
+    seed = int(hashlib.md5(market.encode()).hexdigest()[:6], 16)
+    wob = math.sin(t / 37 + seed) * 0.004 + math.sin(t / 311 + seed * 3) * 0.012
+    return _round_tick(base * (1 + wob))
+
+
+def _round_tick(p):
+    """업비트 호가 단위에 가깝게 반올림 (표시용)"""
+    for lim, step in ((2e6, 1000), (1e6, 500), (5e5, 100), (1e5, 50), (1e4, 10), (1e3, 1), (100, 0.1), (10, 0.01), (1, 0.001), (0.1, 0.0001)):
+        if p >= lim:
+            return round(round(p / step) * step, 6)
+    return round(p, 5)
+
+
+def _mock_quote(market):
+    p = _mock_price(market)
+    prev = _mock_price(market, time.time() - 86400 * 0.37)
+    base = _MOCK_BASE.get(market, 1000)
+    lo, hi = min(p, prev, base) * 0.995, max(p, prev, base) * 1.006
+    ch = p - prev
+    return {"price": p, "change": ch, "rate": ch / prev * 100 if prev else 0, "open": prev, "high": hi, "low": lo,
+            "volume": round(abs(math.sin(base)) * 5000 + 300, 3), "amount": round(p * 4000), "sign": "2" if ch > 0 else "5" if ch < 0 else "3"}
+
+
+def _conv(d):
+    """업비트 ticker 1건 -> 앱 시세 형식"""
+    chg = float(d.get("signed_change_price") or 0)
+    return {"price": float(d["trade_price"]), "change": chg, "rate": float(d.get("signed_change_rate") or 0) * 100,
+            "open": float(d.get("opening_price") or 0), "high": float(d.get("high_price") or 0), "low": float(d.get("low_price") or 0),
+            "volume": float(d.get("acc_trade_volume_24h") or 0), "amount": float(d.get("acc_trade_price_24h") or 0),
+            "sign": "2" if chg > 0 else "5" if chg < 0 else "3",
+            "high52": float(d.get("highest_52_week_price") or 0), "low52": float(d.get("lowest_52_week_price") or 0)}
+
+
+def get_quotes(codes):
+    """["CR.KRW-BTC", ...] -> {code: 시세 dict}. 못 받은 코인은 빠짐 (실패하면 직전 값을 유지)"""
+    mk = [market_of(c) for c in codes if is_coin(c)]
+    now = time.time()
+    out, need = {}, []
+    with _lock:
+        for m in mk:
+            c = _quote_cache.get(m)
+            if c and now - c[0] < QUOTE_TTL:
+                out["CR." + m] = c[1]
+            else:
+                need.append(m)
+    if need:
+        got = {}
+        if MOCK:
+            got = {m: _mock_quote(m) for m in need}
+        else:
+            try:
+                for i in range(0, len(need), 100):   # 한 번에 여러 마켓 (넉넉히 100개씩)
+                    for d in _get("/ticker", {"markets": ",".join(need[i:i + 100])}):
+                        got[d["market"]] = _conv(d)
+            except Exception as e:
+                print(f"[업비트] 시세 조회 실패: {type(e).__name__}: {e}", flush=True)
+        with _lock:
+            for m in need:
+                if m in got:
+                    _quote_cache[m] = (now, got[m])
+                    out["CR." + m] = got[m]
+                elif m in _quote_cache:
+                    out["CR." + m] = _quote_cache[m][1]   # 이번에 실패하면 직전 값
+    return out
+
+
+# ---------- 기간별 시세 (캔들) ----------
+_PATH = {"D": "/candles/days", "W": "/candles/weeks", "M": "/candles/months", "Y": "/candles/months"}
+
+
+def _day(s):   # "2026-12-06T09:00:00" -> "2026-12-06"
+    return str(s)[:10]
+
+
+def _mock_bars(market, start, end, period):
+    """가짜 캔들: 마켓마다 고정된 난수열 (같은 마켓은 항상 같은 모양)"""
+    d0 = datetime.strptime(start, "%Y%m%d"); d1 = datetime.strptime(end, "%Y%m%d")
+    rnd = random.Random(int(hashlib.md5(market.encode()).hexdigest()[:8], 16))
+    base = _MOCK_BASE.get(market, 1000)
+    first = datetime(2018, 1, 1)
+    days = (datetime.now() - first).days
+    p, series = base * 0.15, []
+    for i in range(days + 1):
+        p *= 1 + rnd.gauss(0.0008, 0.035)
+        series.append(p)
+    scale = base / series[-1]
+    bars = []
+    for i, c in enumerate(series):
+        d = first + timedelta(days=i)
+        c *= scale; o = (series[i - 1] * scale) if i else c
+        hi = max(o, c) * (1 + abs(rnd.gauss(0, 0.012))); lo = min(o, c) * (1 - abs(rnd.gauss(0, 0.012)))
+        bars.append({"time": d.strftime("%Y-%m-%d"), "open": _round_tick(o), "high": _round_tick(hi), "low": _round_tick(lo),
+                     "close": _round_tick(c), "volume": round(rnd.uniform(500, 9000), 3)})
+    if period != "D":
+        bars = _agg(bars, period)
+    return [b for b in bars if start <= b["time"].replace("-", "") <= end]
+
+
+def _agg(bars, period):
+    """일봉 -> 주(월요일 시작)·월·연봉으로 묶음 (오래된 순)"""
+    out, key = {}, None
+    for b in bars:
+        d = datetime.strptime(b["time"], "%Y-%m-%d")
+        k = (d - timedelta(days=d.weekday())).strftime("%Y-%m-%d") if period == "W" else d.strftime("%Y-%m-01") if period == "M" else d.strftime("%Y-01-01")
+        a = out.get(k)
+        if not a:
+            out[k] = {**b, "time": k}
+        else:
+            a["high"] = max(a["high"], b["high"]); a["low"] = min(a["low"], b["low"]); a["close"] = b["close"]; a["volume"] += b["volume"]
+    return [out[k] for k in sorted(out)]
+
+
+def _year_from_months(bars):
+    years = {}
+    for b in bars:
+        y = b["time"][:4]
+        a = years.get(y)
+        if not a:
+            years[y] = {**b, "time": y + "-01-01"}
+        else:
+            a["high"] = max(a["high"], b["high"]); a["low"] = min(a["low"], b["low"]); a["close"] = b["close"]; a["volume"] += b["volume"]
+    return [years[k] for k in sorted(years)]
+
+
+def get_history(code, start, end, period="D"):
+    """기간별 시세 {"bars": [{time(YYYY-MM-DD), open, high, low, close, volume}, ...]} (오래된 순). start·end는 YYYYMMDD"""
+    market = market_of(code)
+    if MOCK:
+        return {"bars": _mock_bars(market, start, end, "M" if period == "Y" else period) if period != "Y" else _year_from_months(_mock_bars(market, "20000101", end, "M"))}
+    start_d = f"{start[:4]}-{start[4:6]}-{start[6:]}"
+    if period == "Y":
+        start_d = "2000-01-01"   # 연봉은 월봉을 묶어서 만들므로 처음부터
+    to = datetime.strptime(end, "%Y%m%d") + timedelta(days=1)
+    to_s = to.strftime("%Y-%m-%dT00:00:00+09:00")
+    rows, pages = [], 0
+    while pages < 40:   # 200개씩 거슬러 올라감 (일봉 8000개 ≈ 22년이면 충분)
+        pages += 1
+        part = _get(_PATH[period], {"market": market, "count": 200, "to": to_s})
+        if not part:
+            break
+        rows += part
+        oldest = part[-1]["candle_date_time_kst"]
+        if len(part) < 200 or _day(oldest) <= start_d:
+            break
+        to_s = oldest + "+09:00"   # 가장 오래된 캔들의 시작 시각 (그 캔들은 포함하지 않고 그 이전부터)
+    bars = [{"time": _day(r["candle_date_time_kst"]), "open": r["opening_price"], "high": r["high_price"], "low": r["low_price"],
+             "close": r["trade_price"], "volume": r["candle_acc_trade_volume"]} for r in rows]
+    bars = sorted({b["time"]: b for b in bars}.values(), key=lambda b: b["time"])
+    if period == "Y":
+        bars = _year_from_months(bars)
+        return {"bars": [b for b in bars if b["time"][:4] >= start[:4]] or bars[-1:]}
+    return {"bars": [b for b in bars if b["time"] >= start_d]}
+
+
+def get_sparks(codes):
+    """목록 스파크라인용 최근 1개월 일봉 종가 {code: [{time, close}]} (코인마다 순서대로 조회, 5분 캐시)"""
+    out = {}
+    now = time.time()
+    for c in codes:
+        if not is_coin(c):
+            continue
+        hit = _spark_cache.get(c)
+        if hit and now - hit[0] < 300:
+            out[c] = hit[1]
+            continue
+        try:
+            end = datetime.now(KST).strftime("%Y%m%d")
+            start = (datetime.now(KST) - timedelta(days=32)).strftime("%Y%m%d")
+            bars = get_history(c, start, end, "D")["bars"]
+            data = [{"time": b["time"], "close": b["close"]} for b in bars]
+            _spark_cache[c] = (now, data)
+            out[c] = data
+        except Exception as e:
+            print(f"[업비트] 스파크라인 조회 실패 ({c}): {type(e).__name__}: {e}", flush=True)
+    return out
+
+
+_spark_cache = {}

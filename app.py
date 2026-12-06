@@ -206,6 +206,7 @@ def _mark_request():
 
 import stock_master
 import us_stocks
+import upbit_client   # 업비트 코인 시세 (공개 시세 API, 키 필요 없음). 코드는 "CR.KRW-BTC" 형식
 
 with open(res_path("stock_list.json"), encoding="utf-8") as f:
     STOCK_LIST = json.load(f)  # [{name, code, market}, ...] - 마스터 로딩 전/실패 시 쓰는 기본 목록
@@ -284,6 +285,14 @@ def search():
             except Exception as e:
                 print(f"[KIS REST] 미국 티커 확인 실패 ({t}): {type(e).__name__}: {e}", flush=True)
         results = (us[:8] + results) if re.fullmatch(r"[A-Za-z]{1,6}", q) else (results[:10] + us)
+        try:   # 코인(업비트 원화 마켓)도 같이 검색: 이름·영문명·심볼
+            coins = upbit_client.search(q, 5)
+        except Exception as e:
+            print(f"[업비트] 검색 실패: {type(e).__name__}: {e}", flush=True)
+            coins = []
+        if coins:
+            exact = coins[0]["code"][3:].split("-")[-1].upper() == q.upper() or coins[0]["name"].replace(" ", "") == q.replace(" ", "")
+            results = (coins[:1] + results) if exact else (results[:10] + coins)   # 심볼·이름이 딱 맞으면 맨 앞
     return jsonify(results[:15])
 
 
@@ -297,7 +306,8 @@ def quotes():
 
     all_codes = [c.strip() for c in codes.split(",") if c.strip()]
     us_codes = [c for c in all_codes if c.startswith("US.")]
-    code_list = [c for c in all_codes if not c.startswith("US.")]
+    coin_codes = [c for c in all_codes if c.startswith("CR.")]
+    code_list = [c for c in all_codes if not c.startswith(("US.", "CR."))]
     ticks = {}
     for code in code_list:
         kis_client.ensure_subscribed(code)
@@ -332,7 +342,38 @@ def quotes():
         else:
             out.append({"code": code, "name": symb, "price": None, "change": None, "rate": None, "open": None,
                         "high": None, "low": None, "volume": None, "sign": None, "live": False})
+
+    if coin_codes:   # 코인: 업비트에 묶음으로 한 번 조회 (2초 캐시)
+        cq = upbit_client.get_quotes(coin_codes)
+        for code in coin_codes:
+            q = cq.get(code)
+            name = upbit_client.name_of(code[3:])
+            if q:
+                out.append({**q, "code": code, "name": name, "live": True})
+            else:
+                out.append({"code": code, "name": name, "price": None, "change": None, "rate": None, "open": None,
+                            "high": None, "low": None, "volume": None, "sign": None, "live": False})
     return jsonify(out)
+
+
+@app.route("/api/coin-history")
+def coin_history():
+    """코인 기간별 시세: ?code=CR.KRW-BTC&start=YYYYMMDD&end=YYYYMMDD&period=D|W|M|Y -> {"bars": [...]}"""
+    code = request.args.get("code", "").strip().upper()
+    start = request.args.get("start", "").strip()
+    end = request.args.get("end", "").strip() or kis_client.today_kst()
+    period = request.args.get("period", "D").strip().upper()
+    if not re.fullmatch(r"CR\.KRW-[A-Z0-9]{1,10}", code):
+        return jsonify({"error": "코인 코드가 올바르지 않아요."}), 400
+    if not (re.fullmatch(r"\d{8}", start) and re.fullmatch(r"\d{8}", end)) or start > end:
+        return jsonify({"error": "날짜 범위가 올바르지 않아요."}), 400
+    if period not in ("D", "W", "M", "Y"):
+        return jsonify({"error": "period는 D, W, M, Y 중 하나예요."}), 400
+    try:
+        return jsonify(upbit_client.get_history(code, start, end, period))
+    except Exception as e:
+        print(f"[업비트] 기간별 시세 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"시세 조회 실패: {e}"}), 502
 
 
 @app.route("/api/us-history")
@@ -389,10 +430,14 @@ def sparks():
     """스파크라인용 최근 1개월 종가(어제까지): ?codes=005930,000660 -> {code: [{time, close}] 또는 null}
     서버의 spark_cache.json에 하루 동안 저장해 두므로, 같은 날 다시 켜면 KIS를 부르지 않음"""
     codes = [c.strip().upper() for c in request.args.get("codes", "").split(",") if c.strip()]
+    coins = [c for c in codes if re.fullmatch(r"CR\.KRW-[A-Z0-9]{1,10}", c)][:20]
     codes = [c for c in codes if re.fullmatch(r"[0-9A-Z]{6}", c)][:20]
-    if not codes:
+    if not codes and not coins:
         return jsonify({})
-    return jsonify(kis_client.get_sparks(codes))
+    out = kis_client.get_sparks(codes) if codes else {}
+    if coins:
+        out.update(upbit_client.get_sparks(coins))
+    return jsonify(out)
 
 
 @app.route("/api/info")
@@ -771,7 +816,7 @@ def _valid_watchlists(d):
         if not isinstance(items, list) or len(items) > 300:
             return False
         for it in items:
-            if not isinstance(it, dict) or not re.fullmatch(r"[0-9A-Z]{6}|US\.[A-Z]{1,5}", str(it.get("code", ""))):
+            if not isinstance(it, dict) or not re.fullmatch(r"[0-9A-Z]{6}|US\.[A-Z]{1,5}|CR\.KRW-[A-Z0-9]{1,10}", str(it.get("code", ""))):
                 return False
             if not isinstance(it.get("name"), str) or len(it["name"]) > 60:
                 return False

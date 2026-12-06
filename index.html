@@ -1365,7 +1365,17 @@ var lastShown = {};    // code -> 목록 행에 마지막으로 보여준 가격
 var expQuotes = {}, expListBusy = false;   // code -> 동시호가 예상체결 {available, price, change, rate}
 let lastQuotes = {};   // code -> 마지막 /api/quotes 응답
 const isUs = c => typeof c === "string" && c.startsWith("US.");   // 미국 종목 코드는 "US.티커"
-const krCodes = () => watchlist.filter(w => !isUs(w.code)).map(w => w.code);   // 국내 전용 요청(스파크·예상체결·NXT)에 보낼 코드
+const isCoin = c => typeof c === "string" && c.startsWith("CR.");   // 코인(업비트 원화 마켓)은 "CR.KRW-BTC"
+const isFx = c => isUs(c) || isCoin(c);   // 미국·코인: 국내 주식 전용 기능(NXT·예상체결·보유 입력 등)에서 제외
+const shortCode = c => isUs(c) ? c.slice(3) : isCoin(c) ? c.slice(7) : c;   // 화면에 보일 코드: US.NVDA → NVDA, CR.KRW-BTC → BTC
+const krCodes = () => watchlist.filter(w => !isFx(w.code)).map(w => w.code);   // 국내 전용 요청(예상체결·NXT)에 보낼 코드
+const sparkCodes = () => watchlist.filter(w => !isUs(w.code)).map(w => w.code);   // 스파크라인은 국내 + 코인 (미국 제외)
+// 코인 가격: 업비트 호가 단위에 맞춰 소수 자리 (100원 이상은 정수, 그 아래는 가격이 낮을수록 자리 늘림)
+function fmtCoin(n, ref) {
+  if (n === null || n === undefined || n === "") return "-";
+  const p = Math.abs(Number(ref == null ? n : ref)), d = p >= 100 ? 0 : p >= 10 ? 1 : p >= 1 ? 2 : p >= 0.1 ? 3 : 4;
+  return Number(n).toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
 let sparkBars = {};    // code -> 최근 1개월 일봉 (스파크라인용)
 var listStyle = (function () { try { return localStorage.getItem("stocktick_list_style") === "chart" ? "chart" : "broker"; } catch (e) { return "broker"; } })();   // 목록 모양: broker(증권사식, 기본) / chart(차트형)
 var listEditing = false;   // 증권사식에서 터치 화면의 삭제 버튼 표시 여부
@@ -1510,7 +1520,7 @@ function applyActiveGroup() {
   if (sortState.key) { computeViewOrder(); resortSoon = true; }   // 그룹이 바뀌면 지금 값으로 먼저 정렬하고, 새 시세가 오면 한 번 더
   renderList();
   fetchQuotes();
-  loadSparks(krCodes());
+  loadSparks(sparkCodes());
   syncSearchHint();
   if (isWide()) {
     if (chartState && chartState.kind === "index") { /* 지수 차트를 보고 있으면 그대로 */ }
@@ -1719,7 +1729,7 @@ function renderList() {
     <li class="row${item.code === sel ? " sel" : ""}" id="row-${item.code}" data-code="${item.code}" tabindex="0">
       <div class="r-name"><span class="r-logo" aria-hidden="true">${esc(Array.from(item.name || "?")[0])}</span><div class="r-nt">
         <div class="nm" title="${esc(item.name)}"><span class="nm-t">${esc(item.name)}</span><span class="mk">${mkLetter(item.market)}</span><button class="r-del" data-del="${item.code}" aria-label="${esc(item.name)} 삭제" title="목록에서 삭제">×</button></div>
-        <div class="cd num"><span>${isUs(item.code) ? item.code.slice(3) : item.code}</span>${marketSpan(item.market)}</div>
+        <div class="cd num"><span>${shortCode(item.code)}</span>${marketSpan(item.market)}</div>
         <div class="hd num" id="hd-${item.code}"></div>
       </div></div>
       <div class="r-spark-box">
@@ -1788,14 +1798,15 @@ function usTag(q) {
 const fmtUsd = n => n == null || n === "" ? "-" : "$" + Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmt2 = n => n == null || n === "" ? "-" : Number(n).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 function applyQuoteToRow(q, animate) {
-  if (listSrc === "NXT" && !isUs(q.code)) return;   // NXT 보기에서는 국내 종목에 NXT 시세만 표시 (미국 종목은 NXT와 무관해서 항상 자기 시세)
+  if (listSrc === "NXT" && !isFx(q.code)) return;   // NXT 보기에서는 국내 종목에 NXT 시세만 표시 (미국 종목은 NXT와 무관해서 항상 자기 시세)
   const priceEl = $(`price-${q.code}`), chEl = $(`change-${q.code}`), row = $(`row-${q.code}`);
   if (!priceEl || q.price === null || q.price === undefined) return;
   // 동시호가 중에는 목록 가격을 예상체결가로 (종목 상세의 큰 가격은 그대로이고, 상세에는 그 아래 "예상" 줄이 따로 있음)
   const e = expFor(q.code);
   if (e) q = { ...q, price: e.price, change: e.change, rate: e.rate };
-  priceEl.innerHTML = (isUs(q.code) ? fmtUsd(q.price) : fmtNum(q.price)) + (isUs(q.code) ? usTag(q) : e ? expTag(fmtNum(q.price).length >= 9) : q.live === false ? staleTag(q) : "");
-  priceEl.classList.toggle("long", fmtNum(q.price).length >= 9);
+  const coin = isCoin(q.code), ptxt = coin ? fmtCoin(q.price) : fmtNum(q.price);
+  priceEl.innerHTML = (isUs(q.code) ? fmtUsd(q.price) : ptxt) + (isUs(q.code) ? usTag(q) : coin ? "" : e ? expTag(fmtNum(q.price).length >= 9) : q.live === false ? staleTag(q) : "");
+  priceEl.classList.toggle("long", ptxt.length >= 9);
   chEl.className = `pill ${dirOf(q.change)} num`;
   chEl.textContent = fmtRate(q.rate);
   paintBroker(q.code, q);
@@ -1861,7 +1872,7 @@ function refreshSparksIfNewDay() {
   if (kstDate() === sparkDate) return;
   sparkDate = kstDate();
   sparkBars = {};
-  loadSparks(krCodes());
+  loadSparks(sparkCodes());
 }
 function drawSpark(code) {
   const wrap = $(`spark-${code}`);
@@ -1870,7 +1881,7 @@ function drawSpark(code) {
   if (!bars || bars.length < 2) { wrap.innerHTML = ""; return; }
   const vals = bars.map(b => b.close);
   const q = lastQuotes[code], today = kstDate();
-  if (q && q.price && tradedToday()) {
+  if (q && q.price && !isCoin(code) && tradedToday()) {   // 코인은 마지막 일봉 종가가 이미 현재가라 덧붙이지 않음
     if (bars.at(-1).time === today) vals[vals.length - 1] = q.price;
     else if (bars.at(-1).time < today) vals.push(q.price);
   }
@@ -1940,7 +1951,7 @@ function paintBroker(code, d) {
   else {
     const dir = dirOf(r.change);
     priceEl.className = `r-price num ${dir}`;
-    chg.className = `r-chg num ${dir}`; chg.textContent = `${isUs(code) ? fmt2(Math.abs(r.change)) : fmtNum(Math.abs(r.change))} ${Math.abs(r.rate).toFixed(2)}%`;
+    chg.className = `r-chg num ${dir}`; chg.textContent = `${isUs(code) ? fmt2(Math.abs(r.change)) : isCoin(code) ? fmtCoin(Math.abs(r.change), r.price) : fmtNum(Math.abs(r.change))} ${Math.abs(r.rate).toFixed(2)}%`;
     vol.textContent = fmtVol(r.volume);
     cn.innerHTML = candleSvg(r);
   }
@@ -1950,7 +1961,7 @@ function paintBroker(code, d) {
 function paintHold(code) {   // 둘째 줄: 보유 수량 · 수익률 · 평가손익 (보유 정보가 없으면 코드와 "보유 입력")
   const el = $(`hd-${code}`), it = watchlist.find(w => w.code === code);
   if (!el || !it) return;
-  if (isUs(code)) { el.innerHTML = `<span class="cdv">${code.slice(3)}</span>`; el.title = ""; return; }   // 미국 종목은 아직 보유 입력 없음
+  if (isFx(code)) { el.innerHTML = `<span class="cdv">${shortCode(code)}</span>`; el.title = ""; return; }   // 미국 종목·코인은 아직 보유 입력 없음
   const qty = it.qty > 0 ? it.qty : 0, avg = it.avg > 0 ? it.avg : 0, r = rowData[code], h = `data-hold="${code}"`;
   if (!qty) { el.innerHTML = `<span class="cdv">${code}</span><span class="hold-add" ${h}>보유 입력</span>`; el.title = ""; return; }
   if (!avg) { el.innerHTML = `<span ${h}>${qty.toLocaleString("en-US")}주</span><span class="hold-add" ${h}>매입단가 입력</span>`; el.title = ""; return; }
@@ -1987,7 +1998,7 @@ function toggleListStyle() {
   try { localStorage.setItem("stocktick_list_style", listStyle); } catch (e) {}
   if (listStyle === "chart") listEditing = false;
   renderList();
-  if (listStyle === "chart") loadSparks(krCodes());
+  if (listStyle === "chart") loadSparks(sparkCodes());
 }
 // 보유 입력 창
 let holdCode = null;
@@ -2357,7 +2368,7 @@ function syncSrcBtn() {
 }
 function applyNxtToRow(code, animate) {
   const priceEl = $(`price-${code}`), chEl = $(`change-${code}`), row = $(`row-${code}`), q = nxtQuotes[code];
-  if (!priceEl || !q || isUs(code)) return;
+  if (!priceEl || !q || isFx(code)) return;
   if (q.available !== true) {   // NXT에 없는 종목이거나 조회 실패
     priceEl.innerHTML = `-${q.available === false ? '<span class="tag-close">NXT 없음</span>' : ""}`;
     chEl.className = "pill flat num"; chEl.textContent = "-";
@@ -2416,7 +2427,7 @@ startNxtList();
 function updateDetailNav() {
   const nav = $("dNav");
   const dl = displayList();
-  const idx = chartState && (chartState.kind !== "index" || chartState.us) ? dl.findIndex(w => w.code === chartState.code) : -1;
+  const idx = chartState && (chartState.kind !== "index" || chartState.us || chartState.coin) ? dl.findIndex(w => w.code === chartState.code) : -1;
   nav.hidden = idx < 0 || watchlist.length < 2;
   $("dkNav").hidden = nav.hidden;
   if (nav.hidden) return;
@@ -2425,7 +2436,7 @@ function updateDetailNav() {
   $("dNext").disabled = $("dkNext").disabled = idx === watchlist.length - 1;
 }
 function stepStock(dir, noAnim) {   // dir: +1 다음 종목, -1 이전 종목 (목록 순서대로, 끝에서는 멈춤). noAnim: 쓸기 효과가 따로 있으면 기본 효과를 생략
-  if (!chartState || (chartState.kind === "index" && !chartState.us)) return;
+  if (!chartState || (chartState.kind === "index" && !chartState.us && !chartState.coin)) return;
   const dl = displayList(), idx = dl.findIndex(w => w.code === chartState.code), nx = idx + dir;
   if (idx < 0 || nx < 0 || nx >= dl.length) return;
   if (!noAnim) {
@@ -2443,7 +2454,7 @@ $("dNext").addEventListener("click", () => stepStock(1));
   const bodyEl = $("detailBody");
   let sx = 0, sy = 0, st = 0, on = false, lock = null, busy = false;
   const canGo = dx => {
-    if (!chartState || (chartState.kind === "index" && !chartState.us)) return false;
+    if (!chartState || (chartState.kind === "index" && !chartState.us && !chartState.coin)) return false;
     const dl = displayList(), idx = dl.findIndex(w => w.code === chartState.code), nx = idx + (dx < 0 ? 1 : -1);
     return idx >= 0 && nx >= 0 && nx < dl.length;
   };
@@ -2522,11 +2533,11 @@ $("dNext").addEventListener("click", () => stepStock(1));
 const searchInput = $("searchInput"), searchResultsEl = $("searchResults");
 let lastSearchResults = [];
 function renderSearchResults() {
-  if (!lastSearchResults.length) { searchResultsEl.innerHTML = `<div class="s-none">검색 결과가 없어요. 6자리 종목코드나 미국 티커(예: AAPL)로도 찾을 수 있어요.</div>`; return; }
+  if (!lastSearchResults.length) { searchResultsEl.innerHTML = `<div class="s-none">검색 결과가 없어요. 6자리 종목코드, 미국 티커(예: AAPL), 코인 이름·심볼(예: 비트코인, BTC)로도 찾을 수 있어요.</div>`; return; }
   searchResultsEl.innerHTML = lastSearchResults.map((d, i) => {
     const added = watchlist.some(w => w.code === d.code);
     return `<div class="s-item${added ? " added" : ""}" data-i="${i}">
-      <span><span class="nm">${esc(d.name)}</span><span class="meta num">${isUs(d.code) ? d.code.slice(3) : d.code}${d.market && d.market !== "?" ? " " + esc(d.market) : ""}</span></span>
+      <span><span class="nm">${esc(d.name)}</span><span class="meta num">${shortCode(d.code)}${d.market && d.market !== "?" ? " " + esc(d.market) : ""}</span></span>
       <span class="add">${added ? "추가됨" : "+ 추가"}</span></div>`;
   }).join("");
 }
@@ -2583,6 +2594,7 @@ async function fetchQuotes() {
       drawSpark(q.code);
       if (chartState && chartState.code === q.code) {
         if (chartState.us) renderUsQuote(q);
+        else if (chartState.coin) { renderCoinQuote(q); updateCoinBar(q); }
         else { renderDetailQuote(q); updateLiveBar(q); updateDailyLive(); renderNxt(); }
       }
     });
@@ -2696,6 +2708,7 @@ function ensureChart() {
       // 지수는 소수 둘째 자리, 종목은 원 단위.
       // 아래쪽 거래량 영역까지 이어지는 음수 눈금은 의미가 없어서 빈 문자열로 숨김
       priceFormatter: p => p < 0 ? ""
+        : chartState && chartState.coin ? fmtCoin(p)
         : chartState && chartState.kind === "index"
           ? p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
           : Math.round(p).toLocaleString("ko-KR"),
@@ -2765,6 +2778,7 @@ function computeVolCap(bars) {
   return v.at(-1) > p95 * 2 ? p95 * 1.5 : Infinity;
 }
 function chartNum(v) {
+  if (chartState && chartState.coin) return fmtCoin(v);
   return chartState && chartState.kind === "index"
     ? Number(v).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
     : fmtNum(v);
@@ -3389,6 +3403,7 @@ function startInfo(code) {
 function openChart(code) {
   const item = watchlist.find(w => w.code === code);
   if (!item) return;
+  if (isCoin(code)) { openCoinChart(code); return; }   // 코인: 미국 종목과 같은 틀 (차트 + 현재가)
   if (isUs(code)) { openUsChart(code); return; }   // 미국 종목: 차트 + 현재가만 있는 간단한 상세 (지수 상세와 같은 틀)
   // 아래쪽에서 다른 종목으로 이동할 때 화면이 밀리지 않게: 이전 종목의 시세정보를 비우기(stockInfo = null) "전에" 높이를 고정하고,
   // 탭 바가 화면에서 제자리에 머물도록 기준점을 잡음 (고정하는 시점이 늦으면 이미 줄어든 높이를 고정해서 탭 바가 아래로 내려갔음)
@@ -3472,7 +3487,9 @@ async function loadHistory() {
     from.setDate(from.getDate() - (LOOKBACK_DAYS[period] || 0));
     const p2 = n => String(n).padStart(2, "0");
     const fetchStart = `${from.getFullYear()}${p2(from.getMonth() + 1)}${p2(from.getDate())}`;
-    const res = chartState.us
+    const res = chartState.coin
+      ? await fetch(`/api/coin-history?code=${code}&start=${fetchStart}&end=${end}&period=${period}`)
+      : chartState.us
       ? await fetch(`/api/us-history?code=${code}&start=${fetchStart}&end=${end}&period=${period}`)
       : chartState.kind === "index"
       ? await fetch(`/api/index-history?key=${code}&start=${fetchStart}&end=${end}&period=${period}`)
@@ -3992,6 +4009,56 @@ function openUsChart(code) {
   MA_DEFS.forEach(({ n }) => { maSeries[n].setData([]); maValues[n] = new Map(); });
   loadHistory();
 }
+// 코인 상세: 미국 종목과 같은 틀 (차트 + 현재가). chartState.coin 으로 구분. 24시간 거래라 장 시간 표시는 없음
+function renderCoinQuote(q) {
+  const priceEl = $("dPrice"), ch = $("dChange");
+  if (!q || q.price == null) { priceEl.textContent = "-"; ch.className = "pill big flat num"; ch.textContent = "-"; return; }
+  priceEl.textContent = fmtCoin(q.price);
+  const d = dirOf(q.change);
+  ch.className = `pill big ${d} num`;
+  ch.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${fmtCoin(Math.abs(q.change), q.price)}　${fmtRate(q.rate)}`;
+}
+function openCoinChart(code) {
+  const item = watchlist.find(w => w.code === code); if (!item) return;
+  clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer); stopBook(); stopMem();   // 국내 종목용 갱신 중지
+  nxtData = null; expData = null;
+  $("nxtLine").hidden = true; $("expLine").hidden = true; $("rcLine").hidden = true; $("liveTag").hidden = true;
+  selectedCode = code;
+  try { localStorage.setItem(SEL_KEY, code); } catch (e) {}
+  document.querySelectorAll(".row.sel").forEach(r => r.classList.remove("sel"));
+  $(`row-${code}`)?.classList.add("sel");
+  document.querySelectorAll(".ucell.sel").forEach(c => c.classList.remove("sel"));
+  $("detailEmpty").hidden = true;
+  $("detailBody").hidden = false;
+  $("detailBody").classList.add("index-mode");
+  $("dName").textContent = item.name;
+  $("dCode").innerHTML = `<span>${esc(shortCode(code))}</span>${marketSpan(item.market)}`;
+  chartState = { code, kind: "index", coin: true, period: currentPeriod, bars: [], includesToday: false };   // 가격 표시(chartNum 등)가 코인 형식이 되도록 먼저 지정
+  renderCoinQuote(lastQuotes[code]);
+  if (!isWide()) {
+    const wasOpen = detailEl.classList.contains("open");
+    detailEl.classList.add("open");
+    if (!wasOpen) { $("detailBody").scrollTop = 0; $("dDock").classList.remove("on"); }
+    detailEl.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+  }
+  ensureChart();
+  updateDetailNav();
+  if (!startInput.value || !endInput.value) { startInput.value = kstDate(3); endInput.value = kstDate(); }
+  candleSeries.setData([]); volSeries.setData([]); renderOhlc(null); renderMAInfo(null);
+  MA_DEFS.forEach(({ n }) => { maSeries[n].setData([]); maValues[n] = new Map(); });
+  loadHistory();
+}
+// 코인 시세가 올 때마다 마지막 봉(지금 진행 중인 봉)의 종가·고가·저가를 현재가로
+function updateCoinBar(q) {
+  if (!chartState || !chartState.coin || !chartState.includesToday || !chartState.bars.length || !(q.price > 0)) return;
+  const bars = chartState.bars, last = bars.at(-1);
+  const bar = { ...last, close: q.price, high: Math.max(last.high, q.price), low: Math.min(last.low, q.price) };
+  bars[bars.length - 1] = bar;
+  candleSeries.update({ ...bar });
+  updateMALast();
+  if (!hoverTime) { renderOhlc(bar); renderMAInfo(bar.time); }
+}
 // 코스피·코스닥 장중: 오늘 봉의 종가·고가·저가를 지수 현재값으로
 function updateIndexBar(i) {
   if (!chartState || chartState.kind !== "index" || chartState.period !== "D" || !chartState.includesToday) return;
@@ -4421,7 +4488,7 @@ renderGroups();
 renderList();
 if (isWide()) initDetail();
 startPolling();
-loadSparks(krCodes());
+loadSparks(sparkCodes());
 syncFromServer();
 
 if ("serviceWorker" in navigator) {
