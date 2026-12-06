@@ -362,13 +362,20 @@ def coin_history():
     code = request.args.get("code", "").strip().upper()
     start = request.args.get("start", "").strip()
     end = request.args.get("end", "").strip() or kis_client.today_kst()
-    period = request.args.get("period", "D").strip().upper()
+    period = request.args.get("period", "D").strip()
     if not re.fullmatch(r"CR\.KRW-[A-Z0-9]{1,10}", code):
         return jsonify({"error": "코인 코드가 올바르지 않아요."}), 400
+    if period in upbit_client.INTRA:   # 분·시간봉(m1 m5 m15 h1 h4): 기간 대신 최근 N개
+        try:
+            return jsonify(upbit_client.get_intraday(code, period))
+        except Exception as e:
+            print(f"[업비트] 분·시간봉 실패 ({code} {period}): {type(e).__name__}: {e}", flush=True)
+            return jsonify({"error": f"시세 조회 실패: {e}"}), 502
+    period = period.upper()
     if not (re.fullmatch(r"\d{8}", start) and re.fullmatch(r"\d{8}", end)) or start > end:
         return jsonify({"error": "날짜 범위가 올바르지 않아요."}), 400
     if period not in ("D", "W", "M", "Y"):
-        return jsonify({"error": "period는 D, W, M, Y 중 하나예요."}), 400
+        return jsonify({"error": "period는 D, W, M, Y, m1, m5, m15, h1, h4 중 하나예요."}), 400
     try:
         return jsonify(upbit_client.get_history(code, start, end, period))
     except Exception as e:
@@ -388,7 +395,7 @@ def us_history():
     if not (re.fullmatch(r"\d{8}", start) and re.fullmatch(r"\d{8}", end)) or start > end:
         return jsonify({"error": "날짜 범위가 올바르지 않아요."}), 400
     if period not in ("D", "W", "M", "Y"):
-        return jsonify({"error": "period는 D, W, M, Y 중 하나예요."}), 400
+        return jsonify({"error": "period는 D, W, M, Y, m1, m5, m15, h1, h4 중 하나예요."}), 400
     try:
         return jsonify(kis_client.get_us_history(code[3:], start, end, period))
     except Exception as e:
@@ -413,7 +420,7 @@ def history():
     if start > end:
         return jsonify({"error": "시작일이 종료일보다 늦어요."}), 400
     if period not in ("D", "W", "M", "Y"):
-        return jsonify({"error": "period는 D, W, M, Y 중 하나예요."}), 400
+        return jsonify({"error": "period는 D, W, M, Y, m1, m5, m15, h1, h4 중 하나예요."}), 400
 
     try:
         data = kis_client.get_history(code, start, end, period, adj)
@@ -941,6 +948,18 @@ def upbit_balance():
         return jsonify(upbit_client.get_balance(force=request.args.get("force") == "1"))
     except Exception as e:
         print(f"[업비트] 자산 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 502
+
+
+@app.route("/api/upbit-orders")
+def upbit_orders():
+    """내 업비트 미체결 주문 (읽기 전용, 주문조회 권한 키). 주문·취소 기능은 없음"""
+    if not upbit_client.configured():
+        return jsonify({"error": "업비트 키가 없어요. 이 PC의 .env 에 UPBIT_ACCESS_KEY, UPBIT_SECRET_KEY 를 넣어 주세요."}), 503
+    try:
+        return jsonify({"orders": upbit_client.get_open_orders()})
+    except Exception as e:
+        print(f"[업비트] 미체결 조회 실패: {type(e).__name__}: {e}", flush=True)
         return jsonify({"error": str(e)}), 502
 
 

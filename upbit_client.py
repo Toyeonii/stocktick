@@ -2,6 +2,7 @@
 코드는 앱 안에서 "CR.KRW-BTC" 형식 (미국 종목의 "US.NVDA"처럼 앞에 CR.). 원화(KRW) 마켓만 지원.
 데모 모드(STOCKTICK_MOCK=1)는 외부에 접속하지 않고 가짜 시세를 만듦."""
 import base64
+import calendar
 import hashlib
 import hmac
 import json
@@ -144,7 +145,7 @@ def _mock_quote(market):
     lo, hi = min(p, prev, base) * 0.995, max(p, prev, base) * 1.006
     ch = p - prev
     return {"price": p, "change": ch, "rate": ch / prev * 100 if prev else 0, "open": prev, "high": hi, "low": lo,
-            "volume": round(abs(math.sin(base)) * 5000 + 300, 3), "amount": round(p * 4000), "sign": "2" if ch > 0 else "5" if ch < 0 else "3"}
+            "volume": round(abs(math.sin(base)) * 5000 + 300, 3), "amount": round(p * 4000), "high52": max(p, base) * 1.4, "low52": min(p, base) * 0.45, "high52_date": "2025-03-14", "low52_date": "2026-01-09", "sign": "2" if ch > 0 else "5" if ch < 0 else "3"}
 
 
 def _conv(d):
@@ -154,7 +155,8 @@ def _conv(d):
             "open": float(d.get("opening_price") or 0), "high": float(d.get("high_price") or 0), "low": float(d.get("low_price") or 0),
             "volume": float(d.get("acc_trade_volume_24h") or 0), "amount": float(d.get("acc_trade_price_24h") or 0),
             "sign": "2" if chg > 0 else "5" if chg < 0 else "3",
-            "high52": float(d.get("highest_52_week_price") or 0), "low52": float(d.get("lowest_52_week_price") or 0)}
+            "high52": float(d.get("highest_52_week_price") or 0), "low52": float(d.get("lowest_52_week_price") or 0),
+            "high52_date": str(d.get("highest_52_week_date") or ""), "low52_date": str(d.get("lowest_52_week_date") or "")}
 
 
 def get_quotes(codes):
@@ -278,6 +280,56 @@ def get_history(code, start, end, period="D"):
     return {"bars": [b for b in bars if b["time"] >= start_d]}
 
 
+# 분·시간봉: period 코드 -> (업비트 분 단위, 가져올 봉 수). 업비트는 체결이 있었던 시간대만 봉을 만듦(없는 시간은 빠짐)
+INTRA = {"m1": (1, 600), "m5": (5, 1000), "m15": (15, 1000), "h1": (60, 1000), "h4": (240, 1000)}
+
+
+def _kst_epoch(s):
+    """"2026-12-06T14:30:00"(한국시간) -> 한국시간을 UTC처럼 읽은 초 (차트가 UTC로 그려서 눈금이 한국시간으로 보이게)"""
+    return calendar.timegm(time.strptime(str(s)[:19], "%Y-%m-%dT%H:%M:%S"))
+
+
+def get_intraday(code, period):
+    """분·시간봉 {"bars": [{time(초), d(YYYY-MM-DD), open, high, low, close, volume}]} 오래된 순. 기간 대신 '최근 N개'"""
+    unit, total = INTRA[period]
+    market = market_of(code)
+    if MOCK:
+        rnd = random.Random(int(hashlib.md5((market + period).encode()).hexdigest()[:8], 16))
+        now_real = int(time.time())
+        step = unit * 60
+        last_b = now_real // step * step
+        end_p = _mock_price(market)
+        p, series = end_p, []
+        for i in range(total):
+            c = p
+            p = c / (1 + rnd.gauss(0.0, 0.003 * (unit ** 0.5)))
+            series.append((c, p))
+        series.reverse()
+        bars = []
+        for i, (c, o) in enumerate(series):
+            t = last_b - (total - 1 - i) * step
+            hi = max(o, c) * (1 + abs(rnd.gauss(0, 0.002))); lo = min(o, c) * (1 - abs(rnd.gauss(0, 0.002)))
+            kst = datetime.fromtimestamp(t, KST)
+            bars.append({"time": t + 9 * 3600, "d": kst.strftime("%Y-%m-%d"), "open": _round_tick(o), "high": _round_tick(hi), "low": _round_tick(lo),
+                         "close": _round_tick(c), "volume": round(rnd.uniform(0.2, 40), 4)})
+        return {"bars": bars}
+    rows, to_s = [], None
+    while len(rows) < total:
+        params = {"market": market, "count": min(200, total - len(rows))}
+        if to_s:
+            params["to"] = to_s
+        part = _get(f"/candles/minutes/{unit}", params)
+        if not part:
+            break
+        rows += part
+        if len(part) < params["count"]:
+            break
+        to_s = part[-1]["candle_date_time_kst"] + "+09:00"   # 가장 오래된 봉의 시작 시각 (그 봉은 빼고 그 이전부터)
+    bars = [{"time": _kst_epoch(r["candle_date_time_kst"]), "d": _day(r["candle_date_time_kst"]), "open": r["opening_price"], "high": r["high_price"],
+             "low": r["low_price"], "close": r["trade_price"], "volume": r["candle_acc_trade_volume"]} for r in rows]
+    return {"bars": sorted({b["time"]: b for b in bars}.values(), key=lambda b: b["time"])}
+
+
 def get_sparks(codes):
     """목록 스파크라인용 최근 1개월 일봉 종가 {code: [{time, close}]} (코인마다 순서대로 조회, 5분 캐시)"""
     out = {}
@@ -397,16 +449,51 @@ def _accounts():
                 {"currency": "DOGE", "balance": "1500", "locked": "0", "avg_buy_price": "0", "unit_currency": "KRW"}]
     r = _http().get(BASE + "/accounts", headers={"Authorization": "Bearer " + _jwt()}, timeout=8)
     if r.status_code != 200:
-        try:
-            e = (r.json().get("error") or {})
-            msg, name = e.get("message") or "", e.get("name") or ""
-        except Exception:
-            msg = name = ""
-        hint = {"no_authorization_ip": "이 PC의 공인 IP가 업비트 Open API 허용 IP에 등록돼 있지 않아요 (업비트 Open API 관리에서 등록).",
-                "invalid_access_key": "업비트 Access Key가 올바르지 않아요.", "jwt_verification": "업비트 Secret Key가 올바르지 않아요.",
-                "out_of_scope": "이 키에 '자산조회' 권한이 없어요.", "expired_access_key": "업비트 키가 만료됐어요."}.get(name)
-        raise RuntimeError(hint or f"업비트 자산 조회 실패 (HTTP {r.status_code}{', ' + name if name else ''}{': ' + msg if msg else ''})")
+        _fail(r, "자산 조회", "자산조회")
     return r.json()
+
+
+def _fail(r, what, perm):
+    """인증이 필요한 요청이 실패했을 때: 업비트 error.name 을 한글 안내로 바꿔서 예외로 던짐"""
+    try:
+        e = (r.json().get("error") or {})
+        msg, name = e.get("message") or "", e.get("name") or ""
+    except Exception:
+        msg = name = ""
+    hint = {"no_authorization_ip": "이 PC의 공인 IP가 업비트 Open API 허용 IP에 등록돼 있지 않아요 (업비트 Open API 관리에서 등록).",
+            "invalid_access_key": "업비트 Access Key가 올바르지 않아요.", "jwt_verification": "업비트 Secret Key가 올바르지 않아요.",
+            "out_of_scope": f"이 키에 '{perm}' 권한이 없어요. 업비트 Open API 관리에서 '{perm}'를 켠 키를 새로 발급해 .env 를 바꿔 주세요.",
+            "expired_access_key": "업비트 키가 만료됐어요."}.get(name)
+    raise RuntimeError(hint or f"업비트 {what} 실패 (HTTP {r.status_code}{', ' + name if name else ''}{': ' + msg if msg else ''})")
+
+
+def get_open_orders():
+    """미체결 주문 (읽기 전용, 주문조회 권한 키). 쿼리 없이 기본값(state=wait, 최대 100건, 최신순)만 써서 query_hash 가 필요 없음
+    -> [{uuid, code, name, sym, side: bid(매수)|ask(매도), type: limit|price|market|best, price, qty, remain, executed, locked, created, cur}]"""
+    if MOCK:
+        p = _mock_price("KRW-BTC"); e = _mock_price("KRW-ETH"); x = _mock_price("KRW-XRP")
+        rows = [{"uuid": "m1", "market": "KRW-BTC", "side": "bid", "ord_type": "limit", "price": str(int(p * 0.97 // 1000 * 1000)), "volume": "0.005", "remaining_volume": "0.003", "executed_volume": "0.002", "locked": "9000000", "created_at": "2026-12-06T20:41:10+09:00"},
+                {"uuid": "m2", "market": "KRW-ETH", "side": "ask", "ord_type": "limit", "price": str(int(e * 1.06 // 1000 * 1000)), "volume": "0.1", "remaining_volume": "0.1", "executed_volume": "0", "locked": "0.1", "created_at": "2026-12-06T19:05:44+09:00"},
+                {"uuid": "m3", "market": "KRW-XRP", "side": "bid", "ord_type": "price", "price": "100000", "volume": None, "remaining_volume": None, "executed_volume": "0", "locked": "100000", "created_at": "2026-12-05T10:12:00+09:00"}]
+    else:
+        r = _http().get(BASE + "/orders/open", headers={"Authorization": "Bearer " + _jwt()}, timeout=8)
+        if r.status_code != 200:
+            _fail(r, "미체결 주문 조회", "주문조회")
+        rows = r.json()
+    if not isinstance(rows, list):
+        rows = []
+    listed = {m["market"] for m in markets()}
+    rows = [o for o in rows if str(o.get("market", "")) in listed]
+    quotes = get_quotes(["CR." + o["market"] for o in rows]) if rows else {}
+    f = lambda v: float(v) if v not in (None, "") else 0.0
+    out = []
+    for o in rows:
+        mk = o["market"]; q = quotes.get("CR." + mk)
+        out.append({"uuid": str(o.get("uuid", "")), "code": "CR." + mk, "name": name_of(mk), "sym": mk[4:], "side": o.get("side"), "type": o.get("ord_type"),
+                    "price": f(o.get("price")), "qty": f(o.get("volume")), "remain": f(o.get("remaining_volume")), "executed": f(o.get("executed_volume")),
+                    "locked": f(o.get("locked")), "created": str(o.get("created_at") or ""), "cur": q["price"] if q else 0})
+    out.sort(key=lambda x: x["created"], reverse=True)
+    return out
 
 
 def get_balance(force=False):

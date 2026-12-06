@@ -162,7 +162,11 @@
   /* 지수 차트: 종목 전용 정보(시세·투자정보, 매매동향 탭)를 숨기고 차트를 넓게 */
   .detail-body.index-mode .info-grid, .detail-body.index-mode .info-col { display: none; }
   /* 코인 상세: 차트 + 호가 탭만 (시세정보·투자정보·보유 입력·알림·거래원·매매동향·일별 시세는 없음) */
-  .detail-body.coin-mode .info-grid, .detail-body.coin-mode .q-tools { display: none; }
+  .detail-body.coin-mode .info-grid, .detail-body.coin-mode #calcBtn { display: none; }   /* 코인: 평단 계산은 없고 가격 알림만 */
+  .coin-line { display: none; flex-wrap: wrap; gap: 2px 14px; margin: 0 0 14px; font-size: 12.5px; color: var(--dim); }
+  .detail-body.coin-mode .coin-line { display: flex; }
+  .coin-line b { font-weight: 700; color: var(--text); margin-left: 4px; }
+  .coin-line i { font-style: normal; font-size: 11.5px; margin-left: 4px; }
   .detail-body.coin-mode #infoTabs button:not([data-tab="chart"]):not([data-tab="book"]) { display: none; }
   .us-toggle {
     display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 6px; padding: 8px 10px;
@@ -219,6 +223,7 @@
   .gbtn:hover { color: var(--text); border-color: var(--dim); }
   .gbtn.gsrc { width: auto; padding: 0 8px; border-style: solid; font-size: 11px; font-weight: 800; letter-spacing: .03em; }   /* 목록 가격 기준 KRX/NXT */
   .gbtn.gsrc.nxt { color: var(--gold); border-color: var(--gold); }
+  .gbtn.gasset { width: auto; padding: 0 9px; border-style: solid; font-size: 11.5px; font-weight: 700; white-space: nowrap; }   /* 내 주식·내 코인 메뉴 */
   .gbtn.gsort { border-style: solid; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
   .gbtn.gsort.on { color: var(--gold); border-color: var(--gold); }
   /* 정렬 선택 시트 (아래에서 올라오는 목록) */
@@ -305,9 +310,12 @@
     color: var(--faint); font-size: 15px; font-weight: 400; line-height: 1;
   }
   .r-del:hover { color: #fff; background: var(--up); }
+  .r-mv { flex: none; display: inline-grid; place-items: center; width: 22px; height: 18px; margin-left: 2px; padding: 0; background: none; border: 0; border-radius: 4px; cursor: pointer; color: var(--faint); font-size: 11px; line-height: 1; }   /* 순서 바꾸기 ▲▼ (삭제 버튼과 같은 조건에서만 보임) */
+  .r-mv:hover { color: var(--text); background: var(--raised); }
+  .r-mv[hidden] { display: inline-grid; visibility: hidden; }   /* 맨 위·맨 아래 행은 자리만 남겨서 ▲▼×가 행마다 같은 위치에 */
   @media (hover: hover) {
-    .r-del { opacity: 0; transition: opacity .15s; }
-    .row:hover .r-del, .r-del:focus-visible { opacity: 1; }
+    .r-del, .r-mv { opacity: 0; transition: opacity .15s; }
+    .row:hover .r-del, .r-del:focus-visible, .row:hover .r-mv, .r-mv:focus-visible { opacity: 1; }
   }
 
   .empty { text-align: center; color: var(--dim); padding: 64px 24px 40px; font-size: 14px; line-height: 1.7; }
@@ -464,13 +472,15 @@
   .list.broker .r-chg { display: block; font-size: 12.5px; font-weight: 600; white-space: nowrap; color: var(--dim); }
   .list.broker .r-chg.up { color: var(--up); }
   .list.broker .r-chg.down { color: var(--down); }
-  @media (hover: none) { .list.broker:not(.editing) .r-del { display: none; } }   /* 터치 화면은 깔끔하게, 삭제 버튼은 ⋯ 메뉴의 "삭제 버튼 표시"로 */
+  @media (hover: none) { .list.broker:not(.editing) .r-del, .list.broker:not(.editing) .r-mv { display: none; } }   /* 터치 화면은 깔끔하게, 삭제 버튼은 ⋯ 메뉴의 "삭제 버튼 표시"로 */
   body.broker-list { --side-w: clamp(390px, 28vw, 440px); }   /* 넓은 화면에서는 목록을 조금 더 넓게 (차트 영역은 그만큼 줄어듦) */
   .side-scroll { container-type: inline-size; }
   @container (max-width: 380px) {   /* 작은 폰: 막대·가격 칸을 조금 줄이고 보유 줄 글자를 줄여서 긴 금액도 안 잘리게 */
     .list.broker { --mid-w: 66px; --px-w: 100px; }
     .list.broker .hd { gap: 5px; font-size: 11.5px; }
   }
+  .list.broker .row.coin { --mid-w: 60px; }   /* 코인 행만 막대 칸을 좁혀서 보유 줄(수량·수익률·평가손익)이 안 잘리게 */
+  @container (max-width: 380px) { .list.broker .row.coin { --mid-w: 46px; } }
   @container (max-width: 345px) {   /* 목록을 많이 좁히면(PC에서 끌어서 줄인 경우 등) 막대·거래량 칸을 접고 이름·보유·가격만 */
     .list.broker .row { grid-template-columns: minmax(0, 1fr) var(--px-w, 96px); }
     .list.broker .r-spark-box { display: none; }
@@ -550,6 +560,9 @@
   .kb-it .kb-q { margin-top: 2px; font-size: 13px; color: var(--dim); }
   .kb-rt { flex: none; text-align: right; } .kb-rt .kb-v { font-size: 15px; font-weight: 700; color: var(--text); } .kb-rt .kb-r { margin-top: 2px; font-size: 14px; font-weight: 700; }
   .kb-it .up { color: var(--up); } .kb-it .down { color: var(--down); }
+  .kb-it.co-it { cursor: default; } .kb-it.co-it:active { background: none; }
+  .co-side { flex: none; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; }
+  .co-side.bid { color: var(--up); background: var(--up-soft); } .co-side.ask { color: var(--down); background: var(--down-soft, rgba(80,130,255,.15)); }
   .kb-sortbar { display: flex; justify-content: space-between; align-items: center; margin: 14px 2px 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--faint); }
   .kb-sortbtn { padding: 4px 2px; border: 0; background: none; color: var(--text); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; } .kb-sortbtn span { color: var(--dim); font-size: 12px; }
   .kb-top { display: flex; justify-content: space-between; align-items: center; gap: 10px; }
@@ -857,6 +870,9 @@
   .ohlc .oh-i { white-space: nowrap; }   /* "시 182,200"이 중간에서 끊기지 않게 */
   .ohlc b { color: var(--text); font-weight: 600; margin: 0 12px 0 4px; }
   .date-toggle { display: none; }
+  .seg button.coin-only { display: none; }   /* 분·시간봉은 코인 상세에서만 */
+  .detail-body.coin-mode .seg button.coin-only { display: inline-block; }
+  .detail-body.intra #quickRange, .detail-body.intra .date-toggle, .detail-body.intra .date-row { display: none !important; }   /* 분·시간봉은 기간 대신 최근 봉 N개 */
   /* 폰 세로: 차트 위 컨트롤이 7줄이라 화면의 1/4을 차지했음 -> 줄 수를 줄이고 차트를 키움 */
   @media (max-width: 480px) {
     .ctrl-row { gap: 6px; margin-bottom: 8px; }
@@ -1018,6 +1034,7 @@
     <div class="glist" id="gList"></div>
     <button class="gbtn gsort" id="sortBtn" type="button" title="목록 정렬" aria-label="목록 정렬"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg></button>
     <button class="gbtn gsrc" id="srcBtn" type="button" title="목록 가격 기준: KRX / NXT" aria-label="목록 가격 기준 바꾸기">KRX</button>
+    <button class="gbtn gasset" id="assetBtn" type="button" title="내 자산: 내 주식(KB증권) · 내 코인(업비트)" aria-label="내 자산">내 자산</button>
     <button class="gbtn" id="gMenuBtn" title="그룹 관리" aria-label="그룹 관리">⋯</button>
     <button class="gbtn" id="gAdd" title="새 그룹" aria-label="새 그룹 만들기">+</button>
   </div>
@@ -1061,7 +1078,7 @@
 
 <div class="hold-modal" id="kbModal" hidden>
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="kbTitle">
-    <h3 id="kbTitle">내투자</h3>
+    <h3 id="kbTitle">내 주식</h3>
     <div id="kbBody" class="kb-body">불러오는 중…</div>
     <div class="hold-actions"><span class="sp"></span><button id="kbClose" type="button">닫기</button><button id="kbApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
   </div>
@@ -1071,10 +1088,17 @@
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="cxTitle">
     <h3 id="cxTitle">내 코인</h3>
     <div id="cxBody" class="kb-body">불러오는 중…</div>
-    <div class="hold-actions"><span class="sp"></span><button id="cxClose" type="button">닫기</button></div>
+    <div class="hold-actions"><button id="cxOrders" type="button">미체결 주문</button><span class="sp"></span><button id="cxClose" type="button">닫기</button><button id="cxApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
   </div>
 </div>
 
+<div class="hold-modal" id="coModal" hidden>
+  <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="coTitle">
+    <h3 id="coTitle">미체결 주문</h3>
+    <div id="coBody" class="kb-body">불러오는 중…</div>
+    <div class="hold-actions"><button id="coRefresh" type="button">새로고침</button><span class="sp"></span><button id="coClose" type="button" class="primary">닫기</button></div>
+  </div>
+</div>
 <div class="hold-modal kb-det-back" id="cxDet" hidden>
   <div class="hold-card kb-det" role="dialog" aria-modal="true" aria-labelledby="cxDetName">
     <div class="kd-top"><div class="kd-h"><b id="cxDetName"></b><small id="cxDetCode"></small></div><span id="cxDetCandle"></span></div>
@@ -1085,7 +1109,7 @@
 </div>
 
 <div class="sheet-back" id="kbSortSheet" hidden>
-  <div class="sheet" role="dialog" aria-label="내투자 정렬 조건">
+  <div class="sheet" role="dialog" aria-label="내 주식 정렬 조건">
     <div class="sheet-card">
       <div class="sheet-title">정렬 조건</div>
       <div class="sheet-sub">같은 항목을 다시 누르면 내림·오름이 바뀌어요</div>
@@ -1181,6 +1205,11 @@
           </button>
         </div>
       </div>
+      <div class="coin-line num" id="coinLine">
+        <span>24h 거래대금<b id="cnAmt">-</b></span>
+        <span>52주 최고<b id="cnHi">-</b><i id="cnHiD"></i><b id="cnHiP" class="up"></b></span>
+        <span>52주 최저<b id="cnLo">-</b><i id="cnLoD"></i><b id="cnLoP" class="down"></b></span>
+      </div>
       <div class="nxt-line num" id="rcLine" hidden>
         <span class="nxt-tag reg">KRX</span><span>정규장 종가</span>
         <b id="rcPrice"></b><span id="rcChange"></span><span class="nxt-sub" id="rcDate"></span>
@@ -1206,6 +1235,11 @@
               <button data-months="36">3년</button>
             </div>
             <div class="seg" id="periodSeg">
+              <button data-p="m1" class="coin-only">1분</button>
+              <button data-p="m5" class="coin-only">5분</button>
+              <button data-p="m15" class="coin-only">15분</button>
+              <button data-p="h1" class="coin-only">1시간</button>
+              <button data-p="h4" class="coin-only">4시간</button>
               <button data-p="D" class="on">일</button>
               <button data-p="W">주</button>
               <button data-p="M">월</button>
@@ -1407,6 +1441,7 @@ function fmtCoinQty(n) {
   return Number(n).toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
 }
 // 내 코인 보유수량: 업비트 앱처럼 소수 8자리 고정 (0.13147880, 1,854.41496938)
+const fmtCoinHold = n => Number(Number(n).toPrecision(6)).toLocaleString("ko-KR", { maximumFractionDigits: 8 });   // 목록용: 유효숫자 6자리까지만 (자리가 길어 잘리지 않게, 정확한 수량은 내 코인 상세에서)
 const fmtHoldQty = n => Number(n).toLocaleString("ko-KR", { minimumFractionDigits: 8, maximumFractionDigits: 8 });
 // 코인 가격: 업비트 호가 단위에 맞춰 소수 자리 (100원 이상은 정수, 그 아래는 가격이 낮을수록 자리 늘림)
 function fmtCoin(n, ref) {
@@ -1574,13 +1609,23 @@ function switchGroup(i) {
   scheduleServerSave();
 }
 function closeGroupMenu() { document.getElementById("gMenu")?.remove(); }
+function openAssetMenu(anchor) {   // 내 자산: 내 주식(KB증권) / 내 코인(업비트)
+  closeGroupMenu();
+  const m = document.createElement("div");
+  m.className = "gmenu"; m.id = "gMenu"; m.dataset.own = "asset";
+  m.innerHTML = `<button data-act="kb">내 주식 (KB증권)</button><button data-act="cx">내 코인 (업비트)</button>`;
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+  m.style.top = (r.bottom + 6) + "px";
+}
 function openGroupMenu(anchor) {
   closeGroupMenu();
   const g = gstate.groups[gstate.active];
   const m = document.createElement("div");
-  m.className = "gmenu"; m.id = "gMenu";
-  m.innerHTML = `<button data-act="kb">내투자</button><button data-act="cx">내 코인</button><button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
-    + (listStyle === "broker" ? `<button data-act="edit">삭제 버튼 ${listEditing ? "숨기기" : "표시하기"}</button>` : "")
+  m.className = "gmenu"; m.id = "gMenu"; m.dataset.own = "group";
+  m.innerHTML = `<button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
+    + (listStyle === "broker" ? `<button data-act="edit">순서·삭제 버튼 ${listEditing ? "숨기기" : "표시하기"}</button>` : "")
     + `<button data-act="rename">'${esc(g.name)}' 이름 바꾸기</button><button data-act="delete" class="danger">'${esc(g.name)}' 그룹 삭제</button>`;
   document.body.appendChild(m);
   // 화면 오른쪽 끝에서 잘리지 않게 위치 조정
@@ -1602,14 +1647,19 @@ $("groups").addEventListener("click", e => {
     searchInput.focus();
     return;
   }
+  if (e.target.id === "assetBtn") {
+    e.stopPropagation();
+    document.getElementById("gMenu")?.dataset.own === "asset" ? closeGroupMenu() : openAssetMenu(e.target);   // 다른 메뉴가 열려 있으면 그걸 닫고 이 메뉴를 염
+    return;
+  }
   if (e.target.id === "gMenuBtn") {
     e.stopPropagation();
-    document.getElementById("gMenu") ? closeGroupMenu() : openGroupMenu(e.target);
+    document.getElementById("gMenu")?.dataset.own === "group" ? closeGroupMenu() : openGroupMenu(e.target);
   }
 });
 document.addEventListener("click", e => {
   const btn = e.target.closest("#gMenu button");
-  if (!btn) { if (!e.target.closest("#gMenuBtn")) closeGroupMenu(); return; }
+  if (!btn) { if (!e.target.closest("#gMenuBtn, #assetBtn")) closeGroupMenu(); return; }
   const g = gstate.groups[gstate.active];
   closeGroupMenu();
   if (btn.dataset.act === "kb") { openKb(); return; }
@@ -1759,15 +1809,31 @@ $("sortSheet").addEventListener("click", e => {
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("sortSheet").hidden) closeSortSheet(); });
 syncSortBtn();
 
+function moveStock(code, dir) {   // 그룹 안에서 한 칸 위(-1)/아래(1)로. 정렬 중이면 지금 보이는 순서를 기준으로 삼고 정렬을 풀어야 함
+  if (sortState.key) {
+    if (!confirm("정렬 중이라 순서를 직접 바꾸려면 정렬을 해제해야 해요.\n지금 보이는 순서를 그대로 저장하고 정렬을 해제할까요?")) return;
+    const order = displayList().slice();
+    watchlist.splice(0, watchlist.length, ...order);
+    sortState = { key: null, dir: "desc" };
+    try { localStorage.setItem("stocktick_sort", JSON.stringify(sortState)); } catch (err) { /* 저장이 막혀도 이번 화면에서는 동작 */ }
+    viewOrder = []; resortSoon = false; syncSortBtn();
+  }
+  const i = watchlist.findIndex(w => w.code === code), j = i + dir;
+  if (i < 0 || j < 0 || j >= watchlist.length) return;
+  [watchlist[i], watchlist[j]] = [watchlist[j], watchlist[i]];
+  save(); scheduleServerSave();
+  renderList();
+  $(`row-${code}`)?.scrollIntoView({ block: "nearest" });
+}
 function renderList() {
   $("count").textContent = watchlist.length || "";
   $("emptyState").hidden = watchlist.length > 0;
   $("listHead").hidden = watchlist.length === 0;
   const sel = chartState ? chartState.code : null;
   $("list").innerHTML = displayList().map(item => `
-    <li class="row${item.code === sel ? " sel" : ""}" id="row-${item.code}" data-code="${item.code}" tabindex="0">
+    <li class="row${item.code === sel ? " sel" : ""}${isCoin(item.code) ? " coin" : ""}" id="row-${item.code}" data-code="${item.code}" tabindex="0">
       <div class="r-name"><span class="r-logo" aria-hidden="true">${esc(Array.from(item.name || "?")[0])}</span><div class="r-nt">
-        <div class="nm" title="${esc(item.name)}"><span class="nm-t">${esc(item.name)}</span><span class="mk">${mkLetter(item.market)}</span><button class="r-del" data-del="${item.code}" aria-label="${esc(item.name)} 삭제" title="목록에서 삭제">×</button></div>
+        <div class="nm" title="${esc(item.name)}"><span class="nm-t">${esc(item.name)}</span><span class="mk">${mkLetter(item.market)}</span><button class="r-mv" data-mv="-1" data-code="${item.code}" aria-label="${esc(item.name)} 위로" title="위로"${watchlist[0] && watchlist[0].code === item.code ? " hidden" : ""}>▲</button><button class="r-mv" data-mv="1" data-code="${item.code}" aria-label="${esc(item.name)} 아래로" title="아래로"${watchlist[watchlist.length - 1] && watchlist[watchlist.length - 1].code === item.code ? " hidden" : ""}>▼</button><button class="r-del" data-del="${item.code}" aria-label="${esc(item.name)} 삭제" title="목록에서 삭제">×</button></div>
         <div class="cd num"><span>${shortCode(item.code)}</span>${marketSpan(item.market)}</div>
         <div class="hd num" id="hd-${item.code}"></div>
       </div></div>
@@ -1798,6 +1864,8 @@ function renderList() {
 $("list").addEventListener("click", e => {
   const hold = e.target.closest("[data-hold]");
   if (hold) { e.stopPropagation(); openHold(hold.dataset.hold); return; }   // 보유 수량·수익률 줄을 누르면 보유 입력 (종목 상세는 안 열림)
+  const mv = e.target.closest("[data-mv]");
+  if (mv) { e.stopPropagation(); moveStock(mv.dataset.code, Number(mv.dataset.mv)); return; }   // ▲▼ : 이 그룹 안에서 순서 바꾸기
   const del = e.target.closest("[data-del]");
   if (del) {
     const w = watchlist.find(x => x.code === del.dataset.del);
@@ -2000,7 +2068,15 @@ function paintBroker(code, d) {
 function paintHold(code) {   // 둘째 줄: 보유 수량 · 수익률 · 평가손익 (보유 정보가 없으면 코드와 "보유 입력")
   const el = $(`hd-${code}`), it = watchlist.find(w => w.code === code);
   if (!el || !it) return;
-  if (isFx(code)) { el.innerHTML = `<span class="cdv">${shortCode(code)}</span>`; el.title = ""; return; }   // 미국 종목·코인은 아직 보유 입력 없음
+  if (isCoin(code)) {   // 코인: 직접 입력은 없고 '내 코인 > 관심종목에 반영'으로 들어온 수량·평단만 표시
+    const q = it.qty > 0 ? it.qty : 0, a = it.avg > 0 ? it.avg : 0, rc = rowData[code];
+    if (!q || !a || !rc) { el.innerHTML = q ? `<span>${fmtCoinHold(q)}</span>` : `<span class="cdv">${shortCode(code)}</span>`; el.title = ""; return; }
+    const pn = (rc.price - a) * q, rt = (rc.price / a - 1) * 100, dr = pnlDir(pn);
+    el.innerHTML = `<span>${fmtCoinHold(q)}</span><span class="${dr}">${Math.abs(rt).toFixed(2)}%</span><span class="${dr}">${Math.abs(pn) >= 1e7 ? fmtNum(Math.round(Math.abs(pn) / 1e4)) + "만" : fmtKrw(pn)}</span>`;
+    el.title = `매수평균가 ${fmtCoin(a)}원 · 평가금액 ${fmtKrw(rc.price * q)}원 · ${pn >= 0 ? "평가이익" : "평가손실"} ${fmtKrw(pn)}원`;
+    return;
+  }
+  if (isFx(code)) { el.innerHTML = `<span class="cdv">${shortCode(code)}</span>`; el.title = ""; return; }   // 미국 종목은 아직 보유 입력 없음
   const qty = it.qty > 0 ? it.qty : 0, avg = it.avg > 0 ? it.avg : 0, r = rowData[code], h = `data-hold="${code}"`;
   if (!qty) { el.innerHTML = `<span class="cdv">${code}</span><span class="hold-add" ${h}>보유 입력</span>`; el.title = ""; return; }
   if (!avg) { el.innerHTML = `<span ${h}>${qty.toLocaleString("en-US")}주</span><span class="hold-add" ${h}>매입단가 입력</span>`; el.title = ""; return; }
@@ -2013,6 +2089,8 @@ let sumRaf = 0;
 function scheduleSummary() { if (!sumRaf) sumRaf = requestAnimationFrame(() => { sumRaf = 0; updateSummary(); }); }
 function updateSummary() {   // 하단 합계 막대: 이 그룹에서 수량·매입단가가 있는 종목만 합산
   const bar = $("sumBar");
+  const noKr = watchlist.length > 0 && krCodes().length === 0;   // 코인·미국 종목만 있는 그룹: KRX/NXT 기준 버튼은 의미가 없어서 숨김
+  $("srcBtn").style.display = noKr ? "none" : ""; $("sbSrc").style.visibility = noKr ? "hidden" : "";   // 합계 막대는 격자라서 자리는 남기고 감춤
   let cost = 0, val = 0, any = false, dayPnl = 0, dayBase = 0;   // dayPnl: 오늘 손익(전일 종가 대비), dayBase: 전일 종가 기준 평가금액
   watchlist.forEach(it => {
     if (!(it.qty > 0 && it.avg > 0)) return;
@@ -2076,7 +2154,7 @@ $("holdModal").addEventListener("keydown", e => { if (e.key === "Enter") saveHol
 let kbData = null, kbRows = [];
 const KB_SORTS = [["val", "평가금액", h => h.val], ["rate", "수익률", h => h.rate], ["pnl", "손익금액", h => h.pnl], ["name", "종목명", h => h.name]];
 let kbSort = (() => { try { const v = JSON.parse(localStorage.getItem("stocktick_kb_sort")); if (v && KB_SORTS.some(o => o[0] === v.key)) return { key: v.key, dir: v.dir === "asc" ? "asc" : "desc" }; } catch (e) { /* 저장값이 없거나 깨졌으면 기본값 */ } return { key: "val", dir: "desc" }; })();
-function sortKb(list) {   // 내투자 종목 정렬 (기본: 평가금액 내림차순)
+function sortKb(list) {   // 내 주식 종목 정렬 (기본: 평가금액 내림차순)
   const f = KB_SORTS.find(o => o[0] === kbSort.key)[2], m = kbSort.dir === "desc" ? -1 : 1;
   return list.sort((a, b) => { const x = f(a), y = f(b); return (typeof x === "string" ? x.localeCompare(y, "ko") : x - y) * m; });
 }
@@ -2211,7 +2289,7 @@ async function openKbDet(i) {
 const closeKbDet = () => { $("kbDet").hidden = true; };
 $("kbBody").addEventListener("click", e => { const c = e.target.closest(".kb-it[data-i]"); if (c) openKbDet(+c.dataset.i); });
 $("kbDetOk").addEventListener("click", closeKbDet);
-// 내투자 정렬 조건 시트: 평가금액·수익률·손익금액·종목명. 같은 항목을 다시 누르면 내림·오름 전환, 선택은 저장
+// 내 주식 정렬 조건 시트: 평가금액·수익률·손익금액·종목명. 같은 항목을 다시 누르면 내림·오름 전환, 선택은 저장
 function openKbSort() {
   $("kbSortOpts").innerHTML = KB_SORTS.map(([k, label]) => {
     const on = kbSort.key === k;
@@ -2241,14 +2319,45 @@ $("kbDetPrice").addEventListener("click", () => {
   closeKbDet(); $("kbModal").hidden = true;
   if (gi !== gstate.active) switchGroup(gi);   // 다른 그룹에 있는 종목이면 그 그룹으로 이동
   openChart(code); showTab("book", true);
-  kbBack = !isWide();   // 폰: 상세를 닫으면 내투자 목록으로 돌아감
+  kbBack = !isWide();   // 폰: 상세를 닫으면 내 주식 목록으로 돌아감
 });
 
 // ---------- 내 코인 (업비트 자산 조회, 읽기 전용) ----------
 let cxData = null;
+const COIN_GROUP = "내 코인";   // 관심종목에 없는 보유 코인을 담는 그룹
+const r8 = x => Math.round(x * 1e8) / 1e8, r4 = x => Math.round(x * 1e4) / 1e4;
+function cxPlan() {   // 반영하면: 값이 바뀌는 코인 / 같은 코인 / 새로 담을 코인
+  const found = new Map();
+  gstate.groups.forEach(g => g.items.forEach(it => { if (!found.has(it.code)) found.set(it.code, it); }));
+  const upd = [], same = [], add = [];
+  cxData.holdings.forEach(h => {
+    const it = found.get(h.code);
+    if (!it) add.push(h);
+    else if (it.qty === r8(h.qty) && (h.avg > 0 ? it.avg === r4(h.avg) : !(it.avg > 0))) same.push(h);
+    else upd.push(h);
+  });
+  return { upd, same, add };
+}
+function applyCx() {
+  if (!cxData) return;
+  const p = cxPlan();
+  if (!confirm(`업비트 보유 기준으로 관심종목을 바꿀까요?\n· 수량·평단 갱신 ${p.upd.length}코인\n· '${COIN_GROUP}' 그룹에 새로 담기 ${p.add.length}코인\n(업비트 잔고에 없는 코인의 보유 정보는 건드리지 않아요)`)) return;
+  const byCode = new Map(cxData.holdings.map(h => [h.code, h]));
+  const setHold = (it, h) => { it.qty = r8(h.qty); if (h.avg > 0) it.avg = r4(h.avg); else delete it.avg; };
+  gstate.groups.forEach(g => g.items.forEach(it => { const h = byCode.get(it.code); if (h) setHold(it, h); }));
+  if (p.add.length) {
+    let g = gstate.groups.find(x => x.name === COIN_GROUP);
+    if (!g) { g = { name: COIN_GROUP, items: [] }; gstate.groups.push(g); }
+    p.add.forEach(h => { const it = { code: h.code, name: h.name, market: "코인" }; setHold(it, h); g.items.push(it); });
+  }
+  watchlist = gstate.groups[gstate.active].items;
+  save(); applyActiveGroup(); scheduleServerSave();
+  $("cxModal").hidden = true;
+}
+$("cxApply").addEventListener("click", applyCx);
 async function openCx() {
   cxBack = false;
-  $("cxModal").hidden = false; cxData = null;
+  $("cxModal").hidden = false; cxData = null; $("cxApply").hidden = true;
   $("cxBody").innerHTML = "업비트에서 불러오는 중…";
   try {
     const r = await fetch("/api/upbit-balance?force=1");
@@ -2267,8 +2376,40 @@ function renderCx() {
       <div class="kb-lt"><div class="kb-nm">${esc(h.name)}${listed(h.code) ? "" : `<span class="kb-badge new">+ 담기</span>`}</div><div class="kb-q">${fmtHoldQty(h.qty)} ${esc(h.sym)}</div></div>
       <div class="kb-rt"><div class="kb-v">${won(h.val)}</div><div class="kb-r ${pnlCls(h.pnl)}">${h.avg > 0 ? pct(h.rate) : "평단 없음"}</div></div></div>`).join("");
   const note = (d.others ? `원화 마켓이 없는 코인 ${d.others}건은 평가에서 빠졌어요. ` : "") + "평단이 없는 코인(에어드랍 등)은 손익 계산에서 제외돼요. 코인을 누르면 상세가 뜨고, 상세의 현재가 버튼은 차트·호가로 가요 (관심종목에 없으면 현재 그룹에 담아요).";
-  $("cxBody").innerHTML = hero + `<div class="kb-sortbar"><span class="num">보유 ${d.holdings.length}종목 · 평가금액순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>보유 코인이 없어요</div>"}</div><div class="kb-note">${note}</div>`;
+  const p = cxPlan(), parts = [];
+  if (p.upd.length) parts.push(`${p.upd.length}코인 수량·평단 갱신`);
+  if (p.add.length) parts.push(`${p.add.length}코인 '${COIN_GROUP}' 그룹에 새로 담기`);
+  $("cxBody").innerHTML = hero + `<div class="kb-sortbar"><span class="num">보유 ${d.holdings.length}종목 · 평가금액순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>보유 코인이 없어요</div>"}</div><div class="kb-note">${note} ${parts.length ? "반영하면: " + parts.join(", ") + "." : "관심종목 값이 이미 모두 같아요."}</div>`;
+  const can = p.upd.length || p.add.length;
+  $("cxApply").hidden = !d.holdings.length; $("cxApply").disabled = !can; $("cxApply").textContent = can ? "관심종목에 반영" : "반영할 것 없음";
 }
+// ---------- 미체결 주문 (업비트, 읽기 전용: 보기만 하고 주문·취소는 없음) ----------
+const CO_TYPE = { limit: "지정가", price: "시장가", market: "시장가", best: "최유리" };
+async function openCo() {
+  $("coModal").hidden = false; $("coBody").innerHTML = "업비트에서 불러오는 중…";
+  try {
+    const r = await fetch("/api/upbit-orders"), d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+    renderCo(d.orders || []);
+  } catch (e) { $("coBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+}
+function renderCo(list) {
+  const rows = list.map(o => {
+    const bid = o.side === "bid", t = CO_TYPE[o.type] || o.type || "", time = (o.created || "").slice(5, 16).replace("T", " ");
+    const isAmt = o.type === "price";   // 시장가 매수는 수량이 아니라 금액으로 주문
+    const main = isAmt ? `${fmtKrw(o.price)}원 어치` : o.type === "limit" ? `${fmtCoin(o.price, o.price)}원` : "시장가";
+    const qtyLine = isAmt ? `체결 ${fmtCoinHold(o.executed)} ${esc(o.sym)}` : `미체결 ${fmtCoinHold(o.remain)} / ${fmtCoinHold(o.qty)} ${esc(o.sym)}`;
+    const gap = o.type === "limit" && o.cur > 0 ? `현재가 ${fmtCoin(o.cur, o.cur)}원 · 주문가 ${signed((o.price / o.cur - 1) * 100, x => x.toFixed(2))}%` : (o.cur > 0 ? `현재가 ${fmtCoin(o.cur, o.cur)}원` : "");
+    return `<div class="kb-it co-it num"><span class="kb-logo">${esc(o.name.slice(0, 1))}</span>
+      <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${bid ? "bid" : "ask"}">${bid ? "매수" : "매도"}</span></div><div class="kb-q">${qtyLine}</div><div class="kb-q">${gap}</div></div>
+      <div class="kb-rt"><div class="kb-v">${main}</div><div class="kb-q">${t} · ${esc(time)}</div></div></div>`;
+  }).join("");
+  $("coBody").innerHTML = `<div class="kb-sortbar"><span class="num">미체결 ${list.length}건 · 최신순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>미체결 주문이 없어요</div>"}</div><div class="kb-note">보기 전용이에요 (주문·취소 기능은 없어요). 예약 주문은 포함되지 않아요. 키에 '주문조회' 권한이 있어야 해요.</div>`;
+}
+$("cxOrders").addEventListener("click", openCo);
+$("coRefresh").addEventListener("click", openCo);
+$("coClose").addEventListener("click", () => { $("coModal").hidden = true; });
+$("coModal").addEventListener("click", e => { if (e.target === $("coModal")) $("coModal").hidden = true; });
 // 코인을 누르면 상세 시트 (보유수량·평균단가·평가금액·손익 + 오늘 캔들). 확인 = 시트 닫기, 현재가 = 차트·호가로 이동
 var cxBack = false, cxDetCode = null;   // cxBack: 폰에서 현재가로 넘어간 뒤 상세를 닫으면 내 코인 목록으로 돌아옴
 function paintCxDet(h, q) {
@@ -2397,19 +2538,19 @@ $("calcModal").addEventListener("keydown", e => { if (e.key === "Escape") closeC
 let alertCode = null;
 function alertItem(code) { return watchlist.find(w => w.code === code); }
 function paintAlertBtn() {
-  const it = chartState && chartState.kind !== "index" ? alertItem(chartState.code) : null;
+  const it = chartState && (chartState.kind !== "index" || chartState.coin) ? alertItem(chartState.code) : null;
   const on = !!(it && (it.alertUp > 0 || it.alertDown > 0));
   $("alertBtn").classList.toggle("on", on);
   $("alertBtn").title = on ? "가격 알림 (설정됨): 목표가·손절가에 닿으면 화면에 알려줘요" : "가격 알림: 목표가·손절가에 닿으면 화면에 알려줘요";
 }
 function openAlert() {
-  if (!chartState || chartState.kind === "index") return;
+  if (!chartState || (chartState.kind === "index" && !chartState.coin)) return;
   const it = alertItem(chartState.code);
   if (!it) return;
   alertCode = it.code;
   $("alertTitle").textContent = `${it.name} 가격 알림`;
   const cur = calcCurPrice();
-  $("alertNow").innerHTML = cur > 0 ? `현재가 <b>${fmtNum(cur)}원</b>` : "";
+  $("alertNow").innerHTML = cur > 0 ? `현재가 <b>${isCoin(it.code) ? fmtCoin(cur) : fmtNum(cur)}원</b>` : "";
   $("alertUp").value = it.alertUp > 0 ? String(it.alertUp) : "";
   $("alertDown").value = it.alertDown > 0 ? String(it.alertDown) : "";
   $("alertHint").className = "hold-hint"; $("alertHint").textContent = "앱 화면이 열려 있을 때만 알려줘요. 한 번 알리면 그 알림은 자동으로 꺼져요.";
@@ -2440,15 +2581,16 @@ function showAlertToast(html) {
 function checkAlerts(q) {   // 시세가 올 때마다: 이 종목의 목표가·손절가에 닿았는지 (모든 그룹의 같은 종목)
   const price = Number(q.price);
   if (!(price > 0)) return;
+  const fp = x => isCoin(q.code) ? fmtCoin(x, x) : fmtNum(x);   // 코인은 가격대별 소수 자리
   let fired = false;
   gstate.groups.forEach(g => g.items.forEach(it => {
     if (it.code !== q.code) return;
     if (it.alertUp > 0 && price >= it.alertUp) {
-      showAlertToast(`<b>${esc(it.name)}</b> 목표가 도달 · 현재 ${fmtNum(price)}원 (목표 ${fmtNum(it.alertUp)}원 이상)`);
+      showAlertToast(`<b>${esc(it.name)}</b> 목표가 도달 · 현재 ${fp(price)}원 (목표 ${fp(it.alertUp)}원 이상)`);
       delete it.alertUp; fired = true;
     }
     if (it.alertDown > 0 && price <= it.alertDown) {
-      showAlertToast(`<b>${esc(it.name)}</b> 손절가 도달 · 현재 ${fmtNum(price)}원 (손절 ${fmtNum(it.alertDown)}원 이하)`);
+      showAlertToast(`<b>${esc(it.name)}</b> 손절가 도달 · 현재 ${fp(price)}원 (손절 ${fp(it.alertDown)}원 이하)`);
       delete it.alertDown; fired = true;
     }
   }));
@@ -2740,9 +2882,21 @@ let maValues = {};   // n -> Map(time -> 값)
 const LOOKBACK_DAYS = { D: 200, W: 860, M: 3700, Y: 0 };
 
 // 차트 라이브러리는 time을 {year,month,day} 객체로 돌려주기도 해서 문자열로 맞춤
-const tkey = t => typeof t === "string" ? t
+const tkey = t => typeof t === "string" || typeof t === "number" ? t   // 분·시간봉은 time이 초(숫자)
   : `${t.year}-${String(t.month).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`;
 
+// 분·시간봉(코인): 봉 시각은 한국시간을 UTC처럼 읽은 초(차트 눈금이 한국시간으로 보이게), 날짜는 d 필드
+const INTRA_MIN = { m1: 1, m5: 5, m15: 15, h1: 60, h4: 240 };
+const isIntra = p => p in INTRA_MIN;
+const barLabel = t => typeof t === "number" ? new Date(t * 1000).toISOString().slice(5, 16).replace("T", " ") : t;   // 12-06 14:30
+const barDate = b => typeof b.time === "number" ? b.d : b.time;
+function setPeriod(p) {   // 기간 단위를 바꾸고 버튼·기간 입력 표시를 맞춤 (분·시간봉은 코인 상세에서만 유효)
+  currentPeriod = p;
+  if (chartState) chartState.period = p;
+  document.querySelectorAll("#periodSeg button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
+  $("detailBody").classList.toggle("intra", isIntra(p));
+}
+function normPeriod(coin) { if (!coin && isIntra(currentPeriod)) setPeriod("D"); else setPeriod(currentPeriod); }   // 코인이 아닌 상세는 분·시간봉 대신 일봉으로
 function computeMA(bars, n) {
   const out = [];
   let sum = 0;
@@ -2819,7 +2973,7 @@ function ensureChart() {
           ? p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
           : Math.round(p).toLocaleString("ko-KR"),
       // 십자선 날짜 라벨을 2026-10-23 형식으로
-      timeFormatter: t => typeof t === "string" ? t
+      timeFormatter: t => typeof t === "number" ? barLabel(t) : typeof t === "string" ? t
         : `${t.year}-${String(t.month).padStart(2, "0")}-${String(t.day).padStart(2, "0")}`,
     },
   });
@@ -2892,7 +3046,7 @@ function chartNum(v) {
 function renderOhlc(b) {
   if (!b) { ohlcEl.textContent = ""; return; }
   const it = (label, v) => `<span class="oh-i">${label}<b>${v}</b></span>`;
-  ohlcEl.innerHTML = `<span class="oh-d">${b.time}</span>${it("시", chartNum(b.open))}${it("고", chartNum(b.high))}${it("저", chartNum(b.low))}${it("종", chartNum(b.close))}${it("량", fmtNum(b.volume))}`;
+  ohlcEl.innerHTML = `<span class="oh-d">${barLabel(b.time)}</span>${it("시", chartNum(b.open))}${it("고", chartNum(b.high))}${it("저", chartNum(b.low))}${it("종", chartNum(b.close))}${it("량", fmtNum(b.volume))}`;
 }
 
 // 기준가 대비 색 (시가/고가/저가를 증권사 앱처럼 빨강/파랑으로)
@@ -3539,6 +3693,7 @@ function openChart(code) {
     document.body.style.overflow = "hidden";
   }
   ensureChart();
+  normPeriod(false);
   chartState = { code, period: currentPeriod, bars: [], includesToday: false };
   paintAlertBtn();
   updateDetailNav();
@@ -3554,7 +3709,7 @@ function openChart(code) {
 function closeChart() {
   if (isWide()) return;
   if (cxBack && cxData) { cxBack = false; $("cxModal").hidden = false; renderCx(); }   // 내 코인 → 현재가로 온 경우: 닫으면 내 코인 목록으로
-  if (kbBack && kbData) { kbBack = false; $("kbModal").hidden = false; renderKb(); }   // 내투자 → 현재가로 온 경우: 닫으면 내투자 목록으로 (다시 불러오지 않고 보던 데이터 그대로)
+  if (kbBack && kbData) { kbBack = false; $("kbModal").hidden = false; renderKb(); }   // 내 주식 → 현재가로 온 경우: 닫으면 내 주식 목록으로 (다시 불러오지 않고 보던 데이터 그대로)
   detailEl.classList.remove("open");
   detailEl.setAttribute("aria-hidden", "true");
   document.body.style.overflow = "";
@@ -3583,9 +3738,10 @@ function initDetail() {
 
 async function loadHistory() {
   if (!chartState) return;
+  const intra = isIntra(chartState.period);   // 분·시간봉: 기간 대신 최근 봉 N개
   const start = ymd(startInput.value), end = ymd(endInput.value);
-  if (!start || !end) { showChartMsg("시작일과 종료일을 모두 골라주세요.", true); return; }
-  if (start > end) { showChartMsg("시작일이 종료일보다 늦어요.", true); return; }
+  if (!intra && (!start || !end)) { showChartMsg("시작일과 종료일을 모두 골라주세요.", true); return; }
+  if (!intra && start > end) { showChartMsg("시작일이 종료일보다 늦어요.", true); return; }
 
   const reqId = ++historyReq;
   const { code, period } = chartState;
@@ -3595,7 +3751,9 @@ async function loadHistory() {
     from.setDate(from.getDate() - (LOOKBACK_DAYS[period] || 0));
     const p2 = n => String(n).padStart(2, "0");
     const fetchStart = `${from.getFullYear()}${p2(from.getMonth() + 1)}${p2(from.getDate())}`;
-    const res = chartState.coin
+    const res = intra
+      ? await fetch(`/api/coin-history?code=${code}&period=${period}`)
+      : chartState.coin
       ? await fetch(`/api/coin-history?code=${code}&start=${fetchStart}&end=${end}&period=${period}`)
       : chartState.us
       ? await fetch(`/api/us-history?code=${code}&start=${fetchStart}&end=${end}&period=${period}`)
@@ -3605,24 +3763,25 @@ async function loadHistory() {
     const data = await res.json();
     if (reqId !== historyReq || !chartState) return;
     if (!res.ok) { showChartMsg(data.error || "시세를 불러오지 못했어요.", true); return; }
-    if (!data.bars.some(b => b.time >= startInput.value)) { showChartMsg("이 기간에는 거래 데이터가 없어요. 기간을 바꿔 보세요."); return; }
+    if (intra ? !data.bars.length : !data.bars.some(b => b.time >= startInput.value)) { showChartMsg("이 기간에는 거래 데이터가 없어요. 기간을 바꿔 보세요."); return; }
 
     chartState.bars = data.bars;
-    chartState.includesToday = end >= ymd(kstDate());
+    chartState.includesToday = intra || end >= ymd(kstDate());
+    chart.timeScale().applyOptions({ timeVisible: intra, secondsVisible: false });   // 분·시간봉만 시각 눈금
     // 라이브러리가 넘겨받은 객체의 time을 변형하므로 원본(chartState.bars)은 보존하고 복사본을 넘김
     candleSeries.setData(data.bars.map(b => ({ ...b })));
     volCap = computeVolCap(data.bars);
     volSeries.setData(data.bars.map(volBar));
     applyMA();
     // 앞쪽 추가분은 이동평균 계산용이라 화면에는 선택한 기간만 보여줌 (끌면 앞쪽도 볼 수 있음)
-    const fromIdx = data.bars.findIndex(b => b.time >= startInput.value);
+    const fromIdx = intra ? Math.max(0, data.bars.length - 110) : data.bars.findIndex(b => b.time >= startInput.value);   // 분·시간봉은 최근 110봉을 보여줌
     const lastIdx = data.bars.length - 1;
     const pad = Math.max(lastIdx - fromIdx, 1) * EDGE_PAD / (1 - 2 * EDGE_PAD);
     chart.timeScale().setVisibleLogicalRange({ from: fromIdx - pad, to: lastIdx + pad });
     renderOhlc(data.bars.at(-1));
     renderMAInfo(data.bars.at(-1).time);
     showChartMsg("");
-    if (lastQuotes[code]) updateLiveBar(lastQuotes[code]);
+    if (lastQuotes[code]) { if (chartState.coin) updateCoinBar(lastQuotes[code]); else updateLiveBar(lastQuotes[code]); }
   } catch (e) {
     if (reqId !== historyReq) return;
     console.error("history fetch failed", e);
@@ -3675,8 +3834,7 @@ $("periodSeg").addEventListener("click", e => {
     quicks.forEach(b => b.classList.toggle("on", b.dataset.months === rangeBeforeYear.months));
     rangeBeforeYear = null;
   }
-  document.querySelectorAll("#periodSeg button").forEach(b => b.classList.toggle("on", b === btn));
-  chartState.period = currentPeriod = next;
+  setPeriod(next);
   loadHistory();
 });
 $("maSeg").addEventListener("click", e => {
@@ -4076,6 +4234,7 @@ function openIndexChart(key) {
     document.body.style.overflow = "hidden";
   }
   ensureChart();
+  normPeriod(false);
   chartState = { code: key, kind: "index", period: currentPeriod, bars: [], includesToday: false };
   updateDetailNav();
   if (!startInput.value || !endInput.value) { startInput.value = kstDate(3); endInput.value = kstDate(); }
@@ -4117,6 +4276,7 @@ function openUsChart(code) {
     document.body.style.overflow = "hidden";
   }
   ensureChart();
+  normPeriod(false);
   chartState = { code, kind: "index", us: true, period: currentPeriod, bars: [], includesToday: false };
   updateDetailNav();
   if (!startInput.value || !endInput.value) { startInput.value = kstDate(3); endInput.value = kstDate(); }
@@ -4129,6 +4289,14 @@ function renderCoinQuote(q) {
   const priceEl = $("dPrice"), ch = $("dChange");
   if (!q || q.price == null) { priceEl.textContent = "-"; ch.className = "pill big flat num"; ch.textContent = "-"; return; }
   priceEl.textContent = fmtCoin(q.price);
+  $("cnAmt").textContent = fmtWon(q.amount);
+  const hi = Number(q.high52) || 0, lo = Number(q.low52) || 0;
+  $("cnHi").textContent = hi ? fmtCoin(hi, hi) : "-";
+  $("cnLo").textContent = lo ? fmtCoin(lo, lo) : "-";
+  $("cnHiD").textContent = q.high52_date ? `(${q.high52_date})` : "";
+  $("cnLoD").textContent = q.low52_date ? `(${q.low52_date})` : "";
+  $("cnHiP").textContent = hi ? ` ${fmtRate((q.price / hi - 1) * 100)}` : "";   // 최고가 대비 현재 위치
+  $("cnLoP").textContent = lo ? ` ${fmtRate((q.price / lo - 1) * 100)}` : "";
   const d = dirOf(q.change);
   ch.className = `pill big ${d} num`;
   ch.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${fmtCoin(Math.abs(q.change), q.price)}　${fmtRate(q.rate)}`;
@@ -4150,8 +4318,10 @@ function openCoinChart(code) {
   stockInfo = null;   // 직전 주식의 기준가 등이 호가에 섞이지 않게
   $("dName").textContent = item.name;
   $("dCode").innerHTML = `<span>${esc(shortCode(code))}</span>${marketSpan(item.market)}`;
+  normPeriod(true);
   chartState = { code, kind: "index", coin: true, period: currentPeriod, bars: [], includesToday: false };   // 가격 표시(chartNum 등)가 코인 형식이 되도록 먼저 지정
   renderCoinQuote(lastQuotes[code]);
+  paintAlertBtn();
   if (!isWide()) {
     const wasOpen = detailEl.classList.contains("open");
     detailEl.classList.add("open");
@@ -4176,8 +4346,13 @@ var tabBeforeCoin = null;
 function updateCoinBar(q) {
   if (!chartState || !chartState.coin || !chartState.includesToday || !chartState.bars.length || !(q.price > 0)) return;
   const bars = chartState.bars, last = bars.at(-1);
-  const bar = { ...last, close: q.price, high: Math.max(last.high, q.price), low: Math.min(last.low, q.price) };
-  bars[bars.length - 1] = bar;
+  let bar;
+  if (isIntra(chartState.period)) {   // 분·시간봉: 지금 시각이 속한 봉이 아직 없으면 새 봉을 시작
+    const step = INTRA_MIN[chartState.period] * 60, b = Math.floor(Date.now() / 1000 / step) * step + 9 * 3600;
+    if (b > last.time) { bar = { time: b, d: kstDate(), open: q.price, high: q.price, low: q.price, close: q.price, volume: 0 }; bars.push(bar); }
+  }
+  if (!bar) { bar = { ...last, close: q.price, high: Math.max(last.high, q.price), low: Math.min(last.low, q.price) }; bars[bars.length - 1] = bar; }
+  volSeries.update(volBar(bar));
   candleSeries.update({ ...bar });
   updateMALast();
   if (!hoverTime) { renderOhlc(bar); renderMAInfo(bar.time); }
@@ -4537,7 +4712,7 @@ function legendForPrint() {
   const b = chartState.bars.at(-1);
   if (!b) return "";
   const n = v => esc(chartNum(v));
-  const line1 = `${esc(b.time)} 기준　시가 ${n(b.open)} · 고가 ${n(b.high)} · 저가 ${n(b.low)} · 종가 ${n(b.close)} · 거래량 ${esc(fmtNum(b.volume))}`;
+  const line1 = `${esc(barLabel(b.time))} 기준　시가 ${n(b.open)} · 고가 ${n(b.high)} · 저가 ${n(b.low)} · 종가 ${n(b.close)} · 거래량 ${esc(fmtNum(b.volume))}`;
   const mas = MA_DEFS.filter(d => maOn.includes(d.n)).map(d => {
     const v = maValues[d.n]?.get(b.time);
     return `<span style="color:${d.color}">■</span> ${d.n}일 ${v === undefined ? "-" : n(chartState.kind === "index" ? v : Math.round(v))}`;
