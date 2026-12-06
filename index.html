@@ -1504,62 +1504,28 @@ async function syncFromServer() {
 }
 
 // ---------- 목록을 좌/우로 쓸어 그룹 이동 ----------
-// 캐러셀: 쓸기가 가로로 확정되면 이웃 그룹을 실제로 불러와 두 목록(지금 것·이웃 것)을 나란히 붙이고, 손가락을 따라 같이 밀림.
-// 충분히 쓸면(길게 끌었거나 빠르게 튕김) 이웃 그룹으로 확정, 모자라면 두 목록이 제자리로 돌아가고 원래 그룹으로 되돌림.
-// 지금 목록은 복사본(ghost)으로 남겨 두고 진짜 목록(#list)이 이웃 그룹을 그림. 끝 그룹에서는 이웃이 없어서 저항을 주고 멈춤.
-// 그룹 막대 아래 목록 영역에서 시작한 가로 쓸기만 (그룹 막대·검색창·시장 현황은 자체 스크롤이 있어서 제외)
+// 손가락을 따라 목록이 움직이고, 충분히 쓸면 밀려 나간 뒤 다음 그룹이 반대쪽에서 들어옴. 모자라면 제자리로 돌아감.
+// 그룹 막대 아래 목록 영역에서 시작한 가로 쓸기만 (그룹 막대·검색창·시장 현황은 자체 스크롤이 있어서 제외). 끝 그룹에서는 저항을 주고 멈춤
 (function () {
-  const side = document.querySelector(".side"), ul = $("list"), box = ul.parentElement;
-  let sx = 0, sy = 0, st = 0, on = false, lock = null, busy = false, wd = null;
-  let ghost = null, dir = 0, W = 0, origIdx = 0, origScroll = 0, boxSaved = null;   // dir: -1 다음 그룹(왼쪽으로 쓸기), +1 이전 그룹
-  const EASE = "transform .22s cubic-bezier(.2,.8,.2,1)";
-  const canGo = dx => { const n = gstate.active + (dx < 0 ? 1 : -1); return n >= 0 && n < gstate.groups.length; };
-  const clearWd = () => { clearTimeout(wd); wd = null; };
-  const tx = x => `translateX(${x}px)`;
-  const place = dx => { ghost.style.transform = tx(dx); ul.style.transform = tx(dx + (dir < 0 ? W : -W)); };
-  // 끝 그룹 쪽(이웃 없음)은 목록만 저항을 받으며 따라 움직임
-  const reset = anim => {
-    ul.style.transition = anim ? EASE : "none"; ul.style.transform = "";
-    if (anim) setTimeout(() => { ul.style.transition = ""; }, 240);
+  const side = document.querySelector(".side"), ul = $("list");
+  let sx = 0, sy = 0, st = 0, on = false, lock = null, busy = false, dxNow = 0, wd = null;
+  const reset = (anim) => {
+    ul.style.transition = anim ? "transform .2s ease-out, opacity .2s ease-out" : "none";
+    ul.style.transform = ""; ul.style.opacity = "";
+    if (anim) setTimeout(() => { ul.style.transition = ""; }, 220);
   };
-  // 이웃 그룹을 그리고 지금 목록의 복사본을 옆에 붙임
-  function enter(sign) {
-    W = box.clientWidth || innerWidth;
-    const r = ul.getBoundingClientRect(), br = box.getBoundingClientRect();
-    origIdx = gstate.active; origScroll = box.scrollTop; dir = sign;
-    ghost = ul.cloneNode(true);
-    ghost.removeAttribute("id"); ghost.querySelectorAll("[id]").forEach(n => n.removeAttribute("id"));
-    ghost.setAttribute("aria-hidden", "true");
-    ghost.style.cssText = `position:absolute;margin:0;pointer-events:none;transition:none;left:${r.left - br.left}px;width:${r.width}px;`;
-    boxSaved = { ox: box.style.overflowX, pos: box.style.position };
-    box.style.overflowX = "hidden"; if (getComputedStyle(box).position === "static") box.style.position = "relative";
-    box.appendChild(ghost);
-    gstate.active = origIdx + (sign < 0 ? 1 : -1);
-    applyActiveGroup();   // 이웃 그룹을 #list에 그림 (시세는 캐시로 바로 채워지고 새 시세를 받아옴)
-    box.scrollTop = 0;
-    ghost.style.top = (r.top - br.top) + "px";   // 보던 위치 그대로
-    ul.style.transition = "none";
-  }
-  // 두 목록을 걷어내고 상태 정리. back=true면 원래 그룹으로 되돌림
-  function leave(back) {
-    if (!ghost) return;
-    ghost.remove(); ghost = null;
-    ul.style.transition = ""; ul.style.transform = "";
-    if (boxSaved) { box.style.overflowX = boxSaved.ox; box.style.position = boxSaved.pos; boxSaved = null; }
-    if (back) { gstate.active = origIdx; applyActiveGroup(); box.scrollTop = origScroll; }
-    else scheduleServerSave();
-    dir = 0;
-  }
+  const canGo = dx => { const n = gstate.active + (dx < 0 ? 1 : -1); return n >= 0 && n < gstate.groups.length; };
   // 손가락을 뗀 신호(touchend/cancel)를 폰이 놓치면 목록이 밀린 채 남을 수 있어서: 일정 시간 입력이 없거나, 다음에 만지거나, 앱이 가려지면 원위치
-  const abort = () => { clearWd(); if (!busy) { if (ghost) leave(true); else if (ul.style.transform) reset(true); } on = false; lock = null; };
+  const clearWd = () => { clearTimeout(wd); wd = null; };
+  const abort = () => { clearWd(); if (!busy && (lock === "h" || ul.style.transform)) reset(true); on = false; lock = null; };
   document.addEventListener("visibilitychange", () => { if (document.hidden) abort(); });
   addEventListener("pagehide", abort); addEventListener("blur", abort);
   side.addEventListener("touchstart", e => {
-    if (!busy) { if (ghost) leave(true); else if (ul.style.transform) reset(false); }   // 이전 쓸기가 끝나지 않은 채 남아 있으면 먼저 원위치
+    if (!busy && ul.style.transform) reset(false);   // 이전 쓸기가 끝나지 않은 채 남아 있으면 먼저 원위치
     clearWd();
     const t = e.touches[0];
     on = !busy && e.touches.length === 1 && document.body.style.overflow !== "hidden" && t.clientY > $("groups").getBoundingClientRect().bottom && !e.target.closest("input, select, textarea, #searchResults");
-    sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null;
+    sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; dxNow = 0;
   }, { passive: true });
   side.addEventListener("touchmove", e => {
     if (!on) return;
@@ -1573,26 +1539,35 @@ async function syncFromServer() {
     }
     if (lock !== "h") return;
     clearWd(); wd = setTimeout(abort, 2500);
-    const sign = dx < 0 ? -1 : 1;
-    if (ghost && sign !== dir) leave(true);   // 도중에 반대쪽으로 넘어가면 원래 그룹으로 되돌리고 다시 판단
-    if (!ghost && dx !== 0 && canGo(dx)) enter(sign);
-    if (ghost) { place(dx); return; }
-    ul.style.transition = "none"; ul.style.transform = tx(dx * 0.25);   // 끝 그룹 쪽으로는 저항
+    dxNow = dx;
+    const shown = canGo(dx) ? dx : dx * 0.25;   // 끝 그룹 쪽으로는 저항
+    ul.style.transition = "none";
+    ul.style.transform = `translateX(${shown}px)`;
+    ul.style.opacity = String(1 - Math.min(Math.abs(shown) / (innerWidth * 1.3), 0.45));
   }, { passive: true });
-  side.addEventListener("touchcancel", () => { clearWd(); if (on && lock === "h") { if (ghost) leave(true); else reset(true); } on = false; lock = null; }, { passive: true });
+  side.addEventListener("touchcancel", () => { clearWd(); if (on && lock === "h") reset(true); on = false; lock = null; }, { passive: true });
   side.addEventListener("touchend", e => {
     clearWd();
     if (!on) return; on = false;
     if (lock !== "h") return;
     lock = null;
-    if (!ghost) { reset(true); return; }
     const dx = e.changedTouches[0].clientX - sx, dt = Date.now() - st;
-    const go = Math.sign(dx) === (dir < 0 ? -1 : 1) && (Math.abs(dx) >= 90 || (Math.abs(dx) >= 35 && Math.abs(dx) / Math.max(dt, 1) > 0.5));   // 길게 끌었거나 빠르게 튕겼을 때
+    const go = canGo(dx) && (Math.abs(dx) >= 90 || (Math.abs(dx) >= 35 && Math.abs(dx) / Math.max(dt, 1) > 0.5));   // 길게 끌었거나 빠르게 튕겼을 때
+    if (!go) { reset(true); return; }
     busy = true;
-    ghost.style.transition = EASE; ul.style.transition = EASE;
-    if (go) { ghost.style.transform = tx(dir * W); ul.style.transform = tx(0); closeGroupMenu(); }
-    else { ghost.style.transform = tx(0); ul.style.transform = tx(dir < 0 ? W : -W); }
-    setTimeout(() => { leave(!go); busy = false; }, 240);
+    const sign = dx < 0 ? -1 : 1, W = ul.offsetWidth || innerWidth;
+    ul.style.transition = "transform .16s ease-in, opacity .16s ease-in";
+    ul.style.transform = `translateX(${sign * W}px)`; ul.style.opacity = "0";
+    setTimeout(() => {
+      closeGroupMenu();
+      switchGroup(gstate.active + (dx < 0 ? 1 : -1));
+      ul.style.transition = "none";
+      ul.style.transform = `translateX(${-sign * W * 0.35}px)`; ul.style.opacity = "0";   // 반대쪽에서 들어옴
+      void ul.offsetWidth;
+      ul.style.transition = "transform .24s ease-out, opacity .24s ease-out";
+      ul.style.transform = ""; ul.style.opacity = "";
+      setTimeout(() => { ul.style.transition = ""; busy = false; }, 260);
+    }, 160);
   }, { passive: true });
 })();
 
