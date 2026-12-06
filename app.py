@@ -237,6 +237,23 @@ def _require_pin():
     return jsonify({"error": "PIN 로그인이 필요해요", "auth": False}), 401
 
 
+# ---- 진단용 주소 잠그기 ---------------------------------------------------------------
+# *-debug, rate-test, net-test, kis-restart, kb-raw 같은 확인용 주소는 이 PC(localhost)에서만 열림.
+# 폰·다른 기기에서도 열어야 하면 .env에 STOCKTICK_DEBUG_API=1 (PIN을 켠 경우 PIN 로그인 후에만)
+DEBUG_API = os.environ.get("STOCKTICK_DEBUG_API", "").strip() == "1"
+_DEBUG_PATHS = {"/api/rate-test", "/api/net-test", "/api/kis-restart", "/api/kis-approval-direct-test", "/api/kb-raw"}
+
+
+@app.before_request
+def _guard_debug_api():
+    p = request.path
+    if not (p.endswith("-debug") or p in _DEBUG_PATHS):
+        return None
+    if DEBUG_API or _is_local_request():
+        return None
+    return jsonify({"error": "진단용 주소는 이 PC에서만 열려요 (.env의 STOCKTICK_DEBUG_API=1로 허용)"}), 404
+
+
 _LOGIN_HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>StockTick 로그인</title>
 <style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#12151f;color:#e8ecf4;font-family:system-ui,sans-serif}

@@ -31,6 +31,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - 사례: 2026-12-04 저녁 한투 본 사이트는 열리는데 Open API(9443)만 몇 시간 연결 안 됨(DNS·hosts·키·집 회선 정상), 밤에 복구. 코드 수정 없이 서버 재시작만 하면 됐음
 - 폰 화면이 안 바뀌면 `sw.js` 캐시 의심 (홈 화면 앱은 완전히 닫았다 열기)
 - 접속 PIN: `.env`의 `STOCKTICK_PIN`을 적으면 `/api/*`는 `/login`에서 PIN을 넣은 기기(쿠키 `stocktick_auth`, 90일)만 호출 가능. 앱 껍데기(`/`·manifest·sw·static)는 공개, localhost(프록시 헤더 없음)는 통과, 5번 틀리면 IP별 5분 잠금. 화면은 `fetch` 래퍼가 401을 받으면 `/login`으로 보냄. PIN을 비우면 인증 없음(예전 동작). `/logout`으로 쿠키 삭제. 집 PC `.env`에 PIN을 넣어야 적용됨.
+- 진단용 주소(`*-debug`, `rate-test`, `net-test`, `kis-restart`, `kis-approval-direct-test`, `kb-raw`)는 이 PC의 localhost에서만 열림(`_guard_debug_api`), 폰·원격은 404. 원격에서도 열려면 `.env`에 `STOCKTICK_DEBUG_API=1`. `kis-status`·`master-status`는 그대로 공개(PIN 뒤). 집 PC에서 확인할 땐 `http://localhost:5000/api/kb-raw`처럼 localhost로.
 
 ## 시장 시간표 (확인된 것)
 - KRX: 정규장 09:00~15:30 (동시호가 08:30~09:00, 15:20~15:30), 시간외 종가 15:40~16:00, 애프터마켓 16:00~20:00 (ETF·ETN 제외)
