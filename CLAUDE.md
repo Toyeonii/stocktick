@@ -32,6 +32,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - 폰 화면이 안 바뀌면 `sw.js` 캐시 의심 (홈 화면 앱은 완전히 닫았다 열기)
 - 접속 PIN: `.env`의 `STOCKTICK_PIN`을 적으면 `/api/*`는 `/login`에서 PIN을 넣은 기기(쿠키 `stocktick_auth`, 90일)만 호출 가능. 앱 껍데기(`/`·manifest·sw·static)는 공개, localhost(프록시 헤더 없음)는 통과, 5번 틀리면 IP별 5분 잠금. 화면은 `fetch` 래퍼가 401을 받으면 `/login`으로 보냄. PIN을 비우면 인증 없음(예전 동작). `/logout`으로 쿠키 삭제. 집 PC `.env`에 PIN을 넣어야 적용됨.
 - 진단용 주소(`*-debug`, `rate-test`, `net-test`, `kis-restart`, `kis-approval-direct-test`, `kb-raw`)는 이 PC의 localhost에서만 열림(`_guard_debug_api`), 폰·원격은 404. 원격에서도 열려면 `.env`에 `STOCKTICK_DEBUG_API=1`. `kis-status`·`master-status`는 그대로 공개(PIN 뒤). 집 PC에서 확인할 땐 `http://localhost:5000/api/kb-raw`처럼 localhost로.
+- 서버 가격 알림: `alert_notifier.py`가 20초마다 `watchlists.json`의 `alertUp`/`alertDown`을 `/api/quotes`와 같은 방법(`_alert_prices`)으로 조회한 현재가와 비교해, 닿으면 텔레그램으로 전송(`.env`의 `TELEGRAM_BOT_TOKEN`·`TELEGRAM_CHAT_ID`, 둘 다 있을 때만 켜짐, 데모는 꺼짐)하고 화면처럼 파일에서 알림을 지움(여러 그룹의 같은 종목은 한 번만 알림). 화면이 예전 목록을 다시 저장해도 10분 안엔 재알림 없이 다시 지움. 전송 실패하면 알림을 남기고 다음 주기에 재시도. 파일 읽기·쓰기는 `alert_notifier.file_lock`으로 `PUT /api/watchlists`와 맞춤. 확인: localhost에서 `/api/telegram-test`(테스트 메시지 한 통). 화면 알림(`checkAlerts`)은 그대로 유지(화면이 열려 있으면 토스트+텔레그램 둘 다).
 
 ## 시장 시간표 (확인된 것)
 - KRX: 정규장 09:00~15:30 (동시호가 08:30~09:00, 15:20~15:30), 시간외 종가 15:40~16:00, 애프터마켓 16:00~20:00 (ETF·ETN 제외)

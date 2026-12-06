@@ -241,7 +241,7 @@ def _require_pin():
 # *-debug, rate-test, net-test, kis-restart, kb-raw 같은 확인용 주소는 이 PC(localhost)에서만 열림.
 # 폰·다른 기기에서도 열어야 하면 .env에 STOCKTICK_DEBUG_API=1 (PIN을 켠 경우 PIN 로그인 후에만)
 DEBUG_API = os.environ.get("STOCKTICK_DEBUG_API", "").strip() == "1"
-_DEBUG_PATHS = {"/api/rate-test", "/api/net-test", "/api/kis-restart", "/api/kis-approval-direct-test", "/api/kb-raw"}
+_DEBUG_PATHS = {"/api/rate-test", "/api/net-test", "/api/kis-restart", "/api/kis-approval-direct-test", "/api/kb-raw", "/api/telegram-test"}
 
 
 @app.before_request
@@ -295,6 +295,7 @@ def logout():
 
 import stock_master
 import us_stocks
+import alert_notifier   # 서버 쪽 가격 알림(텔레그램)
 import upbit_client   # 업비트 코인 시세 (공개 시세 API, 키 필요 없음). 코드는 "CR.KRW-BTC" 형식
 
 with open(res_path("stock_list.json"), encoding="utf-8") as f:
@@ -951,9 +952,10 @@ def watchlists():
         return jsonify({"error": "관심종목 형식이 올바르지 않아요."}), 400
     d["active"] = max(0, min(d.get("active", 0), len(d["groups"]) - 1))
     tmp = WATCH_FILE + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(d, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, WATCH_FILE)   # 쓰는 도중 꺼져도 기존 파일이 깨지지 않게
+    with alert_notifier.file_lock:   # 서버 알림 확인과 동시에 파일을 쓰지 않게
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(d, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, WATCH_FILE)   # 쓰는 도중 꺼져도 기존 파일이 깨지지 않게
     return jsonify({"ok": True})
 
 
@@ -1440,6 +1442,30 @@ def index():
 
 
 kis_client.start_background()
+
+
+def _alert_prices(codes):
+    """서버 알림용 현재가: 화면이 쓰는 /api/quotes와 같은 방법으로 조회 -> {코드: (이름, 가격)}"""
+    with app.test_request_context("/api/quotes", query_string={"codes": ",".join(codes)}):
+        data = quotes().get_json()
+    return {q["code"]: (q.get("name") or q["code"], q.get("price")) for q in data if q.get("price")}
+
+
+@app.route("/api/telegram-test")
+def telegram_test():
+    """[확인용] 텔레그램으로 테스트 메시지 한 통 (이 PC에서만)"""
+    if not alert_notifier.configured():
+        return jsonify({"ok": False, "error": ".env에 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID가 없어요"}), 400
+    try:
+        alert_notifier.send("StockTick 테스트 알림이에요. 이 메시지가 보이면 서버 가격 알림이 연결된 거예요.")
+        return jsonify({"ok": True})
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"{type(e).__name__}: {e}"}), 502
+
+
+if not MOCK:
+    alert_notifier.start(WATCH_FILE, _alert_prices)
+
 
 if __name__ == "__main__":
     if _opens_own_window():
