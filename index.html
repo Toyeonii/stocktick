@@ -1696,7 +1696,7 @@ document.addEventListener("click", e => {
 // 백업 파일에는 그룹·종목과 보유 수량·매입단가, 알림 값이 그대로 들어감 -> 다른 사람에게 보내지 말 것
 function exportWatchlists() {
   const name = `stocktick-watchlist-${kstDate()}.json`, text = JSON.stringify(gstate, null, 1);
-  const file = new File([text], name, { type: "text/plain" });   // 아이폰은 application/json 파일을 공유 시트에 허용하지 않아서 텍스트로 (이름은 .json 그대로)
+  const file = new File([text], name, { type: "application/json" });
   // 아이폰(홈 화면 앱 포함)은 다운로드 링크가 저장 없이 미리보기만 열려서, 공유 시트(파일에 저장·AirDrop 등)를 먼저 씀
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
     navigator.share({ files: [file], title: "StockTick 관심종목 백업" }).catch(err => { if (err && err.name !== "AbortError") downloadWatchlists(file); });
