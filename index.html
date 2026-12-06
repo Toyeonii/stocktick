@@ -1406,6 +1406,8 @@ function fmtCoinQty(n) {
   const a = Math.abs(Number(n)), d = a >= 1000 ? 0 : a >= 10 ? 2 : a >= 1 ? 3 : 4;
   return Number(n).toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d });
 }
+// 내 코인 보유수량: 업비트 앱처럼 소수 8자리 고정 (0.13147880, 1,854.41496938)
+const fmtHoldQty = n => Number(n).toLocaleString("ko-KR", { minimumFractionDigits: 8, maximumFractionDigits: 8 });
 // 코인 가격: 업비트 호가 단위에 맞춰 소수 자리 (100원 이상은 정수, 그 아래는 가격이 낮을수록 자리 늘림)
 function fmtCoin(n, ref) {
   if (n === null || n === undefined || n === "") return "-";
@@ -2262,7 +2264,7 @@ function renderCx() {
     <div class="kb-stats"><div><span class="lb">총자산 (원화 포함)</span><b>${fmtKrw(d.total)}</b></div>
       <div><span class="lb">매입금액</span><b>${fmtKrw(d.cost)}</b></div><div><span class="lb">보유 원화</span><b>${fmtKrw(d.cash)}</b></div></div></div>`;
   const rows = d.holdings.map((h, i) => `<div class="kb-it num" data-i="${i}"><span class="kb-logo">${esc(h.name.slice(0, 1))}</span>
-      <div class="kb-lt"><div class="kb-nm">${esc(h.name)}${listed(h.code) ? "" : `<span class="kb-badge new">+ 담기</span>`}</div><div class="kb-q">${fmtCoinQty(h.qty)} ${esc(h.sym)}</div></div>
+      <div class="kb-lt"><div class="kb-nm">${esc(h.name)}${listed(h.code) ? "" : `<span class="kb-badge new">+ 담기</span>`}</div><div class="kb-q">${fmtHoldQty(h.qty)} ${esc(h.sym)}</div></div>
       <div class="kb-rt"><div class="kb-v">${won(h.val)}</div><div class="kb-r ${pnlCls(h.pnl)}">${h.avg > 0 ? pct(h.rate) : "평단 없음"}</div></div></div>`).join("");
   const note = (d.others ? `원화 마켓이 없는 코인 ${d.others}건은 평가에서 빠졌어요. ` : "") + "평단이 없는 코인(에어드랍 등)은 손익 계산에서 제외돼요. 코인을 누르면 상세가 뜨고, 상세의 현재가 버튼은 차트·호가로 가요 (관심종목에 없으면 현재 그룹에 담아요).";
   $("cxBody").innerHTML = hero + `<div class="kb-sortbar"><span class="num">보유 ${d.holdings.length}종목 · 평가금액순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>보유 코인이 없어요</div>"}</div><div class="kb-note">${note}</div>`;
@@ -2274,8 +2276,8 @@ function paintCxDet(h, q) {
   const row = (k, v) => `<div class="kd-row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
   $("cxDetCandle").innerHTML = kbCandle(q);
   $("cxDetHero").innerHTML = `<span class="lb">평가금액</span><span class="r"><b>${fmtKrw(h.val)}원</b><span class="${h.avg > 0 ? c : ""}">${h.avg > 0 ? `${signed(h.pnl, fmtKrw)}원 (${pct(h.rate)})` : "평단 없음"}</span></span>`;
-  $("cxDetRows").innerHTML = row("보유수량", `${fmtCoinQty(h.qty)} ${esc(h.sym)}`)
-    + (h.locked > 0 ? row("주문 중 수량", `${fmtCoinQty(h.locked)} ${esc(h.sym)}`) : "")
+  $("cxDetRows").innerHTML = row("보유수량", `${fmtHoldQty(h.qty)} ${esc(h.sym)}`)
+    + (h.locked > 0 ? row("주문 중 수량", `${fmtHoldQty(h.locked)} ${esc(h.sym)}`) : "")
     + row("현재가", `${fmtCoin(h.price)}원${q && q.rate != null ? ` <span class="${qc}">(${pct(q.rate)})</span>` : ""}`)
     + row("매수평균가", h.avg > 0 ? `${fmtCoin(h.avg)}원` : "-")
     + row("매수금액", h.avg > 0 ? `${fmtKrw(h.qty * h.avg)}원` : "-");
