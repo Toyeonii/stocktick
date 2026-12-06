@@ -1398,6 +1398,8 @@
 <div id="printArea" aria-hidden="true"></div>
 
 <script>
+// PIN 로그인이 켜진 서버에서 쿠키가 없거나 만료되면 API가 401 -> 로그인 화면으로
+(() => { const f0 = window.fetch.bind(window); window.fetch = async (...a) => { const r = await f0(...a); if (r.status === 401 && new URL(typeof a[0] === "string" ? a[0] : a[0].url, location.href).pathname.startsWith("/api/")) location.href = "/login"; return r; }; })();
 const STORAGE_KEY = "stocktick_watchlist";
 const SEL_KEY = "stocktick_selected";
 // 관심종목 그룹: {groups: [{name, items: [{code,name,market}]}], active}

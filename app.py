@@ -171,7 +171,7 @@ def _exit_if_already_running(port):
 if __name__ == "__main__":
     _exit_if_already_running(PORT)
 
-from flask import Flask, jsonify, request, Response
+from flask import Flask, jsonify, request, Response, redirect
 
 import kis_client
 
@@ -203,6 +203,78 @@ def _mark_request():
     global _last_request
     _last_request = time.time()
     kis_client.set_background(request.path in _BACKGROUND_PATHS)
+
+
+# ---- 접속 PIN (선택) ------------------------------------------------------------------
+# .env에 STOCKTICK_PIN=숫자나 문자 를 적으면 /api/* 는 로그인(쿠키) 한 기기만 호출할 수 있음. 비워 두면 예전처럼 누구나 접속.
+# 이 PC에서 직접 여는 창(localhost)은 PIN 없이 통과. 같은 Wi-Fi·Tailscale·Render로 들어오는 기기가 대상.
+import hashlib
+import hmac
+
+PIN = os.environ.get("STOCKTICK_PIN", "").strip()
+_PIN_COOKIE = "stocktick_auth"
+_PIN_OPEN_PATHS = ("/", "/login", "/logout", "/manifest.json", "/sw.js")   # 앱 껍데기(데이터 없음)와 로그인 화면
+_pin_fails = {}   # ip -> [실패 횟수, 잠금 해제 시각]
+
+
+def _pin_token():
+    return hmac.new(("stocktick:" + PIN).encode("utf-8"), b"session", hashlib.sha256).hexdigest()
+
+
+def _is_local_request():
+    return request.remote_addr in ("127.0.0.1", "::1") and "X-Forwarded-For" not in request.headers
+
+
+@app.before_request
+def _require_pin():
+    if not PIN or _is_local_request():
+        return None
+    p = request.path
+    if p in _PIN_OPEN_PATHS or p.startswith("/static/"):
+        return None
+    if hmac.compare_digest(request.cookies.get(_PIN_COOKIE, ""), _pin_token()):
+        return None
+    return jsonify({"error": "PIN 로그인이 필요해요", "auth": False}), 401
+
+
+_LOGIN_HTML = """<!doctype html><html lang="ko"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>StockTick 로그인</title>
+<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#12151f;color:#e8ecf4;font-family:system-ui,sans-serif}
+form{width:min(300px,86vw);display:grid;gap:12px;text-align:center}h1{font-size:20px;margin:0 0 4px}
+input,button{font-size:18px;padding:12px;border-radius:12px;border:1px solid #2a3042;background:#1b2030;color:inherit;text-align:center}
+button{background:#d4a64a;color:#12151f;font-weight:700;border:0;cursor:pointer}.err{color:#ff7b7b;font-size:14px;min-height:18px}</style></head>
+<body><form method="post" action="/login"><h1>StockTick</h1>
+<input type="password" name="pin" placeholder="PIN" autocomplete="current-password" autofocus required>
+<div class="err">__MSG__</div><button>들어가기</button></form></body></html>"""
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    if not PIN:
+        return redirect("/")
+    if request.method == "GET":
+        return Response(_LOGIN_HTML.replace("__MSG__", ""), mimetype="text/html")
+    ip = request.remote_addr or "?"
+    fails, until = _pin_fails.get(ip, [0, 0])
+    if until > time.time():
+        return Response(_LOGIN_HTML.replace("__MSG__", "시도가 너무 많아요. 5분 뒤에 다시 해 주세요."), status=429, mimetype="text/html")
+    if hmac.compare_digest(request.form.get("pin", "").strip().encode("utf-8"), PIN.encode("utf-8")):
+        _pin_fails.pop(ip, None)
+        resp = redirect("/")
+        resp.set_cookie(_PIN_COOKIE, _pin_token(), max_age=90 * 86400, httponly=True, samesite="Lax")
+        return resp
+    fails += 1
+    _pin_fails[ip] = [fails, time.time() + 300 if fails >= 5 else 0]
+    if fails >= 5:
+        _pin_fails[ip][0] = 0
+    return Response(_LOGIN_HTML.replace("__MSG__", "PIN이 달라요"), status=401, mimetype="text/html")
+
+
+@app.route("/logout")
+def logout():
+    resp = redirect("/login")
+    resp.delete_cookie(_PIN_COOKIE)
+    return resp
 
 import stock_master
 import us_stocks
