@@ -4807,6 +4807,22 @@ if (isWide()) initDetail();
 startPolling();
 loadSparks(sparkCodes());
 syncFromServer();
+// API 키 만료 30일 전부터 하루에 한 번 알림 (KB·업비트, 날짜는 서버 .env)
+async function checkKeyExpiry() {
+  try {
+    const r = await fetch("/api/key-expiry");
+    if (!r.ok) return;
+    const today = kstDate();
+    for (const k of await r.json()) {
+      const mk = "stocktick_keyexp_" + k.name;
+      let seen = null; try { seen = localStorage.getItem(mk); } catch (e) { /* 저장 불가면 매번 보여줌 */ }
+      if (seen === today) continue;
+      try { localStorage.setItem(mk, today); } catch (e) { /* 무시 */ }
+      showAlertToast(`<b>${esc(k.name)}</b> ${k.days < 0 ? `만료됐어요 (${k.date})` : k.days === 0 ? `오늘 만료돼요 (${k.date})` : `만료 ${k.days}일 전 (${k.date})`} — 증권사·거래소 포털에서 갱신하세요`);
+    }
+  } catch (e) { /* 알림 확인 실패는 무시 */ }
+}
+checkKeyExpiry();
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(e => console.error("SW 등록 실패", e)));

@@ -1444,6 +1444,29 @@ def index():
 kis_client.start_background()
 
 
+@app.route("/api/key-expiry")
+def key_expiry():
+    """API 키 만료가 30일 안으로 다가왔거나 지난 것만: [{name, date, days}]. 날짜는 .env의 KB_KEY_EXPIRES / UPBIT_KEY_EXPIRES (YYYY-MM-DD).
+    KB는 키가 설정돼 있으면 .env에 없어도 발급 만료일(2027-12-04)을 기본으로 씀"""
+    from datetime import date
+    keys = []
+    kb_date = os.environ.get("KB_KEY_EXPIRES", "").strip() or ("2027-12-04" if kb_client.configured() else "")
+    if kb_date:
+        keys.append(("KB증권 API 키", kb_date))
+    up_date = os.environ.get("UPBIT_KEY_EXPIRES", "").strip()
+    if up_date:
+        keys.append(("업비트 API 키", up_date))
+    out = []
+    for name, ds in keys:
+        try:
+            days = (date.fromisoformat(ds) - date.today()).days
+        except ValueError:
+            continue
+        if days <= 30:
+            out.append({"name": name, "date": ds, "days": days})
+    return jsonify(out)
+
+
 def _alert_prices(codes):
     """서버 알림용 현재가: 화면이 쓰는 /api/quotes와 같은 방법으로 조회 -> {코드: (이름, 가격)}"""
     with app.test_request_context("/api/quotes", query_string={"codes": ",".join(codes)}):
