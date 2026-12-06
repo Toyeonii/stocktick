@@ -1396,6 +1396,7 @@
 <div class="size-toast num" id="sizeToast" role="status" hidden></div>
 <div class="idx-tip num" id="idxTip" hidden></div>
 <div id="printArea" aria-hidden="true"></div>
+<input type="file" id="importFile" accept=".json,application/json" hidden>
 
 <script>
 // PIN 로그인이 켜진 서버에서 쿠키가 없거나 만료되면 API가 401 -> 로그인 화면으로
@@ -1625,7 +1626,9 @@ function openGroupMenu(anchor) {
   m.className = "gmenu"; m.id = "gMenu"; m.dataset.own = "group";
   m.innerHTML = `<button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
     + (listStyle === "broker" ? `<button data-act="edit">삭제 버튼 ${listEditing ? "숨기기" : "표시하기"}</button>` : "")
-    + `<button data-act="rename">'${esc(g.name)}' 이름 바꾸기</button><button data-act="delete" class="danger">'${esc(g.name)}' 그룹 삭제</button>`;
+    + `<button data-act="rename">'${esc(g.name)}' 이름 바꾸기</button>`
+    + `<button data-act="export">관심종목 백업 (파일로 저장)</button><button data-act="import">관심종목 복원 (파일에서 불러오기)</button>`
+    + `<button data-act="delete" class="danger">'${esc(g.name)}' 그룹 삭제</button>`;
   document.body.appendChild(m);
   // 화면 오른쪽 끝에서 잘리지 않게 위치 조정
   const r = anchor.getBoundingClientRect();
@@ -1664,6 +1667,8 @@ document.addEventListener("click", e => {
   if (btn.dataset.act === "kb") { openKb(); return; }
   if (btn.dataset.act === "cx") { openCx(); return; }
   if (btn.dataset.act === "style") { toggleListStyle(); return; }
+  if (btn.dataset.act === "export") { exportWatchlists(); return; }
+  if (btn.dataset.act === "import") { $("importFile").click(); return; }
   if (btn.dataset.act === "edit") { listEditing = !listEditing; $("list").classList.toggle("editing", listEditing); return; }
   if (btn.dataset.act === "rename") {
     const name = (prompt("그룹 이름", g.name) || "").trim().slice(0, 30);
@@ -1677,6 +1682,39 @@ document.addEventListener("click", e => {
     applyActiveGroup();
     scheduleServerSave();
   }
+});
+// ---------- 관심종목 백업·복원 (JSON 파일) ----------
+// 백업 파일에는 그룹·종목과 보유 수량·매입단가, 알림 값이 그대로 들어감 -> 다른 사람에게 보내지 말 것
+function exportWatchlists() {
+  const blob = new Blob([JSON.stringify(gstate, null, 1)], { type: "application/json" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `stocktick-watchlist-${kstDate()}.json`;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function validWatchlists(d) {   // 서버(_valid_watchlists)와 같은 기준으로 미리 검사
+  if (!d || !Array.isArray(d.groups) || d.groups.length < 1 || d.groups.length > 50) return false;
+  return d.groups.every(g => g && typeof g.name === "string" && g.name.length >= 1 && g.name.length <= 30
+    && Array.isArray(g.items) && g.items.length <= 300
+    && g.items.every(it => it && /^([0-9A-Z]{6}|US\.[A-Z]{1,5}|CR\.KRW-[A-Z0-9]{1,10})$/.test(String(it.code)) && typeof it.name === "string" && it.name.length <= 60
+      && ["qty", "avg", "alertUp", "alertDown"].every(k => !(k in it) || (typeof it[k] === "number" && it[k] >= 0 && it[k] <= 1e12))));
+}
+$("importFile").addEventListener("change", async e => {
+  const f = e.target.files[0];
+  e.target.value = "";
+  if (!f) return;
+  let d;
+  try { d = JSON.parse(await f.text()); } catch (err) { alert("파일을 읽을 수 없어요. StockTick에서 백업한 JSON 파일이 맞는지 확인하세요."); return; }
+  if (!validWatchlists(d)) { alert("관심종목 백업 파일 형식이 아니에요. 아무것도 바꾸지 않았어요."); return; }
+  const n = d.groups.reduce((a, g) => a + g.items.length, 0);
+  if (!confirm(`현재 관심종목을 이 파일의 내용으로 바꿀까요?
+(그룹 ${d.groups.length}개, 종목 ${n}개)
+지금 목록은 사라져요. 먼저 '백업'으로 저장해 두면 안전해요.`)) return;
+  gstate = { groups: d.groups, active: Math.min(Math.max(0, Number(d.active) || 0), d.groups.length - 1) };
+  localStorage.setItem(GROUPS_KEY, JSON.stringify(gstate));
+  applyActiveGroup();
+  scheduleServerSave();
 });
 function fmtNum(n) { return (n === null || n === undefined || n === "") ? "-" : Number(n).toLocaleString("ko-KR"); }
 function fmtRate(r) { return `${r > 0 ? "+" : ""}${Number(r).toFixed(2)}%`; }
