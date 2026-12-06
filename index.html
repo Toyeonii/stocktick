@@ -559,7 +559,7 @@
   .kb-det-back { align-items: flex-end; padding: 0; z-index: 85; }
   .kb-det { width: min(440px, 100%); border-radius: 20px 20px 0 0; border-bottom: 0; padding: 20px 18px calc(16px + env(safe-area-inset-bottom, 0px)); }
   @media (min-width: 600px) { .kb-det-back { align-items: center; padding: 16px; } .kb-det { border-radius: 16px; border-bottom: 1px solid var(--line); } }
-  .kd-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; } #kbDetCandle svg { display: block; }
+  .kd-top { display: flex; justify-content: space-between; align-items: center; gap: 12px; } #kbDetCandle svg, #cxDetCandle svg { display: block; }
   .kd-h { display: flex; align-items: baseline; gap: 8px; } .kd-h b { font-size: 19px; font-weight: 800; } .kd-h small { color: var(--faint); font-size: 12px; }
   .kd-hero { margin-top: 14px; padding: 14px; border-radius: 12px; background: var(--raised); display: flex; justify-content: space-between; align-items: center; gap: 10px; }
   .kd-hero .lb { color: var(--dim); font-size: 13px; } .kd-hero .r { text-align: right; } .kd-hero .r b { display: block; font-size: 20px; font-weight: 800; }
@@ -1072,6 +1072,15 @@
     <h3 id="cxTitle">내 코인</h3>
     <div id="cxBody" class="kb-body">불러오는 중…</div>
     <div class="hold-actions"><span class="sp"></span><button id="cxClose" type="button">닫기</button></div>
+  </div>
+</div>
+
+<div class="hold-modal kb-det-back" id="cxDet" hidden>
+  <div class="hold-card kb-det" role="dialog" aria-modal="true" aria-labelledby="cxDetName">
+    <div class="kd-top"><div class="kd-h"><b id="cxDetName"></b><small id="cxDetCode"></small></div><span id="cxDetCandle"></span></div>
+    <div class="kd-hero num" id="cxDetHero"></div>
+    <div class="kd-rows num" id="cxDetRows"></div>
+    <div class="kd-btns"><button id="cxDetPrice" type="button">현재가</button><button id="cxDetOk" type="button" class="primary">확인</button></div>
   </div>
 </div>
 
@@ -2236,6 +2245,7 @@ $("kbDetPrice").addEventListener("click", () => {
 // ---------- 내 코인 (업비트 자산 조회, 읽기 전용) ----------
 let cxData = null;
 async function openCx() {
+  cxBack = false;
   $("cxModal").hidden = false; cxData = null;
   $("cxBody").innerHTML = "업비트에서 불러오는 중…";
   try {
@@ -2254,19 +2264,47 @@ function renderCx() {
   const rows = d.holdings.map((h, i) => `<div class="kb-it num" data-i="${i}"><span class="kb-logo">${esc(h.name.slice(0, 1))}</span>
       <div class="kb-lt"><div class="kb-nm">${esc(h.name)}${listed(h.code) ? "" : `<span class="kb-badge new">+ 담기</span>`}</div><div class="kb-q">${fmtCoinQty(h.qty)} ${esc(h.sym)}</div></div>
       <div class="kb-rt"><div class="kb-v">${won(h.val)}</div><div class="kb-r ${pnlCls(h.pnl)}">${h.avg > 0 ? pct(h.rate) : "평단 없음"}</div></div></div>`).join("");
-  const note = (d.others ? `원화 마켓이 없는 코인 ${d.others}건은 평가에서 빠졌어요. ` : "") + "평단이 없는 코인(에어드랍 등)은 손익 계산에서 제외돼요. 코인을 누르면 차트로 가요 (관심종목에 없으면 현재 그룹에 담아요).";
+  const note = (d.others ? `원화 마켓이 없는 코인 ${d.others}건은 평가에서 빠졌어요. ` : "") + "평단이 없는 코인(에어드랍 등)은 손익 계산에서 제외돼요. 코인을 누르면 상세가 뜨고, 상세의 현재가 버튼은 차트·호가로 가요 (관심종목에 없으면 현재 그룹에 담아요).";
   $("cxBody").innerHTML = hero + `<div class="kb-sortbar"><span class="num">보유 ${d.holdings.length}종목 · 평가금액순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>보유 코인이 없어요</div>"}</div><div class="kb-note">${note}</div>`;
 }
-$("cxBody").addEventListener("click", e => {
-  const it = e.target.closest(".kb-it[data-i]");
-  if (!it || !cxData) return;
-  const h = cxData.holdings[Number(it.dataset.i)];
-  if (!h) return;
+// 코인을 누르면 상세 시트 (보유수량·평균단가·평가금액·손익 + 오늘 캔들). 확인 = 시트 닫기, 현재가 = 차트·호가로 이동
+var cxBack = false, cxDetCode = null;   // cxBack: 폰에서 현재가로 넘어간 뒤 상세를 닫으면 내 코인 목록으로 돌아옴
+function paintCxDet(h, q) {
+  const c = pnlCls(h.pnl), pct = x => `${x > 0 ? "+" : ""}${x.toFixed(2)}%`, qc = q && q.rate ? (q.rate > 0 ? "up" : "down") : "";
+  const row = (k, v) => `<div class="kd-row"><span class="k">${k}</span><span class="v">${v}</span></div>`;
+  $("cxDetCandle").innerHTML = kbCandle(q);
+  $("cxDetHero").innerHTML = `<span class="lb">평가금액</span><span class="r"><b>${fmtKrw(h.val)}원</b><span class="${h.avg > 0 ? c : ""}">${h.avg > 0 ? `${signed(h.pnl, fmtKrw)}원 (${pct(h.rate)})` : "평단 없음"}</span></span>`;
+  $("cxDetRows").innerHTML = row("보유수량", `${fmtCoinQty(h.qty)} ${esc(h.sym)}`)
+    + (h.locked > 0 ? row("주문 중 수량", `${fmtCoinQty(h.locked)} ${esc(h.sym)}`) : "")
+    + row("현재가", `${fmtCoin(h.price)}원${q && q.rate != null ? ` <span class="${qc}">(${pct(q.rate)})</span>` : ""}`)
+    + row("매수평균가", h.avg > 0 ? `${fmtCoin(h.avg)}원` : "-")
+    + row("매수금액", h.avg > 0 ? `${fmtKrw(h.qty * h.avg)}원` : "-");
+}
+async function openCxDet(i) {
+  const h = cxData && cxData.holdings[i]; if (!h) return;
+  cxDetCode = h.code;
+  $("cxDetName").textContent = h.name; $("cxDetCode").textContent = h.sym;
+  paintCxDet(h, lastQuotes[h.code]);
+  $("cxDet").hidden = false;
+  if (!lastQuotes[h.code]) {   // 관심종목에 없어서 시세가 없으면 그 코인만 따로 받아서 등락률·캔들을 채움
+    try {
+      const res = await fetch(`/api/quotes?codes=${h.code}`), arr = await res.json();
+      if (cxDetCode === h.code && !$("cxDet").hidden && Array.isArray(arr) && arr[0]) paintCxDet(h, arr[0]);
+    } catch (e) { /* 시세를 못 받으면 캔들만 비워 둠 */ }
+  }
+}
+const closeCxDet = () => { $("cxDet").hidden = true; };
+$("cxBody").addEventListener("click", e => { const it = e.target.closest(".kb-it[data-i]"); if (it) openCxDet(Number(it.dataset.i)); });
+$("cxDetOk").addEventListener("click", closeCxDet);
+$("cxDet").addEventListener("click", e => { if (e.target === $("cxDet")) closeCxDet(); });
+$("cxDetPrice").addEventListener("click", () => {
+  const h = cxData && cxData.holdings.find(x => x.code === cxDetCode); if (!h) return;
   if (!gstate.groups.some(g => g.items.some(x => x.code === h.code))) addStock({ code: h.code, name: h.name, market: "코인" });   // 관심종목에 없으면 현재 그룹에 담음
   const gi = gstate.groups[gstate.active].items.some(x => x.code === h.code) ? gstate.active : gstate.groups.findIndex(g => g.items.some(x => x.code === h.code));
-  $("cxModal").hidden = true;
+  closeCxDet(); $("cxModal").hidden = true;
   if (gi >= 0 && gi !== gstate.active) switchGroup(gi);
-  openChart(h.code);
+  openChart(h.code); showTab("book", true, true);
+  cxBack = !isWide();
 });
 $("cxClose").addEventListener("click", () => { $("cxModal").hidden = true; });
 $("cxModal").addEventListener("click", e => { if (e.target === $("cxModal")) $("cxModal").hidden = true; });
@@ -3513,6 +3551,7 @@ function openChart(code) {
 
 function closeChart() {
   if (isWide()) return;
+  if (cxBack && cxData) { cxBack = false; $("cxModal").hidden = false; renderCx(); }   // 내 코인 → 현재가로 온 경우: 닫으면 내 코인 목록으로
   if (kbBack && kbData) { kbBack = false; $("kbModal").hidden = false; renderKb(); }   // 내투자 → 현재가로 온 경우: 닫으면 내투자 목록으로 (다시 불러오지 않고 보던 데이터 그대로)
   detailEl.classList.remove("open");
   detailEl.setAttribute("aria-hidden", "true");
