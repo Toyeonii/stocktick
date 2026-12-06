@@ -1695,19 +1695,10 @@ document.addEventListener("click", e => {
 // ---------- 관심종목 백업·복원 (JSON 파일) ----------
 // 백업 파일에는 그룹·종목과 보유 수량·매입단가, 알림 값이 그대로 들어감 -> 다른 사람에게 보내지 말 것
 function exportWatchlists() {
-  const name = `stocktick-watchlist-${kstDate()}.json`, text = JSON.stringify(gstate, null, 1);
-  const file = new File([text], name, { type: "application/json" });
-  // 아이폰(홈 화면 앱 포함)은 다운로드 링크가 저장 없이 미리보기만 열려서, 공유 시트(파일에 저장·AirDrop 등)를 먼저 씀
-  if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    navigator.share({ files: [file], title: "StockTick 관심종목 백업" }).catch(err => { if (err && err.name !== "AbortError") downloadWatchlists(file); });
-    return;
-  }
-  downloadWatchlists(file);
-}
-function downloadWatchlists(file) {
+  const blob = new Blob([JSON.stringify(gstate, null, 1)], { type: "application/json" });
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(file);
-  a.download = file.name;
+  a.href = URL.createObjectURL(blob);
+  a.download = `stocktick-watchlist-${kstDate()}.json`;
   document.body.appendChild(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
 }
