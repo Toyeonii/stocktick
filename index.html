@@ -3156,9 +3156,9 @@ function clampRange(r) {
     const full = last / (1 - 2 * EDGE_PAD), pad = full * EDGE_PAD;
     from = -pad; to = last + pad;
   } else {
-    const pad = span * EDGE_PAD;
+    const pad = span * EDGE_PAD, padR = Math.max(pad, chartState.rightPad || 0);   // rightPad: 환율 차트가 최고·최저 글자용으로 비운 오른쪽 여백
     if (from < -pad) { to += -pad - from; from = -pad; }
-    else if (to > last + pad) { from -= to - (last + pad); to = last + pad; }
+    else if (to > last + padR) { from -= to - (last + padR); to = last + padR; }
     else return;
   }
   if (Math.abs(from - r.from) < 0.01 && Math.abs(to - r.to) < 0.01) return;
@@ -3958,6 +3958,7 @@ async function loadHistory() {
       });
       padR = need;
     }
+    chartState.rightPad = fx ? padR : 0;
     chart.timeScale().setVisibleLogicalRange({ from: fromIdx - pad, to: lastIdx + padR });
     renderOhlc(data.bars.at(-1));
     renderMAInfo(data.bars.at(-1).time);
