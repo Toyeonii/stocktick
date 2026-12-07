@@ -3947,7 +3947,7 @@ async function loadHistory() {
     const fromIdx = intra ? Math.max(0, data.bars.length - 110) : data.bars.findIndex(b => b.time >= startInput.value);   // 분·시간봉은 최근 110봉을 보여줌
     const lastIdx = data.bars.length - 1;
     const pad = Math.max(lastIdx - fromIdx, 1) * EDGE_PAD / (1 - 2 * EDGE_PAD);
-    chart.timeScale().setVisibleLogicalRange({ from: fromIdx - pad, to: lastIdx + (fx ? Math.max(pad * 4, (lastIdx - fromIdx) * 0.12) : pad) });   // 환율은 오른쪽을 더 비워 "최저 …" 글자가 안 잘리게
+    chart.timeScale().setVisibleLogicalRange({ from: fromIdx - pad, to: lastIdx + (fx ? Math.max(pad * 4, (lastIdx - fromIdx) * 0.2) : pad) });   // 환율은 오른쪽을 더 비워 "최저 …" 글자가 안 잘리게
     renderOhlc(data.bars.at(-1));
     renderMAInfo(data.bars.at(-1).time);
     markFxExtremes(fx ? data.bars.slice(Math.max(fromIdx, 0)) : []);
