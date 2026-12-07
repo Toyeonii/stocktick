@@ -551,6 +551,22 @@ def get_index_history(key, start, end, period="D"):
     return {"name": name, "bars": _agg(bars, period)}
 
 
+def get_fx_history(key, start, end, period="D"):
+    """데모 환율 차트: 오늘 값에서 거꾸로 이어지는 가상 일별 종가 (같은 키면 항상 같은 모양)"""
+    if key not in ("usd", "jpy"):
+        raise ValueError("지원하지 않는 환율이에요.")
+    r = _rng("fxh", key)
+    v = get_fx()["price"] if key == "usd" else get_fx_jpy()["price"]
+    d, rev = today_date(), []
+    while len(rev) < 1100:
+        if d.weekday() < 5:
+            rev.append({"time": _dash(d), "open": round(v, 2), "high": round(v, 2), "low": round(v, 2), "close": round(v, 2), "volume": 0})
+            v *= 1 + r.gauss(0, 0.004)
+        d -= timedelta(days=1)
+    bars = [b for b in reversed(rev) if start <= b["time"].replace("-", "") <= end]
+    return {"name": "원/달러" if key == "usd" else "원/100엔", "bars": _agg(bars, period)}
+
+
 def get_qqq():
     """나스닥100 ETF: 같은 날 나스닥 지수 등락률을 따라가고, 거기에 아주 조금만 흔들림"""
     _, bars = _us_bars("comp")
@@ -741,7 +757,7 @@ def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
                  "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
-                 "get_index_history", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_market_investor", "get_program_trade",
+                 "get_index_history", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_fx_history", "get_market_investor", "get_program_trade",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])
     kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)

@@ -187,6 +187,9 @@
   .fxpair .qrow { column-gap: 6px; }   /* 원/달러·원/100엔 두 칸: 가격과 등락이 한 줄에 들어가게 (좁은 폰에서는 줄바꿈) */
   .fxpair .rt { font-size: 10.5px; }
   .ucell.qqq { cursor: default; }
+  .fxpair .ucell { cursor: pointer; border: 1px solid transparent; }   /* 환율 칸은 누르면 차트가 열림 */
+  .fxpair .ucell:hover { border-color: var(--line); }
+  .detail-body.fx-mode #maSeg { display: none; }   /* 환율 상세: 이동평균 버튼 없음 */
   .ucell.qqq .nm b { color: var(--text); font-weight: 700; }
   .ucell.qqq .ses { margin-left: 4px; font-size: 10.5px; color: var(--gold); }
   .ucell.qqq .qrow { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; }
@@ -2992,7 +2995,7 @@ function startPolling() {
 const C = { up: "#f04452", down: "#3d8bff", text: "#8c94a7", grid: "#1c2130", border: "#262c3c" };
 const chartBox = $("chartBox"), chartMsg = $("chartMsg"), ohlcEl = $("ohlcInfo");
 const startInput = $("startDate"), endInput = $("endDate");
-let chart = null, candleSeries = null, volSeries = null;
+let chart = null, candleSeries = null, volSeries = null, areaSeries = null;   // areaSeries: 환율 차트(선 그래프)용
 let chartState = null;   // {code, period, bars, includesToday}
 let historyReq = 0;      // 늦게 도착한 이전 요청 응답 무시용
 let currentPeriod = "D";
@@ -3042,7 +3045,7 @@ function applyMA() {
     const data = computeMA(bars, n);
     maSeries[n].setData(data.map(d => ({ ...d })));
     maValues[n] = new Map(data.map(d => [d.time, d.value]));
-    maSeries[n].applyOptions({ visible: maOn.includes(n) });
+    maSeries[n].applyOptions({ visible: maOn.includes(n) && !(chartState && chartState.fx) });
   });
 }
 function updateMALast() {
@@ -3058,7 +3061,7 @@ function updateMALast() {
 }
 function renderMAInfo(time) {
   const el = $("maInfo");
-  if (!time) { el.innerHTML = ""; return; }
+  if (!time || (chartState && chartState.fx)) { el.innerHTML = ""; return; }
   el.innerHTML = MA_DEFS.filter(d => maOn.includes(d.n)).map(({ n, color }) => {
     const v = maValues[n]?.get(time);
     return `<span><span style="color:${color}">${n}</span><b>${v === undefined ? "-" : (chartState && chartState.kind === "index" ? chartNum(v) : fmtNum(Math.round(v)))}</b></span>`;
@@ -3109,6 +3112,11 @@ function ensureChart() {
   candleSeries = chart.addCandlestickSeries({
     upColor: C.up, downColor: C.down, borderVisible: false, wickUpColor: C.up, wickDownColor: C.down,
     priceFormat: { type: "price", precision: 0, minMove: 1 },
+  });
+  areaSeries = chart.addAreaSeries({   // 환율 상세: 네이버처럼 종가를 이은 선 + 아래로 옅은 채움
+    lineColor: "#5b8def", topColor: "rgba(91,141,239,.28)", bottomColor: "rgba(91,141,239,0)", lineWidth: 2,
+    priceLineVisible: false, lastValueVisible: true, crosshairMarkerRadius: 4, visible: false,
+    priceFormat: { type: "price", precision: 2, minMove: 0.01 },
   });
   volSeries = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
   chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
@@ -3174,6 +3182,7 @@ function chartNum(v) {
 }
 function renderOhlc(b) {
   if (!b) { ohlcEl.textContent = ""; return; }
+  if (chartState && chartState.fx) { ohlcEl.innerHTML = `<span class="oh-d">${barLabel(b.time)}</span><span class="oh-i">${FX_LABEL[chartState.code]}<b>${chartNum(b.close)}</b></span>`; return; }
   const it = (label, v) => `<span class="oh-i">${label}<b>${v}</b></span>`;
   ohlcEl.innerHTML = `<span class="oh-d">${barLabel(b.time)}</span>${it("시", chartNum(b.open))}${it("고", chartNum(b.high))}${it("저", chartNum(b.low))}${it("종", chartNum(b.close))}${it("량", fmtNum(b.volume))}`;
 }
@@ -3823,7 +3832,7 @@ function openChart(code) {
 
   $("detailEmpty").hidden = true;
   $("detailBody").hidden = false;
-  $("detailBody").classList.remove("index-mode", "coin-mode");
+  $("detailBody").classList.remove("index-mode", "coin-mode", "fx-mode");
   if (tabBeforeCoin) { curTab = tabBeforeCoin; tabBeforeCoin = null; }   // 코인을 보느라 바꿨던 탭을 주식으로 돌아오면 되돌림
   document.querySelectorAll(".ucell.sel").forEach(c => c.classList.remove("sel"));
   $("dName").textContent = item.name;
@@ -3903,6 +3912,8 @@ async function loadHistory() {
       ? await fetch(`/api/coin-history?code=${code}&start=${fetchStart}&end=${end}&period=${period}`)
       : chartState.us
       ? await fetch(`/api/us-history?code=${code}&start=${fetchStart}&end=${end}&period=${period}`)
+      : chartState.fx
+      ? await fetch(`/api/fx-history?key=${code}&start=${fetchStart}&end=${end}&period=${period}`)
       : chartState.kind === "index"
       ? await fetch(`/api/index-history?key=${code}&start=${fetchStart}&end=${end}&period=${period}`)
       : await fetch(`/api/history?code=${code}&start=${fetchStart}&end=${end}&period=${period}`);
@@ -3915,9 +3926,15 @@ async function loadHistory() {
     chartState.includesToday = intra || end >= ymd(kstDate());
     chart.timeScale().applyOptions({ timeVisible: intra, secondsVisible: false });   // 분·시간봉만 시각 눈금
     // 라이브러리가 넘겨받은 객체의 time을 변형하므로 원본(chartState.bars)은 보존하고 복사본을 넘김
+    const fx = !!chartState.fx;   // 환율: 캔들·거래량·이평 대신 종가 선 그래프
+    candleSeries.applyOptions({ visible: !fx });
+    volSeries.applyOptions({ visible: !fx });
+    areaSeries.applyOptions({ visible: fx });
+    chart.priceScale("right").applyOptions({ scaleMargins: fx ? { top: 0.16, bottom: 0.1 } : { top: 0.08, bottom: 0.26 } });
     candleSeries.setData(data.bars.map(b => ({ ...b })));
     volCap = computeVolCap(data.bars);
     volSeries.setData(data.bars.map(volBar));
+    areaSeries.setData(fx ? data.bars.map(b => ({ time: b.time, value: b.close })) : []);
     applyMA();
     // 앞쪽 추가분은 이동평균 계산용이라 화면에는 선택한 기간만 보여줌 (끌면 앞쪽도 볼 수 있음)
     const fromIdx = intra ? Math.max(0, data.bars.length - 110) : data.bars.findIndex(b => b.time >= startInput.value);   // 분·시간봉은 최근 110봉을 보여줌
@@ -3926,6 +3943,8 @@ async function loadHistory() {
     chart.timeScale().setVisibleLogicalRange({ from: fromIdx - pad, to: lastIdx + pad });
     renderOhlc(data.bars.at(-1));
     renderMAInfo(data.bars.at(-1).time);
+    markFxExtremes(fx ? data.bars.slice(Math.max(fromIdx, 0)) : []);
+    if (fx && fxData[code]) fxOnQuote(code, fxData[code]);   // 일봉의 오늘 값 대신 위 헤더와 같은 현재 시세로 맞춤
     showChartMsg("");
     if (lastQuotes[code]) { if (chartState.coin) updateCoinBar(lastQuotes[code]); else updateLiveBar(lastQuotes[code]); }
   } catch (e) {
@@ -4367,7 +4386,7 @@ function openIndexChart(key) {
   document.querySelectorAll(".ucell").forEach(c => c.classList.toggle("sel", c.dataset.key === key));
   $("detailEmpty").hidden = true;
   $("detailBody").hidden = false;
-  $("detailBody").classList.remove("coin-mode");
+  $("detailBody").classList.remove("coin-mode", "fx-mode");
   $("detailBody").classList.add("index-mode");
   $("dName").textContent = i.name;
   $("dCode").innerHTML = `<span>${i.kind === "kr" ? "국내 지수" : "미국 지수"}</span>`;
@@ -4409,7 +4428,7 @@ function openUsChart(code) {
   document.querySelectorAll(".ucell.sel").forEach(c => c.classList.remove("sel"));
   $("detailEmpty").hidden = true;
   $("detailBody").hidden = false;
-  $("detailBody").classList.remove("coin-mode");
+  $("detailBody").classList.remove("coin-mode", "fx-mode");
   $("detailBody").classList.add("index-mode");
   $("dName").textContent = item.name;
   $("dCode").innerHTML = `<span>${esc(code.slice(3))}</span>${marketSpan(item.market)}`;
@@ -4459,7 +4478,7 @@ function openCoinChart(code) {
   document.querySelectorAll(".ucell.sel").forEach(c => c.classList.remove("sel"));
   $("detailEmpty").hidden = true;
   $("detailBody").hidden = false;
-  $("detailBody").classList.remove("index-mode");
+  $("detailBody").classList.remove("index-mode", "fx-mode");
   $("detailBody").classList.add("coin-mode");
   stockInfo = null;   // 직전 주식의 기준가 등이 호가에 섞이지 않게
   $("dName").textContent = item.name;
@@ -4742,6 +4761,67 @@ async function loadQqq() {
 }
 loadQqq();
 setInterval(loadQqq, 60000);
+// ---------- 환율 차트 (원/달러·원/100엔 칸을 누르면): 네이버처럼 선 그래프, 선택 기간의 최고·최저 표시 ----------
+const FX_LABEL = { usd: "원/달러", jpy: "원/100엔" };
+let fxData = { usd: null, jpy: null };   // 마지막으로 받은 환율 시세 {price, change, rate}
+function markFxExtremes(bars) {   // 화면에 보이는 기간의 최고·최저 종가에 표시
+  if (!bars.length || !chartState || !chartState.fx) { areaSeries.setMarkers([]); return; }
+  let hi = bars[0], lo = bars[0];
+  bars.forEach(b => { if (b.close > hi.close) hi = b; if (b.close < lo.close) lo = b; });
+  const mk = (b, pos, label) => ({ time: b.time, position: pos, color: "#8f9bb3", shape: "circle", size: 0.6, text: `${label} ${chartNum(b.close)}` });
+  const list = hi.time === lo.time ? [mk(hi, "aboveBar", "최고")] : [mk(hi, "aboveBar", "최고"), mk(lo, "belowBar", "최저")];
+  areaSeries.setMarkers(list.sort((a, b) => (a.time < b.time ? -1 : 1)));
+}
+function renderFxQuote(q) {
+  $("dPrice").textContent = f2(q.price);
+  const d = dirOf(q.rate || 0), ch = $("dChange");
+  ch.className = `pill big ${d} num`;
+  ch.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${Math.abs(q.change).toFixed(2)}　${fmtRate(q.rate)}`;
+}
+function openFxChart(key) {
+  clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer); stopBook(); stopMem();
+  nxtData = null; expData = null;
+  $("nxtLine").hidden = true; $("expLine").hidden = true; $("rcLine").hidden = true; $("liveTag").hidden = true;
+  document.querySelectorAll(".row.sel, .ucell.sel").forEach(r => r.classList.remove("sel"));
+  $("detailEmpty").hidden = true;
+  $("detailBody").hidden = false;
+  $("detailBody").classList.remove("coin-mode");
+  $("detailBody").classList.add("index-mode", "fx-mode");
+  $("dName").textContent = FX_LABEL[key];
+  $("dCode").innerHTML = `<span>${key === "usd" ? "USD/KRW" : "JPY100/KRW"}</span><span>환율</span>`;
+  if (fxData[key]) renderFxQuote(fxData[key]);
+  if (!isWide()) {
+    const wasOpen = detailEl.classList.contains("open");
+    detailEl.classList.add("open");
+    if (!wasOpen) { $("detailBody").scrollTop = 0; $("dDock").classList.remove("on"); }
+    detailEl.setAttribute("aria-hidden", "false");
+    document.body.style.overflow = "hidden";
+  }
+  ensureChart();
+  normPeriod(false);
+  chartState = { code: key, kind: "index", fx: true, period: currentPeriod, bars: [], includesToday: false };
+  updateDetailNav();
+  if (!startInput.value || !endInput.value) { startInput.value = kstDate(3); endInput.value = kstDate(); }
+  candleSeries.setData([]); volSeries.setData([]); areaSeries.setData([]); areaSeries.setMarkers([]); renderOhlc(null); renderMAInfo(null);
+  MA_DEFS.forEach(({ n }) => { maSeries[n].setData([]); maValues[n] = new Map(); });
+  loadHistory();
+}
+// 환율 시세가 올 때마다: 열려 있는 환율 차트의 헤더와 마지막 점을 현재값으로
+function fxOnQuote(key, q) {
+  fxData[key] = q;
+  if (!chartState || !chartState.fx || chartState.code !== key) return;
+  renderFxQuote(q);
+  const bars = chartState.bars, last = bars.at(-1);
+  if (!chartState.includesToday || !last) return;
+  const today = kstDate();
+  const bar = { time: last.time, open: q.price, high: q.price, low: q.price, close: q.price, volume: 0 };
+  if (chartState.period === "D" && last.time !== today) { bar.time = today; bars.push(bar); }
+  else bars[bars.length - 1] = bar;
+  areaSeries.update({ time: bar.time, value: bar.close });
+  if (!hoverTime) renderOhlc(bar);
+}
+$("fxCell").addEventListener("click", () => openFxChart("usd"));
+$("jpyCell").addEventListener("click", () => openFxChart("jpy"));
 // 원/달러 환율 (1분마다)
 async function loadFx() {
   try {
@@ -4751,6 +4831,7 @@ async function loadFx() {
     if (!q.price) return;
     const d = dirOf(q.rate || 0);
     $("fxPrice").textContent = f2(q.price);
+    fxOnQuote("usd", q);
     const ch = $("fxChg");
     ch.className = `rt ${d}`;
     ch.textContent = `${d === "up" ? "▲" : d === "down" ? "▼" : ""}${Math.abs(q.change).toFixed(2)}(${fmtRate(q.rate)})`;
@@ -4767,6 +4848,7 @@ async function loadJpy() {
     if (!q.price) return;
     const d = dirOf(q.rate || 0);
     $("jpyPrice").textContent = f2(q.price);
+    fxOnQuote("jpy", q);
     const ch = $("jpyChg");
     ch.className = `rt ${d}`;
     ch.textContent = `${d === "up" ? "▲" : d === "down" ? "▼" : ""}${Math.abs(q.change).toFixed(2)}(${fmtRate(q.rate)})`;

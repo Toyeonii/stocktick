@@ -942,6 +942,24 @@ def index_history():
         return jsonify({"error": f"지수 시세 조회 실패: {e}"}), 502
 
 
+@app.route("/api/fx-history")
+def fx_history():
+    """환율 차트: ?key=usd|jpy&start=YYYYMMDD&end=YYYYMMDD&period=D|W|M|Y"""
+    key = request.args.get("key", "")
+    start = request.args.get("start", "")
+    end = request.args.get("end", "") or kis_client.today_kst()
+    period = request.args.get("period", "D").upper()
+    if not (re.fullmatch(r"\d{8}", start) and re.fullmatch(r"\d{8}", end)) or start > end or period not in ("D", "W", "M", "Y"):
+        return jsonify({"error": "기간 형식이 올바르지 않아요."}), 400
+    try:
+        return jsonify(kis_client.get_fx_history(key, start, end, period))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        print(f"[KIS REST] 환율 차트 조회 실패 ({key}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"환율 조회 실패: {e}"}), 502
+
+
 @app.route("/api/kr-indices")
 def kr_indices():
     """국내 지수: 코스피, 코스닥"""

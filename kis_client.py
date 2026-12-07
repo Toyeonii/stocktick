@@ -1609,6 +1609,59 @@ def get_fx_jpy():
     return data
 
 
+FX_HISTORY_CACHE = {}
+FX_NAMES = {"usd": "원/달러", "jpy": "원/100엔"}
+
+
+def _fx_rows(code, start, end, period):
+    """환율 코드의 일·주·월·년 종가 {YYYYMMDD: 종가}. 한 번에 받는 건수가 제한돼서 종료일을 옮겨 가며 반복(지수 차트와 같은 방식)"""
+    out, cur_end = {}, end
+    for _ in range(1 if period == "Y" else 15):
+        status, body = _fetch_overseas_index_raw(code, start, cur_end, period, "X")
+        if body.get("rt_cd") != "0":
+            if out:
+                break
+            raise RuntimeError(f"KIS 응답 오류 [{body.get('msg_cd')}] {body.get('msg1')}")
+        rows = [r for r in (body.get("output2") or []) if r.get("stck_bsop_date") and _num(r.get("ovrs_nmix_prpr"))]
+        if not rows:
+            break
+        for r in rows:
+            out[r["stck_bsop_date"]] = _num(r["ovrs_nmix_prpr"])
+        oldest = min(r["stck_bsop_date"] for r in rows)
+        if oldest <= start:
+            break
+        nxt = (datetime.strptime(oldest, "%Y%m%d") - timedelta(days=1)).strftime("%Y%m%d")
+        if nxt >= cur_end:
+            break
+        cur_end = nxt
+        time.sleep(0.06)
+    return out
+
+
+def get_fx_history(key, start, end, period="D"):
+    """환율 차트 {"name", "bars": [{time, open, high, low, close, volume}]} (오래된 순). key: usd(원/달러) | jpy(원/100엔).
+    원/100엔은 날짜별 원/달러 ÷ 엔/달러 × 100 (종가만 정확하므로 시·고·저도 종가로 채움 - 선 그래프용)"""
+    if key not in FX_NAMES:
+        raise ValueError("지원하지 않는 환율이에요.")
+    ck = (key, start, end, period)
+    ttl = 60 if end >= today_kst() else 3600
+    now = time.time()
+    cached = FX_HISTORY_CACHE.get(ck)
+    if cached and now - cached["fetched_at"] < ttl:
+        return cached["data"]
+    krw = _fx_rows("FX@KRW", start, end, period)
+    if key == "usd":
+        closes = krw
+    else:
+        jpy = _fx_rows("FX@JPY", start, end, period)
+        closes = {d: v / jpy[d] * 100 for d, v in krw.items() if jpy.get(d)}
+    bars = [{"time": f"{d[:4]}-{d[4:6]}-{d[6:]}", "open": c, "high": c, "low": c, "close": c, "volume": 0} for d, c in sorted(closes.items())]
+    data = {"name": FX_NAMES[key], "bars": bars}
+    if bars:
+        FX_HISTORY_CACHE[ck] = {"data": data, "fetched_at": now}
+    return data
+
+
 # ---------- 미국 지수 ----------
 # 확인 결과: SPX/COMP/SOX는 output1에 현재가 요약이 오고, .DJI는 output1이 0이라 output2(일별)로 계산
 US_INDICES = [("dji", "다우", ".DJI"), ("spx", "S&P500", "SPX"), ("comp", "나스닥", "COMP"), ("sox", "필라델피아 반도체", "SOX")]
