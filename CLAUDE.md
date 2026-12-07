@@ -36,6 +36,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - 관심종목 백업·복원: 그룹 `⋯` 메뉴 → `관심종목 백업`(`exportWatchlists`, `stocktick-watchlist-날짜.json` 다운로드, 보유 수량·평단·알림 값이 들어 있으니 남에게 보내지 말 것) / `관심종목 복원`(`#importFile`, `validWatchlists`로 서버 `_valid_watchlists`와 같은 기준 검사 후 확인창, 현재 목록을 통째로 교체하고 서버에도 저장).
 - API 키 만료 알림: `/api/key-expiry`가 만료 30일 안(또는 지난) 키만 돌려주면 화면 `checkKeyExpiry`가 하루 한 번(키마다 localStorage `stocktick_keyexp_*`) 토스트로 알림. KB는 `.env`에 `KB_KEY_EXPIRES`가 없어도 KB 키가 있으면 2027-12-04 기본, 업비트는 `UPBIT_KEY_EXPIRES`를 적어야 함(YYYY-MM-DD).
 - 전체 자산: `내 자산` 메뉴 → `전체 자산 (주식+코인 합산)`(`openAll`/`renderAll`, `#allModal`). `/api/kb-balance`와 `/api/upbit-balance`를 동시에 받아 총자산·매입금액·평가손익·비중을 합산하고, 한쪽이 실패하거나 키가 없으면 나머지만 합산하며 안내. 한국투자증권(펀드 등)은 제외.
+- 미국 종목 시·고·저: 현재체결가(HHDFS00000300)는 시·고·저가 null이라 현재가상세(HHDFS76200200)로 보충(`get_us_quote`). 2026-12-07 주간거래 시간에 집 PC에서 NVDA open/high/low 값이 오는 것 확인.
 - 전체 자산 추이: KB·업비트를 둘 다 불러왔을 때만 `loadAssetTrend`가 `POST /api/asset-history`로 오늘 값(총자산·매입·손익)을 기록(하루 한 번, 마지막 값, `asset_history.json`, 데모는 `asset_history_demo.json`, git 제외). 기록이 2일 이상이면 창에 전일·7일·30일 대비와 작은 그래프. 기록은 창을 연 날만 쌓임.
 - 관심종목 자동 백업: `backup.py`가 서버를 켤 때와 6시간마다 `backups/watchlists-날짜.json`을 남기고 최근 7개만 유지(같은 날 내용이 같으면 건너뜀, 비었거나 깨진 파일은 백업 안 함, 화면 저장·서버 알림과 `file_lock` 공유). 복원은 파일을 `watchlists.json` 자리에 복사하거나 앱 `관심종목 복원`. 데모는 꺼짐.
 - 테스트: `python -m unittest discover -s tests -v` (`tests/test_core.py`: 서버 알림·백업·KB 계좌 합산). 이 로직을 고치면 돌려 볼 것.
@@ -89,7 +90,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - (실서버 장중) 국내 지수 시·고·저는 개장 후 값이 나오는지 (`/api/kr-indices`의 `detail`)
 - (실서버 장중) 08:30~08:50 동시호가 예상체결가가 실제로 나오는지
 - (실서버 16~20시) ETF·ETN 종목(예: KODEX 200)에 '종가' 태그가 뜨고 일반 종목은 '지연' 그대로인지
-- (집 PC 실서버) 미국: DIA 조회·"DIA" 태그(`/api/qqq-debug?symb=DIA&excd=AMS,NYS`), 미국 시세의 시·고·저(2026-12-07 실측: 현재체결가 HHDFS00000300는 시·고·저가 null → 현재가상세 HHDFS76200200으로 보충하게 고침, 보충이 실제로 값을 주는지 `Invoke-RestMethod "http://localhost:5000/api/quotes?codes=US.NVDA"`로 확인 필요), 주간거래 코드(BAQ/BAY/BAA), 일봉 `HHDFS76240000` 응답
+- (집 PC 실서버) 미국: DIA 조회·"DIA" 태그(`/api/qqq-debug?symb=DIA&excd=AMS,NYS`), 주간거래 코드(BAQ/BAY/BAA), 일봉 `HHDFS76240000` 응답
 - (두 번째 계좌) `.env`에 `KB_APP_KEY_2`/`KB_APP_SECRET_2`/`KB_NAME_2` 넣고 `/api/kb-raw?acc=2`와 앱 합산 결과(삼성전자 수량·평단 합산, 현대차 표시)가 맞는지 — 합산 코드는 단위 테스트와 데모로만 확인됨
 - (집 PC) KB: `git pull` 후 `.env`에 KB 키, `/api/kb-raw`와 앱 "KB증권 계좌 불러오기" 동작, 집 IP·MAC 헤더가 통하는지, 호출 제한, 계좌번호 지정 방식(여러 계좌일 때)
 - 폰에서: 쓸기 감도, 헤더 카운트다운 글자 폭, KB 카드 창 모양(긴 종목명)
