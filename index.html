@@ -2936,7 +2936,7 @@ async function fetchQuotes() {
       drawSpark(q.code);
       if (chartState && chartState.code === q.code) {
         if (chartState.us) renderUsQuote(q);
-        else if (chartState.coin) { renderCoinQuote(q); updateCoinBar(q); }
+        else if (chartState.coin) { renderCoinQuote(q); updateCoinBar(q); updateDailyLive(); }
         else { renderDetailQuote(q); updateLiveBar(q); updateDailyLive(); renderNxt(); }
       }
     });
