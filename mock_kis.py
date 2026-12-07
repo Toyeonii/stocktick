@@ -497,6 +497,7 @@ def get_kr_indices(names=None):
             "detail": {"open": w.open, "high": w.high, "low": w.low, "up": float(up), "down": float(down),
                        "flat": float(total - up - down), "upper": float(r.randint(0, 6)), "lower": float(r.randint(0, 3)),
                        "amount_mil": float(int((12_000_000 if key == "kospi" else 8_000_000) * _progress())),
+                       "volume_k": float(int((200_000 if key == "kospi" else 900_000) * _progress())),
                        "year_high": yh["high"], "year_high_date": _compact(datetime.strptime(yh["time"], "%Y-%m-%d")),
                        "year_low": yl["low"], "year_low_date": _compact(datetime.strptime(yl["time"], "%Y-%m-%d"))},
         })
@@ -759,11 +760,39 @@ def get_kb_balance(force=False):
     return data
 
 
+def get_index_minutes(key):
+    """데모: 국내 지수 당일 5분 간격 가짜 분 데이터 (09:00~15:30, 장중이면 지금까지)"""
+    if key not in KR_INDEX_BASE:
+        raise ValueError("국내 지수만 지원해요.")
+    now = datetime.now(KST)
+    day = now
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    live = now.weekday() < 5 and 9 * 60 <= now.hour * 60 + now.minute < 15 * 60 + 30
+    if now.weekday() < 5 and now.hour < 9:
+        day -= timedelta(days=1)
+        while day.weekday() >= 5:
+            day -= timedelta(days=1)
+    rnd = random.Random(f"imin-{key}-{day:%Y%m%d}")
+    prev = KR_INDEX_BASE[key]
+    p, bars = prev * (1 + rnd.uniform(-0.004, 0.004)), []
+    for i in range(0, 391, 5):
+        m = 9 * 60 + i
+        if live and m > now.hour * 60 + now.minute:
+            break
+        o = p
+        p *= 1 + rnd.gauss(0, 0.0012)
+        hi, lo = max(o, p) * (1 + abs(rnd.gauss(0, 0.0004))), min(o, p) * (1 - abs(rnd.gauss(0, 0.0004)))
+        bars.append({"t": f"{m // 60:02d}:{m % 60:02d}", "d": f"{day:%Y-%m-%d}", "open": round(o, 2), "high": round(hi, 2),
+                     "low": round(lo, 2), "close": round(p, 2), "volume": rnd.randint(2000, 90000)})
+    return {"name": "코스피" if key == "kospi" else "코스닥", "date": f"{day:%Y-%m-%d}", "prev": prev, "step": 5, "bars": bars}
+
+
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
                  "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
-                 "get_index_history", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade",
+                 "get_index_history", "get_index_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])
     kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)

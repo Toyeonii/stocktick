@@ -942,6 +942,19 @@ def index_history():
         return jsonify({"error": f"지수 시세 조회 실패: {e}"}), 502
 
 
+@app.route("/api/index-min")
+def index_min():
+    """국내 지수 당일 분 차트('1일'): ?key=kospi|kosdaq"""
+    key = request.args.get("key", "")
+    try:
+        return jsonify(kis_client.get_index_minutes(key))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        print(f"[KIS REST] 지수 분 차트 조회 실패 ({key}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"지수 분 데이터 조회 실패: {e}"}), 502
+
+
 @app.route("/api/fx-history")
 def fx_history():
     """환율 차트: ?key=usd|jpy&start=YYYYMMDD&end=YYYYMMDD&period=D|W|M|Y"""
@@ -967,6 +980,28 @@ def kr_indices():
         return jsonify(kis_client.get_kr_indices())
     except Exception as e:
         return jsonify({"error": f"국내 지수 조회 실패: {e}"}), 502
+
+
+@app.route("/api/index-min-debug")
+def index_min_debug():
+    """[확인용] 지수 당일 분 데이터 API 후보 3개의 응답 모양(코스피·미국 지수). ?code=0001(코스닥 1001)&us=SPX(COMP·.DJI·SOX)"""
+    code, us = request.args.get("code", "0001"), request.args.get("us", "SPX")
+    cands = {"국내A 시간별지수(FHPUP02110200)": lambda: kis_client._fetch_kr_index_min_a_raw(code),
+             "국내B 업종분봉(FHKUP03500200)": lambda: kis_client._fetch_kr_index_min_b_raw(code),
+             "해외지수분봉(FHKST03030200)": lambda: kis_client._fetch_us_index_min_raw(us)}
+    out = {}
+    for name, fn in cands.items():
+        try:
+            status, body = fn()
+            lists = {k: v for k, v in body.items() if isinstance(v, list)}
+            rows = max(lists.values(), key=len) if lists else []
+            out[name] = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": body.get("msg1"),
+                         "리스트": {k: len(v) for k, v in lists.items()}, "행수": len(rows),
+                         "첫행": rows[0] if rows else None, "마지막행": rows[-1] if rows else None,
+                         "output1": body.get("output1") if isinstance(body.get("output1"), dict) else None}
+        except Exception as e:
+            out[name] = {"error": f"{type(e).__name__}: {e}"}
+    return jsonify(out)
 
 
 @app.route("/api/kr-index-debug")

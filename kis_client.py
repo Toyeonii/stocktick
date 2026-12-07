@@ -1149,6 +1149,26 @@ def _fetch_kr_index_daily_raw(code, start, end):
                      "FID_INPUT_DATE_1": start, "FID_INPUT_DATE_2": end, "FID_PERIOD_DIV_CODE": "D"})
 
 
+# --- 지수 당일 분 데이터 후보 (확인용: 되는지 집 PC에서 /api/index-min-debug 로 확인한 뒤 화면에 연결) ---
+def _fetch_kr_index_min_a_raw(code, sec="60"):
+    """국내업종 시간별지수(분)(FHPUP02110200): FID_INPUT_HOUR_1 은 초 단위(60=1분, 300=5분)"""
+    return _kis_get("FHPUP02110200", "/uapi/domestic-stock/v1/quotations/inquire-index-timeprice",
+                    {"FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": code, "FID_INPUT_HOUR_1": sec})
+
+
+def _fetch_kr_index_min_b_raw(code, sec="60"):
+    """업종 분봉조회(FHKUP03500200): 시·고·저·종가가 있는 분봉 후보"""
+    return _kis_get("FHKUP03500200", "/uapi/domestic-stock/v1/quotations/inquire-time-indexchartprice",
+                    {"FID_COND_MRKT_DIV_CODE": "U", "FID_ETC_CLS_CODE": "0", "FID_INPUT_ISCD": code,
+                     "FID_INPUT_HOUR_1": sec, "FID_PW_DATA_INCU_YN": "Y"})
+
+
+def _fetch_us_index_min_raw(symb):
+    """해외지수 분봉조회(FHKST03030200): SPX·COMP·.DJI·SOX 등"""
+    return _kis_get("FHKST03030200", "/uapi/overseas-price/v1/quotations/inquire-time-indexchartprice",
+                    {"FID_COND_MRKT_DIV_CODE": "N", "FID_INPUT_ISCD": symb, "FID_HOUR_CLS_CODE": "0", "FID_PW_DATA_INCU_YN": "Y"})
+
+
 def _signed(value, sign):
     """KIS 부호 코드(1상한 2상승 3보합 4하한 5하락)를 적용. 값에 이미 부호가 있어도 안전하게"""
     v = _num(value)
@@ -1177,9 +1197,33 @@ def _kr_closes(code):
     return closes
 
 
+KR_52W_CACHE = {}
+
+
+def _kr_52w(key):
+    """52주 최고·최저 -> (최고, 최고일 YYYYMMDD, 최저, 최저일) 또는 None. 현재지수 응답의 dryy_* 는 '올해(연초부터)' 값이라
+    52주가 아님(2026-12-07 코스피: KIS 최저 4216.68(1/2) vs 네이버 52주 최저 3975.50) -> 최근 1년 일봉의 고가·저가로 직접 계산, 1시간 캐시"""
+    now = time.time()
+    c = KR_52W_CACHE.get(key)
+    if c and now - c["fetched_at"] < 3600:
+        return c["v"]
+    v = None
+    try:
+        end = today_kst()
+        start = (datetime.strptime(end, "%Y%m%d") - timedelta(days=365)).strftime("%Y%m%d")
+        bars = get_index_history(key, start, end, "D")["bars"]
+        if bars:
+            hi, lo = max(bars, key=lambda b: b["high"]), min(bars, key=lambda b: b["low"])
+            v = (hi["high"], hi["time"].replace("-", ""), lo["low"], lo["time"].replace("-", ""))
+    except Exception as e:
+        print(f"[KIS REST] 52주 계산 실패 ({key}): {type(e).__name__}: {e}", flush=True)
+    KR_52W_CACHE[key] = {"v": v, "fetched_at": now if v else now - 3300}   # 실패하면 5분 뒤 다시 시도
+    return v
+
+
 def get_kr_indices():
     """[{key, name, price, change, rate, closes}]"""
-    frozen = closed_cache_get("kr_indices")
+    frozen = closed_cache_get("kr_indices2")  # 이름을 바꾸면 이전 형식으로 저장된 장 마감 값은 무시됨 (volume_k·52주 추가, 2026-12-07)
     if frozen:
         return frozen
     now = time.time()
@@ -1202,9 +1246,13 @@ def get_kr_indices():
                 "up": _num(o.get("ascn_issu_cnt")), "down": _num(o.get("down_issu_cnt")), "flat": _num(o.get("stnr_issu_cnt")),
                 "upper": _num(o.get("uplm_issu_cnt")), "lower": _num(o.get("lslm_issu_cnt")),
                 "amount_mil": _num(o.get("acml_tr_pbmn")),            # 거래대금(백만원)
+                "volume_k": _num(o.get("acml_vol")),                  # 거래량(천주): 코스피 198678 -> 198,678,000주 (2026-12-07 네이버와 비교)
                 "year_high": _num(o.get("dryy_bstp_nmix_hgpr")), "year_high_date": o.get("dryy_bstp_nmix_hgpr_date"),
                 "year_low": _num(o.get("dryy_bstp_nmix_lwpr")), "year_low_date": o.get("dryy_bstp_nmix_lwpr_date"),
             }
+            w = _kr_52w(key)
+            if w:
+                item["detail"].update(year_high=w[0], year_high_date=w[1], year_low=w[2], year_low_date=w[3])
             if not item["price"]:
                 print(f"[KIS REST] 국내 지수 응답에 현재가 없음 ({name}): rt_cd={body.get('rt_cd')} {body.get('msg1')}", flush=True)
         except Exception as e:
@@ -1215,7 +1263,7 @@ def get_kr_indices():
     if any(i["price"] for i in result):
         KR_INDEX_CACHE.update(data=result, fetched_at=now)
         if all(i["price"] and i["closes"] for i in result):
-            closed_cache_put("kr_indices", None, result)
+            closed_cache_put("kr_indices2", None, result)
     return result
 
 
@@ -1358,6 +1406,65 @@ def get_index_history(key, start, end, period="D"):
         time.sleep(0.06)
     data = {"name": name, "bars": [bars[d] for d in sorted(bars) if d >= start]}
     INDEX_HISTORY_CACHE[ck] = {"data": data, "fetched_at": now}
+    return data
+
+
+# ---------- 국내 지수 당일 분 차트 ('1일') ----------
+INDEX_MIN_CACHE = {}
+INDEX_MIN_TTL = 20
+
+
+def get_index_minutes(key):
+    """국내 지수(코스피·코스닥) 당일 분 데이터 -> {"name", "date", "prev", "step", "bars": [{t:"HH:MM", d, open, high, low, close, volume}]} (오래된 순)
+    업종분봉(FHKUP03500200)은 한 번에 100여 건뿐이라 1분 간격이면 최근 100분만 옴(실측) -> 간격(초)을 300, 600, 60 순으로 시도해
+    09:00부터 이어지는 첫 결과를 씀. 응답에 지난 거래일이 섞여 있으면 가장 최근 날짜만, 마지막 999999 행(종가 확정)은 15:30으로 처리"""
+    kr = {k: (n, c) for k, n, c in KR_INDICES}
+    if key not in kr:
+        raise ValueError("국내 지수만 지원해요.")
+    now = time.time()
+    c = INDEX_MIN_CACHE.get(key)
+    if c and now - c["fetched_at"] < INDEX_MIN_TTL:
+        return c["data"]
+    name, code = kr[key]
+    best = None
+    for sec in ("300", "600", "60"):
+        status, body = _fetch_kr_index_min_b_raw(code, sec)
+        if body.get("rt_cd") != "0":
+            if best:
+                break
+            raise RuntimeError(f"KIS 응답 오류 [{body.get('msg_cd')}] {body.get('msg1')}")
+        rows = [r for r in (body.get("output2") or []) if r.get("stck_bsop_date") and r.get("stck_cntg_hour") and _num(r.get("bstp_nmix_prpr"))]
+        if not rows:
+            if best:
+                break
+            continue
+        day = max(r["stck_bsop_date"] for r in rows)
+        bars = {}
+        for r in rows:
+            if r["stck_bsop_date"] != day:
+                continue
+            h = r["stck_cntg_hour"]
+            hhmm = "1530" if h == "999999" else h[:4]
+            if h != "999999" and hhmm > "1530":
+                continue
+            close = _num(r["bstp_nmix_prpr"])
+            bars[hhmm] = {"t": f"{hhmm[:2]}:{hhmm[2:]}", "d": f"{day[:4]}-{day[4:6]}-{day[6:]}",
+                          "open": _num(r.get("bstp_nmix_oprc")) or close, "high": _num(r.get("bstp_nmix_hgpr")) or close,
+                          "low": _num(r.get("bstp_nmix_lwpr")) or close, "close": close, "volume": _num(r.get("cntg_vol")) or 0}
+        if not bars:
+            continue
+        ordered = [bars[k] for k in sorted(bars)]
+        first = ordered[0]["t"]
+        if best is None or first < best["first"]:
+            o1 = body.get("output1") if isinstance(body.get("output1"), dict) else {}
+            best = {"first": first, "sec": int(sec), "bars": ordered, "prev": _num(o1.get("prdy_nmix")), "day": day}
+        if first <= "09:10":
+            break
+        time.sleep(0.06)
+    if not best:
+        raise RuntimeError("지수 분 데이터가 없어요.")
+    data = {"name": name, "date": best["bars"][0]["d"], "prev": best["prev"], "step": best["sec"] // 60, "bars": best["bars"]}
+    INDEX_MIN_CACHE[key] = {"data": data, "fetched_at": now}
     return data
 
 

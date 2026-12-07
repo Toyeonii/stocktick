@@ -885,6 +885,25 @@
   .date-toggle { display: none; }
   .seg button.coin-only { display: none; }   /* 분·시간봉은 코인 상세에서만 */
   .detail-body.coin-mode .seg button.coin-only { display: inline-block; }
+  .seg button.idx-only { display: none; }   /* '1일' 분 차트는 국내 지수 상세에서만 */
+  .detail-body.kr-index .seg button.idx-only { display: inline-block; }
+  .detail-body.d1 #maSeg, .detail-body.d1 .ma-info { display: none !important; }   /* '1일'은 이동평균 없음 */
+  #d1Type { display: none; }   /* 선 / 캔들 전환: '1일'일 때만 */
+  .detail-body.d1 #d1Type { display: inline-flex; }
+  /* 국내 지수 상세: 차트 아래 시장 현황 (상승·하락 종목 수, 투자자 순매수, 거래량·대금, 52주) */
+  .idx-info { margin: 12px 0 4px; padding: 12px 14px 8px; border-radius: 12px; background: rgba(255,255,255,.04); }
+  .idx-info h4 { margin: 0 0 2px; font-size: 12.5px; font-weight: 700; color: var(--dim); }
+  .idx-info h4 small { font-size: 11px; font-weight: 500; color: var(--faint); }
+  .idx-info .mkt-row { margin-top: 10px; }
+  .idx-info .mkt-row .k { font-size: 11.5px; }
+  .idx-info .mkt-row .v { font-size: 15px; }
+  .idx-info .mkt-row.two { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .idx-info .mkt-row > :nth-child(2) { text-align: center; }   /* 왼쪽·가운데·오른쪽 → 상자 폭을 다 씀 (52주 양끝과도 맞음) */
+  .idx-info .mkt-row > :nth-child(3), .idx-info .mkt-row.two > :nth-child(2) { text-align: right; }
+  .idx-info .w52-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }   /* 바탕과 같은 색이라 안 보이던 막대 */
+  .idx-info .w52 { margin: 4px 0 6px; }
+  @media (min-width: 900px) { .idx-info .ii-body { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; } }   /* PC: 왼쪽 종목 수·순매수, 오른쪽 거래·52주 (높이를 줄여 한 화면에) */
+  .idx-info .w52-title { margin-top: 12px; font-size: 11.5px; color: var(--faint); }
   .detail-body.intra #quickRange, .detail-body.intra .date-toggle, .detail-body.intra .date-row { display: none !important; }   /* 분·시간봉은 기간 대신 최근 봉 N개 */
   /* 폰 세로: 차트 위 컨트롤이 7줄이라 화면의 1/4을 차지했음 -> 줄 수를 줄이고 차트를 키움 */
   @media (max-width: 480px) {
@@ -903,6 +922,11 @@
     .ohlc .oh-i, .ohlc .oh-d, .ma-info > span { background: rgba(18, 21, 31, .84); border-radius: 3px; padding: 0 3px; }
     .ohlc b { margin-right: 6px; }
     .chart-col .chart-box { height: clamp(340px, 48vh, 460px); }
+    /* 국내 지수: 시·고·저·종·량 줄을 겹치지 않고 차트 위에 항상 표시 (짚으면 그 봉 값으로 바뀜) */
+    .detail-body.kr-index .ohlc { height: auto; min-height: 17px; margin: 4px 0 6px; padding-left: 0; top: 0; opacity: 1; }
+    .detail-body.kr-index .ohlc .oh-i, .detail-body.kr-index .ohlc .oh-d { background: none; padding: 0; }
+    .detail-body.kr-index .ohlc b { margin-right: 8px; }
+    .detail-body.kr-index .chart-col .chart-box { height: clamp(200px, calc(100vh - 665px), 400px); }
   }
   .chart-box { position: relative; flex: 1 1 auto; min-height: 240px; }
   .chart-msg {
@@ -989,6 +1013,9 @@
     .dtable th:first-child, .dtable td:first-child { background: var(--bg); }
     .kv { grid-template-columns: 1fr; }
   }
+  /* 국내 지수 상세: 차트 + 아래 시장 현황이 스크롤 없이 한 화면에 들어오게 차트 높이를 화면 높이에서 뺌 (2026-12-07 실측: 폰 856px에서 위 249 + 아래 현황 328 + 여백) */
+  .detail-body.kr-index .chart-col .chart-box { height: clamp(200px, calc(100vh - 625px), 400px); }
+  @media (min-width: 900px) { .detail-body.kr-index .chart-col .chart-box { height: clamp(240px, calc(100vh - 470px), 560px); } }
 </style>
 </head>
 <body>
@@ -1019,14 +1046,6 @@
 
   <div class="usidx" id="usIdx" hidden>
     <div class="usidx-grid" id="krIdxGrid"></div>
-    <div class="mkt num" id="mktBox" hidden>
-      <div class="mkt-head"><button class="fold-btn" id="mktFold" type="button" aria-expanded="true" title="시장 현황을 접거나 펼쳐요"><span class="chev" aria-hidden="true">▾</span>시장 현황</button> <span class="mkt-time" id="mktTime"></span>
-        <div class="mkt-tabs" id="mktTabs"><button data-m="kospi">코스피</button><button data-m="kosdaq">코스닥</button></div>
-      </div>
-      <div class="mkt-row" id="mktBreadth"></div>
-      <div class="mkt-row" id="mktInv"></div>
-      <div class="mkt-row" id="mktPgm"></div>
-    </div>
     <button class="us-toggle" id="usToggle" type="button" aria-expanded="true" title="미국 지수·QQQ·환율을 접거나 펼쳐요"><span class="chev" aria-hidden="true">▾</span>미국 지수 · 환율</button>
     <div class="usmore" id="usMore">
     <div class="usidx-grid" id="usIdxGrid"></div>
@@ -1277,6 +1296,7 @@
               <button data-months="36">3년</button>
             </div>
             <div class="seg" id="periodSeg">
+              <button data-p="d1" class="idx-only">1일</button>
               <button data-p="m1" class="coin-only">1분</button>
               <button data-p="m5" class="coin-only">5분</button>
               <button data-p="m15" class="coin-only">15분</button>
@@ -1287,6 +1307,7 @@
               <button data-p="M">월</button>
               <button data-p="Y">년</button>
             </div>
+            <div class="seg" id="d1Type" title="1일 차트 모양"><button data-t="line">선</button><button data-t="candle">캔들</button></div>
             <div class="seg ma" id="maSeg">
               <span class="lbl">이평</span>
               <button data-n="5" style="--c:#58bf40">5</button>
@@ -1307,6 +1328,7 @@
           <div class="ma-info num" id="maInfo"></div>
           <div class="chart-box" id="chartBox"><div class="chart-msg" id="chartMsg"></div></div>
           <div class="fx-stats num" id="fxStats"></div>
+          <div class="idx-info num" id="idxInfo" hidden></div>
 
           <div class="info-grid num">
           <section class="info-sec">
@@ -3009,7 +3031,7 @@ function startPolling() {
 const C = { up: "#f04452", down: "#3d8bff", text: "#8c94a7", grid: "#1c2130", border: "#262c3c" };
 const chartBox = $("chartBox"), chartMsg = $("chartMsg"), ohlcEl = $("ohlcInfo");
 const startInput = $("startDate"), endInput = $("endDate");
-let chart = null, candleSeries = null, volSeries = null, areaSeries = null;   // areaSeries: 환율 차트(선 그래프)용
+let chart = null, candleSeries = null, volSeries = null, areaSeries = null, baseSeries = null;   // baseSeries: 국내 지수 '1일' 분 차트(전일 종가 기준 위 빨강·아래 파랑)   // areaSeries: 환율 차트(선 그래프)용
 let chartState = null;   // {code, period, bars, includesToday}
 let historyReq = 0;      // 늦게 도착한 이전 요청 응답 무시용
 let currentPeriod = "D";
@@ -3033,7 +3055,7 @@ const tkey = t => typeof t === "string" || typeof t === "number" ? t   // 분·�
 
 // 분·시간봉(코인): 봉 시각은 한국시간을 UTC처럼 읽은 초(차트 눈금이 한국시간으로 보이게), 날짜는 d 필드
 const INTRA_MIN = { m1: 1, m5: 5, m15: 15, h1: 60, h4: 240 };
-const isIntra = p => p in INTRA_MIN;
+const isIntra = p => p in INTRA_MIN || p === "d1";   // d1: 국내 지수 당일 분 차트 (분·시간봉처럼 시각 축·기간 입력 없음)
 const barLabel = t => typeof t === "number" ? new Date(t * 1000).toISOString().slice(5, 16).replace("T", " ") : t;   // 12-06 14:30
 const barDate = b => typeof b.time === "number" ? b.d : b.time;
 function setPeriod(p) {   // 기간 단위를 바꾸고 버튼·기간 입력 표시를 맞춤 (분·시간봉은 코인 상세에서만 유효)
@@ -3041,8 +3063,15 @@ function setPeriod(p) {   // 기간 단위를 바꾸고 버튼·기간 입력 �
   if (chartState) chartState.period = p;
   document.querySelectorAll("#periodSeg button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
   $("detailBody").classList.toggle("intra", isIntra(p));
+  $("detailBody").classList.toggle("d1", p === "d1");
 }
-function normPeriod(coin) { if (!coin && isIntra(currentPeriod)) setPeriod("D"); else setPeriod(currentPeriod); }   // 코인이 아닌 상세는 분·시간봉 대신 일봉으로
+function normPeriod(coin, kr) {   // 상세를 열 때: 코인만 분·시간봉, 국내 지수는 '1일'로 시작, 나머지는 분·시간봉 대신 일봉으로
+  $("detailBody").classList.toggle("kr-index", !!kr);
+  if (!kr) $("idxInfo").hidden = true;   // 차트 아래 시장 현황은 국내 지수에서만
+  if (kr) setPeriod("d1");
+  else if (coin ? currentPeriod === "d1" : isIntra(currentPeriod)) setPeriod("D");
+  else setPeriod(currentPeriod);
+}   // 코인이 아닌 상세는 분·시간봉 대신 일봉으로
 function computeMA(bars, n) {
   const out = [];
   let sum = 0;
@@ -3132,6 +3161,18 @@ function ensureChart() {
     priceLineVisible: false, lastValueVisible: true, crosshairMarkerRadius: 4, visible: false,
     priceFormat: { type: "price", precision: 2, minMove: 0.01 },
   });
+  baseSeries = chart.addBaselineSeries({
+    baseValue: { type: "price", price: 0 }, lineWidth: 2, visible: false,
+    topLineColor: C.up, topFillColor1: "rgba(240,68,82,.30)", topFillColor2: "rgba(240,68,82,.04)",
+    bottomLineColor: C.down, bottomFillColor1: "rgba(61,139,255,.04)", bottomFillColor2: "rgba(61,139,255,.30)",
+    priceLineVisible: false, lastValueVisible: true, crosshairMarkerRadius: 4,
+    priceFormat: { type: "price", precision: 2, minMove: 0.01 },
+    autoscaleInfoProvider: orig => {   // 전일 종가선도 화면 안에 들어오게
+      const r = orig(), p = chartState && chartState.prevClose;
+      if (r && p) { r.priceRange.minValue = Math.min(r.priceRange.minValue, p); r.priceRange.maxValue = Math.max(r.priceRange.maxValue, p); }
+      return r;
+    },
+  });
   volSeries = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
   chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
   MA_DEFS.forEach(({ n, color }) => {
@@ -3156,17 +3197,19 @@ function ensureChart() {
 let fxTipEl = null;
 function fxTip(param, key) {
   if (!fxTipEl) { fxTipEl = document.createElement("div"); fxTipEl.className = "fx-tip num"; chartBox.appendChild(fxTipEl); }
-  const bars = chartState && chartState.fx ? chartState.bars : null;
+  const d1 = !!(chartState && chartState.period === "d1");   // 국내 지수 '1일': 시각·값·전일 종가 대비
+  const bars = chartState && (chartState.fx || d1) ? chartState.bars : null;
   const i = bars && key ? bars.findIndex(b => b.time === key) : -1;
   if (i < 0 || !param.point || !window.matchMedia("(hover: hover)").matches) { fxTipEl.style.display = "none"; return; }
-  const b = bars[i], prev = bars[i - 1], y = areaSeries.priceToCoordinate(b.close);
+  const b = bars[i], base = d1 ? chartState.prevClose : bars[i - 1] && bars[i - 1].close;
+  const y = (d1 ? (d1Type === "candle" ? candleSeries : baseSeries) : areaSeries).priceToCoordinate(b.close);
   if (y === null) { fxTipEl.style.display = "none"; return; }
   let diff = "";
-  if (prev) {
-    const d = b.close - prev.close, r = d / prev.close * 100, dir = dirOf(r);
+  if (base) {
+    const d = b.close - base, r = d / base * 100, dir = dirOf(r);
     diff = `<span class="${dir}">${dir === "up" ? "▲" : dir === "down" ? "▼" : ""}${Math.abs(d).toFixed(2)} (${fmtRate(r)})</span>`;
   }
-  fxTipEl.innerHTML = `<div class="ft-d">${barLabel(b.time)}</div><div class="ft-v">${chartNum(b.close)}</div>${diff}`;
+  fxTipEl.innerHTML = `<div class="ft-d">${d1 ? barLabel(b.time).slice(6) : barLabel(b.time)}</div><div class="ft-v">${chartNum(b.close)}</div>${diff}`;
   fxTipEl.style.display = "block";
   const w = fxTipEl.offsetWidth, h = fxTipEl.offsetHeight, cw = chartBox.clientWidth, ch = chartBox.clientHeight;
   const x = param.point.x;
@@ -3177,7 +3220,7 @@ function fxTip(param, key) {
 const EDGE_PAD = 0.03;
 let clamping = false;
 function clampRange(r) {
-  if (!r || clamping || !chartState || !chartState.bars.length) return;
+  if (!r || clamping || !chartState || !chartState.bars.length || chartState.period === "d1") return;
   const last = chartState.bars.length - 1;
   const span = r.to - r.from;
   let from = r.from, to = r.to;
@@ -3220,7 +3263,7 @@ function renderOhlc(b) {
   if (!b) { ohlcEl.textContent = ""; return; }
   if (chartState && chartState.fx) { ohlcEl.innerHTML = `<span class="oh-d">${barLabel(b.time)}</span><span class="oh-i">${FX_LABEL[chartState.code]}<b>${chartNum(b.close)}</b></span>`; return; }
   const it = (label, v) => `<span class="oh-i">${label}<b>${v}</b></span>`;
-  ohlcEl.innerHTML = `<span class="oh-d">${barLabel(b.time)}</span>${it("시", chartNum(b.open))}${it("고", chartNum(b.high))}${it("저", chartNum(b.low))}${it("종", chartNum(b.close))}${it("량", fmtNum(b.volume))}`;
+  ohlcEl.innerHTML = `<span class="oh-d">${barLabel(b.time)}</span>${it("시", chartNum(b.open))}${it("고", chartNum(b.high))}${it("저", chartNum(b.low))}${it("종", chartNum(b.close))}${it(chartState && chartState.kind === "index" ? "거래량" : "량", fmtNum(b.volume))}`;
 }
 
 // 기준가 대비 색 (시가/고가/저가를 증권사 앱처럼 빨강/파랑으로)
@@ -3929,6 +3972,10 @@ function initDetail() {
 
 async function loadHistory() {
   if (!chartState) return;
+  if (chartState.period === "d1") return loadDay1();
+  baseSeries.applyOptions({ visible: false }); baseSeries.setData([]);   // '1일'에서 돌아온 경우 정리
+  if (d1Line) { d1LineOwner.removePriceLine(d1Line); d1Line = null; }
+  chart.applyOptions({ handleScroll: true, handleScale: true });
   const intra = isIntra(chartState.period);   // 분·시간봉: 기간 대신 최근 봉 N개
   const start = ymd(startInput.value), end = ymd(endInput.value);
   if (!intra && (!start || !end)) { showChartMsg("시작일과 종료일을 모두 골라주세요.", true); return; }
@@ -4002,6 +4049,72 @@ async function loadHistory() {
     console.error("history fetch failed", e);
     showChartMsg("서버에 연결하지 못했어요. 잠시 후 다시 조회해 주세요.", true);
   }
+}
+
+// 국내 지수 '1일': 당일 분 데이터 선 그래프. 가로축은 09:00~15:30 고정(장중이면 오른쪽이 빈 채로), 전일 종가 점선 기준
+let d1Line = null, d1LineOwner = null, d1Timer = null, d1Type = localStorage.getItem("stocktick_d1_type") === "candle" ? "candle" : "line";
+const krOpenNow = () => { const k = new Date(Date.now() + 9 * 3600e3), m = k.getUTCHours() * 60 + k.getUTCMinutes(), w = k.getUTCDay(); return w >= 1 && w <= 5 && m >= 540 && m <= 940; };
+function syncD1Type() { document.querySelectorAll("#d1Type button").forEach(b => b.classList.toggle("on", b.dataset.t === d1Type)); }
+$("d1Type").addEventListener("click", e => {
+  const b = e.target.closest("button"); if (!b || b.dataset.t === d1Type) return;
+  d1Type = b.dataset.t; syncD1Type();
+  try { localStorage.setItem("stocktick_d1_type", d1Type); } catch (err) { /* 저장이 막혀도 이번 화면에서는 동작 */ }
+  if (chartState && chartState.period === "d1" && chartState.d1Data) paintDay1(chartState.d1Data);
+});
+syncD1Type();
+async function loadDay1(quiet) {
+  const reqId = ++historyReq, { code } = chartState;
+  if (!quiet) showChartMsg("시세를 불러오는 중…");
+  try {
+    const res = await fetch(`/api/index-min?key=${code}`), data = await res.json();
+    if (reqId !== historyReq || !chartState || chartState.period !== "d1") return;
+    if (!res.ok) { if (!quiet) showChartMsg(data.error || "시세를 불러오지 못했어요.", true); return; }
+    chartState.d1Data = data;
+    paintDay1(data);
+    showChartMsg("");
+    clearInterval(d1Timer);
+    d1Timer = setInterval(() => {   // 장중이면 30초마다 새로 받아 그래프를 이어 그림 (다른 화면으로 가면 스스로 멈춤)
+      if (!chartState || chartState.period !== "d1" || chartState.code !== code) { clearInterval(d1Timer); return; }
+      if (krOpenNow()) loadDay1(true);
+    }, 30000);
+  } catch (e) {
+    if (reqId !== historyReq) return;
+    console.error("day1 fetch failed", e);
+    if (!quiet) showChartMsg("서버에 연결하지 못했어요. 잠시 후 다시 조회해 주세요.", true);
+  }
+}
+function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파랑) 또는 5분 캔들 + 거래량. 가로축은 어느 쪽이든 09:00~15:30 고정
+  const step = Math.max(data.step || 5, 1), [y, mo, da] = data.bars[0].d.split("-").map(Number), candle = d1Type === "candle";
+  const at = (h, m) => Date.UTC(y, mo - 1, da, h, m) / 1000;   // 한국시간을 UTC처럼 읽은 초 (코인 분봉과 같은 방식)
+  const bars = data.bars.map(b => { const [h, m] = b.t.split(":").map(Number); return { time: at(h, m), d: b.d, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; });
+  chartState.bars = bars; chartState.includesToday = true; chartState.prevClose = data.prev || bars[0].open; chartState.d1Date = data.date;
+  chart.timeScale().applyOptions({ timeVisible: true, secondsVisible: false });
+  chart.applyOptions({ handleScroll: false, handleScale: false });
+  areaSeries.applyOptions({ visible: false }); areaSeries.setData([]);
+  MA_DEFS.forEach(({ n }) => { maSeries[n].setData([]); maValues[n] = new Map(); });
+  chart.priceScale("right").applyOptions({ scaleMargins: candle ? { top: 0.08, bottom: 0.26 } : { top: 0.12, bottom: 0.1 } });
+  // 09:00~15:30 눈금을 간격대로 깔고, 데이터가 없는 뒤쪽은 빈 칸으로 둠 (선은 중간에 빠진 칸을 앞 값으로 이어 붙임)
+  const byTime = new Map(bars.map(b => [b.time, b])), lastT = bars.at(-1).time, grid = [];
+  for (let t = at(9, 0); t <= at(15, 30); t += step * 60) grid.push(t);
+  if (d1Line) { d1LineOwner.removePriceLine(d1Line); d1Line = null; }
+  if (candle) {
+    baseSeries.applyOptions({ visible: false }); baseSeries.setData([]);
+    candleSeries.applyOptions({ visible: true }); volSeries.applyOptions({ visible: true });
+    candleSeries.setData(grid.map(t => byTime.has(t) ? { ...byTime.get(t) } : { time: t }));
+    volCap = computeVolCap(bars);
+    volSeries.setData(bars.map(volBar));
+    d1LineOwner = candleSeries;
+  } else {
+    candleSeries.applyOptions({ visible: false }); volSeries.applyOptions({ visible: false });
+    candleSeries.setData([]); volSeries.setData([]);
+    baseSeries.applyOptions({ visible: true, baseValue: { type: "price", price: chartState.prevClose } });
+    let carry = bars[0].close;
+    baseSeries.setData(grid.map(t => { if (byTime.has(t)) { carry = byTime.get(t).close; return { time: t, value: carry }; } return t > lastT ? { time: t } : { time: t, value: carry }; }));
+    d1LineOwner = baseSeries;
+  }
+  d1Line = d1LineOwner.createPriceLine({ price: chartState.prevClose, color: "#8a93a8", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: "전일" });
+  chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: grid.length - 0.5 });
+  renderOhlc(bars.at(-1));
 }
 
 // 실시간 체결가로 마지막 봉 갱신 (조회 구간에 오늘이 포함되고, 웹소켓 실시간 틱일 때만)
@@ -4421,7 +4534,29 @@ $("usIdx").addEventListener("click", e => {
   openIndexChart(c.dataset.key);
 });
 
+function renderIdxInfo(key) {   // 국내 지수 상세: 차트 아래 시장 현황 (상승·하락 종목 수, 투자자 순매수, 거래량·대금, 52주)
+  const box = $("idxInfo"), i = idxData[key], d = i && i.kind === "kr" && i.detail;
+  if (!d) { box.hidden = true; return; }
+  const hasB = d.up || d.down || d.flat, inv = mktInv && mktInv[key], hasI = inv && (inv.foreign || inv.inst || inv.person);
+  const pg = pgmData && pgmData[key], hasP = pg && (pg.total || pg.arb || pg.nonarb);
+  const row = (cls, cells) => `<div class="mkt-row ${cls}">${cells}</div>`;
+  let w52 = "";
+  if (d.year_high && d.year_low && i.price) {
+    const pct = d.year_high > d.year_low ? (i.price - d.year_low) / (d.year_high - d.year_low) * 100 : 50;
+    w52 = `<div class="w52-title">52주 최저 · 최고</div><div class="w52"><div class="w52-track"><span class="w52-now" style="left:${Math.min(92, Math.max(8, pct))}%">${f2(i.price)}</span></div>
+      <div class="w52-labels"><div><b>${f2(d.year_low)}</b><small>${yymmdd(d.year_low_date)}</small></div><div class="r"><b>${f2(d.year_high)}</b><small>${yymmdd(d.year_high_date)}</small></div></div></div>`;
+  }
+  box.innerHTML = `<h4>시장 현황 <small>${hasI && mktInv.time ? `(${mktInv.time})` : ""}</small></h4>`
+    + `<div class="ii-body"><div class="ii-a">` + row("", hasB ? mktCell("상승", `<span class="up">${fmtNum(d.up)}<small>(${fmtNum(d.upper || 0)})</small></span>`) + mktCell("보합", `<span class="flat">${fmtNum(d.flat)}</span>`)
+        + mktCell("하락", `<span class="down">${fmtNum(d.down)}<small>(${fmtNum(d.lower || 0)})</small></span>`) : mktCell("상승", "-") + mktCell("보합", "-") + mktCell("하락", "-"))
+    + row("", mktCell("외국인", hasI ? eokText(inv.foreign) : "-") + mktCell("기관", hasI ? eokText(inv.inst) : "-") + mktCell("개인", hasI ? eokText(inv.person) : "-"))
+    + row("", mktCell(`프로그램${hasP && pg.time ? `<small>(${pg.time})</small>` : ""}`, hasP ? eokText(pg.total) : "-") + mktCell("차익", hasP ? eokText(pg.arb) : "-") + mktCell("비차익", hasP ? eokText(pg.nonarb) : "-"))
+    + `</div><div class="ii-b">` + row("two", mktCell("거래량", d.volume_k ? fmtNum(d.volume_k * 1000) : "-") + mktCell("거래대금", d.amount_mil ? fmtEok(d.amount_mil / 100) : "-"))
+    + w52 + `</div></div>`;
+  box.hidden = false;
+}
 function renderIndexQuote(i) {
+  if (i.kind === "kr") renderIdxInfo(i.key);
   $("dPrice").textContent = f2(i.price);
   const d = dirOf(i.rate || 0), ch = $("dChange");
   ch.className = `pill big ${d} num`;
@@ -4449,7 +4584,7 @@ function openIndexChart(key) {
     document.body.style.overflow = "hidden";
   }
   ensureChart();
-  normPeriod(false);
+  normPeriod(false, i.kind === "kr");
   chartState = { code: key, kind: "index", period: currentPeriod, bars: [], includesToday: false };
   updateDetailNav();
   if (!startInput.value || !endInput.value) { startInput.value = kstDate(3); endInput.value = kstDate(); }
@@ -4696,7 +4831,6 @@ function makeFold(btnId, targetId, key) {
     try { localStorage.setItem(key, fold ? "1" : "0"); } catch (e) {}
   });
 }
-makeFold("mktFold", "mktBox", "stocktick_fold_mkt");
 makeFold("usToggle", "usMore", "stocktick_fold_us");
 $("dateToggle").addEventListener("click", () => {   // 폰: 날짜로 기간 직접 설정하는 줄을 여닫음
   const open = document.querySelector(".ctrl-row").classList.toggle("dates-open");
@@ -4704,8 +4838,6 @@ $("dateToggle").addEventListener("click", () => {   // 폰: 날짜로 기간 직
 });
 
 // ---------- 시장 현황 (상승·보합·하락 종목 수는 국내 지수 응답에서, 투자자 순매수는 1분마다) ----------
-const MKT_KEY = "stocktick_mkt_tab";
-let mktTab = localStorage.getItem(MKT_KEY) === "kosdaq" ? "kosdaq" : "kospi";
 let mktInv = null;
 let pgmData = null;
 function mktCell(label, html) { return `<div><div class="k">${label}</div><div class="v">${html}</div></div>`; }
@@ -4714,36 +4846,9 @@ function eokText(v) {
   const d = dirOf(v);
   return `<span class="${d}">${v > 0 ? "+" : ""}${fmtNum(v)}억</span>`;
 }
-function renderMarket() {
-  const box = $("mktBox");
-  document.querySelectorAll("#mktTabs button").forEach(b => b.classList.toggle("on", b.dataset.m === mktTab));
-  const d = idxData[mktTab] && idxData[mktTab].detail;
-  const hasBreadth = d && (d.up || d.down || d.flat);
-  $("mktBreadth").innerHTML = hasBreadth
-    ? mktCell("상승", `<span class="up">${fmtNum(d.up)}<small>(${fmtNum(d.upper || 0)})</small></span>`)
-      + mktCell("보합", `<span class="flat">${fmtNum(d.flat)}</span>`)
-      + mktCell("하락", `<span class="down">${fmtNum(d.down)}<small>(${fmtNum(d.lower || 0)})</small></span>`)
-    : mktCell("상승", "-") + mktCell("보합", "-") + mktCell("하락", "-");
-  const inv = mktInv && mktInv[mktTab];
-  const hasInv = inv && (inv.foreign || inv.inst || inv.person);   // 개장 전에는 모두 0
-  $("mktInv").innerHTML = mktCell("외국인", hasInv ? eokText(inv.foreign) : "-")
-    + mktCell("기관", hasInv ? eokText(inv.inst) : "-") + mktCell("개인", hasInv ? eokText(inv.person) : "-");
-  const pg = pgmData && pgmData[mktTab];
-  const hasPgm = pg && (pg.total || pg.arb || pg.nonarb);
-  $("mktPgm").innerHTML = mktCell(`프로그램${hasPgm && pg.time ? `<small>(${pg.time})</small>` : ""}`, hasPgm ? eokText(pg.total) : "-")
-    + mktCell("차익", hasPgm ? eokText(pg.arb) : "-") + mktCell("비차익", hasPgm ? eokText(pg.nonarb) : "-");
-  $("mktPgm").title = hasPgm ? `프로그램매매 순매수 (거래소 기준, ${pg.time} 기준)` : "";
-  const noData = !hasBreadth && !hasInv && !hasPgm;
-  $("mktTime").textContent = hasInv && mktInv.time ? `(${mktInv.time})` : noData ? "(데이터 없음)" : "";
-  $("mktTime").title = noData ? "개장 전이나 휴장일에는 한국투자증권이 이 값을 주지 않아요" : "투자자 순매수는 거래소 잠정치라 몇 분 간격으로 바뀌어요";
-  box.hidden = false;   // 값이 없어도(개장 전·휴장일) 접기 버튼이 사라지지 않게 항상 보여줌. 예전에는 숨겨서 버튼이 없어진 것처럼 보였음
+function renderMarket() {   // 왼쪽 시장 현황 칸은 없앴고, 열려 있는 국내 지수 상세의 차트 아래 현황만 갱신
+  if (chartState && chartState.kind === "index" && (chartState.code === "kospi" || chartState.code === "kosdaq")) renderIdxInfo(chartState.code);
 }
-$("mktTabs").addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b) return;
-  mktTab = b.dataset.m;
-  try { localStorage.setItem(MKT_KEY, mktTab); } catch (err) {}
-  renderMarket();
-});
 async function loadMarketInvestor() {
   try {
     const r = await fetch("/api/market-investor");
