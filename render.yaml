@@ -14,3 +14,5 @@ services:
         value: "0"
       - key: PYTHONUNBUFFERED
         value: "1"
+      - key: STOCKTICK_PIN   # 인터넷에 열리므로 PIN 필수(8자 이상 권장). Render 대시보드에서 값 입력
+        sync: false

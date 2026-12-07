@@ -1,0 +1,115 @@
+"""핵심 서버 로직 단위 테스트 (서버·키 없이 실행): python -m unittest discover -s tests -v"""
+import json
+import os
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+import alert_notifier as A
+import backup
+import kb_client
+
+
+def _write(path, data):
+    with open(path, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+
+
+def _read(path):
+    with open(path, encoding="utf-8") as f:
+        return json.load(f)
+
+
+def _left(path):
+    return [(i["code"], {k: i[k] for k in ("alertUp", "alertDown") if k in i}) for g in _read(path)["groups"] for i in g["items"]]
+
+
+class AlertTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.f = os.path.join(self.dir, "w.json")
+        self.data = {"groups": [
+            {"name": "a", "items": [{"code": "005930", "name": "삼성전자", "alertUp": 100000, "alertDown": 50000},
+                                    {"code": "CR.KRW-BTC", "name": "비트코인", "alertUp": 200000000}]},
+            {"name": "b", "items": [{"code": "005930", "name": "삼성전자", "alertUp": 100000},
+                                    {"code": "US.AAPL", "name": "애플", "alertDown": 150.5}]}], "active": 0}
+        _write(self.f, self.data)
+        self.prices = {"005930": ("삼성전자", 101000), "CR.KRW-BTC": ("비트코인", 150000000), "US.AAPL": ("애플", 149)}
+        A._fired.clear()
+
+    def test_fires_once_and_clears_only_reached(self):
+        msgs = []
+        n = A.scan_once(self.f, lambda c: self.prices, msgs.append, now=1000)
+        self.assertEqual(n, 2)   # 삼성전자 목표가(두 그룹이어도 한 번), 애플 손절가
+        left = dict(_left(self.f)[1:2])   # 비트코인은 아직 안 닿아 유지
+        self.assertEqual(left["CR.KRW-BTC"], {"alertUp": 200000000})
+        self.assertEqual(_left(self.f)[0][1], {"alertDown": 50000})
+
+    def test_resave_does_not_refire(self):
+        A.scan_once(self.f, lambda c: self.prices, lambda t: None, now=1000)
+        _write(self.f, self.data)   # 화면이 예전 목록을 다시 저장
+        msgs = []
+        self.assertEqual(A.scan_once(self.f, lambda c: self.prices, msgs.append, now=1100), 0)
+        self.assertEqual(msgs, [])
+        self.assertNotIn("alertUp", _left(self.f)[0][1])   # 재알림 없이 다시 지움
+
+    def test_send_failure_keeps_alerts(self):
+        def bad(_):
+            raise OSError("net")
+        self.assertEqual(A.scan_once(self.f, lambda c: self.prices, bad, now=2000), 0)
+        self.assertEqual(_read(self.f), self.data)
+
+
+class BackupTest(unittest.TestCase):
+    def setUp(self):
+        self.dir = tempfile.mkdtemp()
+        self.f = os.path.join(self.dir, "w.json")
+        self.b = os.path.join(self.dir, "backups")
+
+    def test_snapshot_and_keep_limit(self):
+        _write(self.f, {"groups": [{"name": "a", "items": []}]})
+        for d in range(1, 10):
+            self.assertTrue(backup.snapshot(self.f, self.b, today=f"2026120{d}", keep=7))
+        self.assertEqual(len(os.listdir(self.b)), 7)
+        self.assertNotIn("watchlists-20261201.json", os.listdir(self.b))   # 가장 오래된 것부터 지워짐
+
+    def test_same_day_same_content_skips(self):
+        _write(self.f, {"groups": [{"name": "a", "items": []}]})
+        self.assertTrue(backup.snapshot(self.f, self.b, today="20261207"))
+        self.assertIsNone(backup.snapshot(self.f, self.b, today="20261207"))
+
+    def test_empty_or_broken_source_does_not_overwrite(self):
+        _write(self.f, {"groups": [{"name": "a", "items": []}]})
+        backup.snapshot(self.f, self.b, today="20261207")
+        _write(self.f, {})
+        self.assertIsNone(backup.snapshot(self.f, self.b, today="20261207"))
+        self.assertTrue(_read(os.path.join(self.b, "watchlists-20261207.json"))["groups"])
+        with open(self.f, "w") as f:
+            f.write("{깨진")
+        self.assertIsNone(backup.snapshot(self.f, self.b, today="20261207"))
+
+
+class KbMergeTest(unittest.TestCase):
+    def _part(self, holdings):
+        cost = sum(h["qty"] * h["avg"] for h in holdings)
+        val = sum(h["val"] for h in holdings)
+        p = {k: 0 for k in kb_client._SUM_KEYS}
+        p.update({"total": val, "stock_val": val, "cost": cost, "pnl": val - cost,
+                  "rate": 0, "cash_d2": 0, "holdings": holdings})
+        return p
+
+    def test_same_stock_sums_qty_and_weighted_avg(self):
+        h1 = {"code": "005930", "name": "삼성전자", "kind": "ST", "qty": 10, "avg": 100.0, "price": 120.0, "val": 1200.0, "pnl": 200.0}
+        h2 = {"code": "005930", "name": "삼성전자", "kind": "ST", "qty": 30, "avg": 200.0, "price": 120.0, "val": 3600.0, "pnl": -2400.0}
+        h3 = {"code": "005380", "name": "현대차", "kind": "ST", "qty": 5, "avg": 50.0, "price": 60.0, "val": 300.0, "pnl": 50.0}
+        out = kb_client.merge_accounts([("A", self._part([h1])), ("B", self._part([h2, h3]))])
+        by = {h["code"]: h for h in out["holdings"]}
+        self.assertEqual(by["005930"]["qty"], 40)
+        self.assertEqual(by["005930"]["avg"], 175.0)   # (10*100 + 30*200) / 40
+        self.assertEqual(len(by["005930"]["accs"]), 2)
+        self.assertEqual(by["005380"]["qty"], 5)   # 한 계좌에만 있는 종목은 그대로
+
+
+if __name__ == "__main__":
+    unittest.main()

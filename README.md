@@ -1,24 +1,27 @@
 # StockTick
 
-> **2026-11 로컬 버전 요약** (아래 원래 README보다 이 부분이 최신입니다)
+> **2026-12 현재 요약** (아래 원래 README보다 이 부분이 최신입니다. 자세한 내용은 `CLAUDE.md`)
 >
 > **처음 설정**
 > 1. `pip install -r requirements.txt`
-> 2. `.env.example`을 복사해 `.env`로 만들고 KIS 앱키·시크릿 입력
+> 2. `.env.example`을 복사해 `.env`로 만들고 KIS 앱키·시크릿 입력 (KB증권·업비트·텔레그램·PIN은 선택, 항목마다 `.env.example`에 설명)
 >
 > **실행**
-> - 개발용: `run_stocktick.bat` 더블클릭 (서버 창 + 웨일 앱 창). Python 경로가 다르면 bat 안의 `PY=` 수정
+> - 실서버(집 PC): `StockTick실행.bat` 더블클릭 (서버 창 + 웨일 창). Python 경로가 다르면 bat 안의 `PY=` 수정. 폰은 같은 Wi-Fi 또는 Tailscale 주소로 접속
+> - 데모(KIS가 막힌 PC): `StockTick데모.bat` (가상 시세)
 > - 배포용: `build_release.bat` → `.release\StockTick.exe` (창 없이 실행, 앱 창 닫으면 3분 뒤 자동 종료, 로그는 `stocktick.log`)
+> - 테스트: `python -m unittest discover -s tests -v` (서버 알림·관심종목 백업·KB 계좌 합산)
 >
-> **주요 기능**: 관심종목 그룹(서버 `watchlists.json`에 저장) · 실시간 시세 · 캔들차트(기간·일/주/월·이동평균 5/20/60/120)
-> · 시세/투자정보 · 투자자 매매동향(KRX+NXT 통합, 무한 스크롤, 5/20/60일 누적, 보유율 추정) · 일별 시세(무한 스크롤)
-> · NXT 프리/애프터마켓 가격 · 동시호가 예상체결가 · 코스피/코스닥·미국 지수(마우스 올리면 상세, 누르면 차트)
+> **주요 기능**: 관심종목 그룹(서버 `watchlists.json`) · 실시간 시세 · 캔들차트 · 호가·체결 · 투자자 매매동향 · 일별 시세(국내·코인)
+> · 미국 종목·지수 · 업비트 코인(시세·내 코인) · KB증권 잔고(내 주식) · 전체 자산(추이 기록) · 가격 알림(화면 + 텔레그램 서버 알림)
+> · 관심종목 백업/복원 · PIN 로그인 · API 키 만료 알림
+>
+> **자동 백업**: 서버가 `backups\`에 관심종목을 하루 한 번(최근 7개) 저장. 복원은 파일을 `watchlists.json` 자리에 복사하거나 앱의 `관심종목 복원`
 >
 > **맥에서 실행**: `pip3 install -r requirements.txt` → `python3 app.py` → 브라우저에서 `http://localhost:5050`.
 > 맥은 AirPlay 수신 모드가 5000번 포트를 쓰므로 `.env`에 `STOCKTICK_PORT=5050` 추가 (배치 파일·exe는 Windows 전용)
 >
-> **확인용 주소**: `/api/kis-status`, `/api/history-debug`, `/api/investor-debug`, `/api/investor-daily-debug`,
-> `/api/nxt-debug`, `/api/expected-debug`, `/api/kr-index-debug`, `/api/us-index-debug`, `/api/master-status`
+> **확인용 주소**: 이 PC의 localhost에서만 열림 (`*-debug`, `kb-raw`, `telegram-test` 등). `/api/kis-status`, `/api/master-status`는 PIN 뒤에서 공개
 >
 > **알아둘 제약**: 날짜 지정 매매동향 API는 00:00~15:40 조회 불가(그 시간엔 최근 30거래일만) ·
 > 접근 토큰 발급은 1분 1회 제한(토큰을 `.kis_token.json`에 저장해 재사용) · 회사망에서는 KIS 포트(9443, 21000)가 막힐 수 있음
@@ -34,7 +37,7 @@
 - `kis_client.py` — KIS 웹소켓 연결/구독/실시간 캐싱을 담당하는 백그라운드 스레드
 - `index.html` — 단일 파일 프론트엔드 (검색 + 관심종목 카드 + 2초마다 화면 갱신)
 - `stock_list.json` — 검색용 내장 종목 리스트 (외부 API 불필요)
-- 관심종목 리스트는 브라우저 `localStorage`에 저장 (서버 DB 없음)
+- 관심종목 리스트는 서버 `watchlists.json`에 저장 (DB 없음, `backups`에 날짜별 사본)
 
 ## 최초 1회 설정
 

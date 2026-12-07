@@ -19,3 +19,6 @@ static/vendor/
 regular_close.json
 .kb_token.json
 .apidocs/
+backups/
+asset_history.json
+asset_history_demo.json

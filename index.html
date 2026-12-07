@@ -2524,6 +2524,32 @@ async function openAll() {
   const get = async url => { const r = await fetch(url), d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`); return d; };
   const [kb, cx] = await Promise.allSettled([get("/api/kb-balance?force=1"), get("/api/upbit-balance?force=1")]);
   renderAll(kb, cx);
+  loadAssetTrend(kb, cx);
+}
+// 자산 추이: KB·업비트를 둘 다 불러왔을 때만 오늘 값을 서버에 기록(하루 한 번, 마지막 값). 기록된 날짜가 2일 이상이면 전일·7일·30일 대비와 작은 그래프를 보여줌
+async function loadAssetTrend(kb, cx) {
+  try {
+    let r;
+    if (kb.status === "fulfilled" && cx.status === "fulfilled") {
+      const total = kb.value.total + cx.value.total, cost = kb.value.cost + cx.value.cost, pnl = kb.value.pnl + cx.value.pnl;
+      r = await fetch("/api/asset-history", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ total, cost, pnl }) });
+    } else r = await fetch("/api/asset-history");
+    const h = (await r.json()).history || [];
+    if (h.length < 2 || $("allModal").hidden) return;
+    const last = h.at(-1), won = n => fmtKrw(n) + "원";
+    const cmp = (label, days) => {   // days일 전 이전 기록 중 가장 가까운 것과 비교
+      const t = new Date(`${last.date.slice(0, 4)}-${last.date.slice(4, 6)}-${last.date.slice(6)}T00:00:00`); t.setDate(t.getDate() - days);
+      const key = dstr(t), prev = [...h].reverse().find(x => x.date <= key);
+      if (!prev || prev === last) return "";
+      const d = last.total - prev.total;
+      return `<div><span class="lb">${label}</span><b class="${pnlCls(d)}">${signed(d, fmtKrw)}원 (${prev.total > 0 ? ((d / prev.total) * 100).toFixed(2) : "-"}%)</b></div>`;
+    };
+    const vals = h.slice(-30).map(x => x.total);
+    const stats = cmp("전일 대비", 1) + cmp("7일 전 대비", 7) + cmp("30일 전 대비", 30);
+    const el = $("allBody"), box = el.querySelector(".kb-hero");
+    if (!box || el.querySelector(".kb-trend")) return;
+    box.insertAdjacentHTML("afterend", `<div class="kb-hero num kb-trend"><div class="kb-top"><span class="lb">자산 추이 (${h.length}일 기록)</span><span class="rt">${miniSpark(vals, 120, 28)}</span></div><div class="kb-stats">${stats}</div></div>`);
+  } catch (e) { /* 추이는 부가 정보라 실패해도 조용히 넘어감 */ }
 }
 function renderAll(kb, cx) {
   const won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`;

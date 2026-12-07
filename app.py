@@ -1,4 +1,5 @@
 import json
+import math
 import os
 import re
 import socket
@@ -296,6 +297,7 @@ def logout():
 import stock_master
 import us_stocks
 import alert_notifier   # 서버 쪽 가격 알림(텔레그램)
+import backup   # 관심종목 하루 한 번 날짜별 백업
 import upbit_client   # 업비트 코인 시세 (공개 시세 API, 키 필요 없음). 코드는 "CR.KRW-BTC" 형식
 
 with open(res_path("stock_list.json"), encoding="utf-8") as f:
@@ -702,43 +704,6 @@ def after_debug():
     return jsonify(out)
 
 
-
-@app.route("/api/multi-quote-debug")
-def multi_quote_debug():
-    """[확인용] 멀티종목 시세(FHKST11300006) 응답 확인. ?codes=005930,000660 (없으면 지금 그룹의 관심종목)
-    비교용으로 첫 종목은 기존 단일 시세(FHKST01010100)도 함께 조회"""
-    codes = [c.strip().upper() for c in request.args.get("codes", "").split(",") if c.strip()]
-    if not codes:
-        try:
-            with open(WATCH_FILE, encoding="utf-8") as f:
-                d = json.load(f)
-            g = d["groups"][max(0, min(d.get("active", 0), len(d["groups"]) - 1))]
-            codes = [it["code"] for it in g["items"]]
-        except Exception:
-            codes = ["005930", "000660", "035420"]
-    codes = [c for c in codes if re.fullmatch(r"[0-9A-Z]{6}", c)][:30]
-    out = {"확인시각": time.strftime("%H:%M:%S"), "보낸 종목": codes}
-    try:
-        status, body = kis_client._fetch_multi_price_raw(codes)
-        o = body.get("output")
-        out["멀티"] = {"http": status, "rt_cd": body.get("rt_cd"), "msg_cd": body.get("msg_cd"), "msg1": body.get("msg1"),
-                     "받은 건수": len(o) if isinstance(o, list) else None,
-                     "다른 키": [k for k in body if k not in ("rt_cd", "msg_cd", "msg1", "output")],
-                     "output": o}
-    except Exception as e:
-        out["멀티"] = {"error": f"{type(e).__name__}: {e}"}
-    try:
-        status, body = kis_client._fetch_price_raw(codes[0], "J")
-        o = body.get("output") or {}
-        out["비교용 단일 시세"] = {"종목": codes[0], "현재가": o.get("stck_prpr"), "전일대비": o.get("prdy_vrss"),
-                             "등락률": o.get("prdy_ctrt"), "부호": o.get("prdy_vrss_sign"), "시가": o.get("stck_oprc"),
-                             "고가": o.get("stck_hgpr"), "저가": o.get("stck_lwpr"), "누적거래량": o.get("acml_vol"),
-                             "누적거래대금": o.get("acml_tr_pbmn")}
-    except Exception as e:
-        out["비교용 단일 시세"] = {"error": f"{type(e).__name__}: {e}"}
-    return jsonify(out)
-
-
 @app.route("/api/market-investor")
 def market_investor():
     """시장 현황용 코스피·코스닥 투자자 순매수(억원). 상승·하락 종목 수는 /api/kr-indices의 detail에 있음"""
@@ -1054,6 +1019,46 @@ def upbit_orders():
         return jsonify({"error": str(e)}), 502
 
 
+ASSET_FILE = app_path("asset_history_demo.json" if MOCK else "asset_history.json")   # 전체 자산 하루 한 번 기록 {"YYYYMMDD": {"total", "cost", "pnl"}}
+_asset_lock = threading.Lock()
+ASSET_KEEP_DAYS = 800
+
+
+def _read_assets():
+    try:
+        with open(ASSET_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+        return d if isinstance(d, dict) else {}
+    except (FileNotFoundError, ValueError, OSError):
+        return {}
+
+
+@app.route("/api/asset-history", methods=["GET", "POST"])
+def asset_history():
+    """전체 자산 추이. GET: [{date, total, cost, pnl}] 오래된 순. POST {total,cost,pnl}: 오늘 값으로 기록(하루 한 번, 마지막 값만 남김).
+    화면이 KB·업비트를 둘 다 불러왔을 때만 보냄(한쪽만이면 합계가 틀려서 기록하지 않음)"""
+    with _asset_lock:
+        data = _read_assets()
+        if request.method == "POST":
+            b = request.get_json(silent=True) or {}
+            vals = {}
+            for k in ("total", "cost", "pnl"):
+                v = b.get(k)
+                if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or abs(v) > 1e15:
+                    return jsonify({"error": f"{k} 값이 올바르지 않아요."}), 400
+                vals[k] = v
+            if vals["total"] <= 0:
+                return jsonify({"error": "총자산이 0 이하라 기록하지 않았어요."}), 400
+            data[kis_client.today_kst()] = vals
+            for old in sorted(data)[:-ASSET_KEEP_DAYS]:
+                del data[old]
+            tmp = ASSET_FILE + ".tmp"
+            with open(tmp, "w", encoding="utf-8") as f:
+                json.dump(data, f, ensure_ascii=False, indent=1)
+            os.replace(tmp, ASSET_FILE)
+        return jsonify({"history": [{"date": d, **v} for d, v in sorted(data.items())]})
+
+
 @app.route("/api/kb-raw")
 def kb_raw():
     """[확인용] KB 잔고 응답 원본 (?acc=1,2 ... 계좌 순서). 데모 모드에서는 쓸 수 없음"""
@@ -1101,27 +1106,6 @@ def fx():
         return jsonify(kis_client.get_fx())
     except Exception as e:
         return jsonify({"error": f"환율 조회 실패: {e}"}), 502
-
-
-@app.route("/api/fx-debug")
-def fx_debug():
-    """[확인용] 환율(USD/KRW) 후보 코드를 시도 (해외 기간별시세, 시장구분 X). 직접 시험: ?code=XXX&div=X"""
-    from datetime import datetime, timedelta
-    end = kis_client.today_kst()
-    start = (datetime.strptime(end, "%Y%m%d") - timedelta(days=10)).strftime("%Y%m%d")
-    div = request.args.get("div", "X")
-    codes = [request.args["code"]] if request.args.get("code") else ["FX@KRW", "FX01", "FX@USDKRW"]
-    out = {"조회기간": f"{start}~{end}", "시장구분": div}
-    for c in codes:
-        try:
-            status, body = kis_client._fetch_overseas_index_raw(c, start, end, "D", div)
-            rows = body.get("output2") if isinstance(body.get("output2"), list) else []
-            out[c] = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": body.get("msg1"),
-                      "output1": body.get("output1"), "행수": len(rows), "최근행": rows[0] if rows else None}
-        except Exception as e:
-            out[c] = {"error": f"{type(e).__name__}: {e}"}
-        time.sleep(0.2)
-    return jsonify(out)
 
 
 @app.route("/api/program-debug")
@@ -1252,69 +1236,6 @@ def history_debug():
             "last_row": rows[-1] if rows else None,
             "output1": raw.get("output1"),
         })
-    except Exception as e:
-        return jsonify({"error": f"{type(e).__name__}: {e}"})
-
-
-@app.route("/api/ws-raw-debug")
-def ws_raw_debug():
-    """웹소켓으로 받은 원본 필드 그대로 노출 (부호 규칙 검증용)"""
-    code = request.args.get("code", "")
-    raw = kis_client.LAST_RAW_TICK.get(code)
-    if raw is None:
-        return jsonify({"error": "아직 이 종목의 실시간 틱을 못 받았음"})
-    return jsonify({
-        "code": raw[0], "time": raw[1], "price(2)": raw[2], "sign(3)": raw[3],
-        "change(4)": raw[4], "rate(5)": raw[5], "all_fields": raw,
-    })
-
-
-@app.route("/api/stock-name-debug")
-def stock_name_debug():
-    """종목명 조회용 후보 API(상품기본조회)를 시험 호출 - 검증 전이라 원본 응답 그대로 노출"""
-    code = request.args.get("code", "000660")
-    try:
-        token = kis_client._get_access_token()
-        headers = {
-            "authorization": f"Bearer {token}",
-            "appkey": kis_client.APP_KEY,
-            "appsecret": kis_client.APP_SECRET,
-            "tr_id": "CTPF1002R",
-            "custtype": "P",
-        }
-        params = {"PDNO": code, "PRDT_TYPE_CD": "300"}
-        r = kis_client._rest_session.get(
-            f"{kis_client.REST_BASE}/uapi/domestic-stock/v1/quotations/search-info",
-            headers=headers, params=params, timeout=8,
-        )
-        return jsonify({"status_code": r.status_code, "raw": r.json()})
-    except Exception as e:
-        return jsonify({"error": f"{type(e).__name__}: {e}"})
-
-
-@app.route("/api/rest-quote-debug")
-def rest_quote_debug():
-    """REST 종가 조회의 원본 응답을 그대로 노출 (파싱 전/후 비교용)"""
-    code = request.args.get("code", "005930")
-    import time as _time
-    try:
-        token = kis_client._get_access_token()
-        headers = {
-            "authorization": f"Bearer {token}",
-            "appkey": kis_client.APP_KEY,
-            "appsecret": kis_client.APP_SECRET,
-            "tr_id": "FHKST01010100",
-            "custtype": "P",
-        }
-        params = {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code}
-        t0 = _time.time()
-        r = kis_client._rest_session.get(
-            f"{kis_client.REST_BASE}/uapi/domestic-stock/v1/quotations/inquire-price",
-            headers=headers, params=params, timeout=8,
-        )
-        raw = r.json()
-        parsed = kis_client.get_rest_quote(code)
-        return jsonify({"elapsed_sec": round(_time.time()-t0,2), "raw_output": raw.get("output"), "parsed": parsed})
     except Exception as e:
         return jsonify({"error": f"{type(e).__name__}: {e}"})
 
@@ -1488,6 +1409,7 @@ def telegram_test():
 
 if not MOCK:
     alert_notifier.start(WATCH_FILE, _alert_prices)
+    backup.start(WATCH_FILE, app_path("backups"), alert_notifier.file_lock)   # 관심종목 하루 한 번 날짜별 백업 (최근 7개)
 
 
 if __name__ == "__main__":

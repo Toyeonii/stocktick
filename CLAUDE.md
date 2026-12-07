@@ -11,7 +11,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - 배포: Render(`render.yaml`), 비밀값은 `.env`(커밋 금지).
 
 ## 파일
-- `app.py` 라우트, `kis_client.py` KIS 호출·캐시, `mock_kis.py` 데모 데이터, `kb_client.py` KB증권 잔고, `upbit_client.py` 업비트 코인, `stock_master.py`·`us_stocks.py` 종목 목록
+- `app.py` 라우트, `kis_client.py` KIS 호출·캐시, `mock_kis.py` 데모 데이터, `kb_client.py` KB증권 잔고, `upbit_client.py` 업비트 코인, `stock_master.py`·`us_stocks.py` 종목 목록, `alert_notifier.py` 서버 가격 알림, `backup.py` 관심종목 백업, `tests/` 단위 테스트
 - `index.html` 화면 전체(CSS+JS 한 파일), `sw.js` PWA 캐시(화면이 안 바뀌면 캐시 의심)
 - `static/vendor/`에 차트 라이브러리(lightweight-charts)와 글꼴
 
@@ -36,6 +36,10 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - 관심종목 백업·복원: 그룹 `⋯` 메뉴 → `관심종목 백업`(`exportWatchlists`, `stocktick-watchlist-날짜.json` 다운로드, 보유 수량·평단·알림 값이 들어 있으니 남에게 보내지 말 것) / `관심종목 복원`(`#importFile`, `validWatchlists`로 서버 `_valid_watchlists`와 같은 기준 검사 후 확인창, 현재 목록을 통째로 교체하고 서버에도 저장).
 - API 키 만료 알림: `/api/key-expiry`가 만료 30일 안(또는 지난) 키만 돌려주면 화면 `checkKeyExpiry`가 하루 한 번(키마다 localStorage `stocktick_keyexp_*`) 토스트로 알림. KB는 `.env`에 `KB_KEY_EXPIRES`가 없어도 KB 키가 있으면 2027-12-04 기본, 업비트는 `UPBIT_KEY_EXPIRES`를 적어야 함(YYYY-MM-DD).
 - 전체 자산: `내 자산` 메뉴 → `전체 자산 (주식+코인 합산)`(`openAll`/`renderAll`, `#allModal`). `/api/kb-balance`와 `/api/upbit-balance`를 동시에 받아 총자산·매입금액·평가손익·비중을 합산하고, 한쪽이 실패하거나 키가 없으면 나머지만 합산하며 안내. 한국투자증권(펀드 등)은 제외.
+- 전체 자산 추이: KB·업비트를 둘 다 불러왔을 때만 `loadAssetTrend`가 `POST /api/asset-history`로 오늘 값(총자산·매입·손익)을 기록(하루 한 번, 마지막 값, `asset_history.json`, 데모는 `asset_history_demo.json`, git 제외). 기록이 2일 이상이면 창에 전일·7일·30일 대비와 작은 그래프. 기록은 창을 연 날만 쌓임.
+- 관심종목 자동 백업: `backup.py`가 서버를 켤 때와 6시간마다 `backups/watchlists-날짜.json`을 남기고 최근 7개만 유지(같은 날 내용이 같으면 건너뜀, 비었거나 깨진 파일은 백업 안 함, 화면 저장·서버 알림과 `file_lock` 공유). 복원은 파일을 `watchlists.json` 자리에 복사하거나 앱 `관심종목 복원`. 데모는 꺼짐.
+- 테스트: `python -m unittest discover -s tests -v` (`tests/test_core.py`: 서버 알림·백업·KB 계좌 합산). 이 로직을 고치면 돌려 볼 것.
+- 정리: 쓰지 않는 진단 주소(`multi-quote-debug`, `fx-debug`, `ws-raw-debug`, `stock-name-debug`, `rest-quote-debug`)는 2026-12-07 삭제. 남은 `*-debug`(12개)는 localhost 전용. `render.yaml`에 `STOCKTICK_PIN` 추가(Render를 쓴다면 대시보드에서 값 입력).
 
 ## 시장 시간표 (확인된 것)
 - KRX: 정규장 09:00~15:30 (동시호가 08:30~09:00, 15:20~15:30), 시간외 종가 15:40~16:00, 애프터마켓 16:00~20:00 (ETF·ETN 제외)
