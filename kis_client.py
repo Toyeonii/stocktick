@@ -1368,6 +1368,12 @@ def _fetch_overseas_price_raw(excd, symb):
                     {"AUTH": "", "EXCD": excd, "SYMB": symb})
 
 
+def _fetch_overseas_detail_raw(excd, symb):
+    """해외주식 현재가상세(HHDFS76200200): 시가·고가·저가·52주 등. 현재체결가에는 시·고·저가 없어서 보충용"""
+    return _kis_get("HHDFS76200200", "/uapi/overseas-price/v1/quotations/price-detail",
+                    {"AUTH": "", "EXCD": excd, "SYMB": symb})
+
+
 QQQ_CACHE = {"data": None, "fetched_at": 0.0}
 QQQ_TTL = 30
 
@@ -1454,6 +1460,16 @@ def get_us_quote(symb, hint=None):
             data = {"price": price, "change": _signed(o.get("diff"), sign), "rate": _signed(o.get("rate"), sign),
                     "open": _num(o.get("open")), "high": _num(o.get("high")), "low": _num(o.get("low")),
                     "volume": _num(o.get("tvol")), "sign": sign, "market": base, "session": session}
+            if not (data["open"] and data["high"] and data["low"]):
+                # 현재체결가(HHDFS00000300)는 시·고·저를 안 줘서(2026-12-07 주간거래 실측: null) 현재가상세(HHDFS76200200)에서 보충
+                try:
+                    _, db = _fetch_overseas_detail_raw(excd, symb)
+                    d = db.get("output") or {}
+                    if db.get("rt_cd") == "0":
+                        for k in ("open", "high", "low"):
+                            data[k] = data[k] or _num(d.get(k))
+                except Exception as e:
+                    print(f"[KIS REST] 미국 시·고·저 보충 실패 ({symb} {excd}): {type(e).__name__}: {e}", flush=True)
             US_EXCD_FOUND[symb] = base
             US_QUOTE_CACHE[symb] = {"data": data, "fetched_at": now}
             return data

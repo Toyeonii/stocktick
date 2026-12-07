@@ -89,7 +89,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - (실서버 장중) 국내 지수 시·고·저는 개장 후 값이 나오는지 (`/api/kr-indices`의 `detail`)
 - (실서버 장중) 08:30~08:50 동시호가 예상체결가가 실제로 나오는지
 - (실서버 16~20시) ETF·ETN 종목(예: KODEX 200)에 '종가' 태그가 뜨고 일반 종목은 '지연' 그대로인지
-- (집 PC 실서버) 미국: DIA 조회·"DIA" 태그(`/api/qqq-debug?symb=DIA&excd=AMS,NYS`), 미국 시세의 시·고·저 필드, 주간거래 코드(BAQ/BAY/BAA), 일봉 `HHDFS76240000` 응답
+- (집 PC 실서버) 미국: DIA 조회·"DIA" 태그(`/api/qqq-debug?symb=DIA&excd=AMS,NYS`), 미국 시세의 시·고·저(2026-12-07 실측: 현재체결가 HHDFS00000300는 시·고·저가 null → 현재가상세 HHDFS76200200으로 보충하게 고침, 보충이 실제로 값을 주는지 `Invoke-RestMethod "http://localhost:5000/api/quotes?codes=US.NVDA"`로 확인 필요), 주간거래 코드(BAQ/BAY/BAA), 일봉 `HHDFS76240000` 응답
 - (두 번째 계좌) `.env`에 `KB_APP_KEY_2`/`KB_APP_SECRET_2`/`KB_NAME_2` 넣고 `/api/kb-raw?acc=2`와 앱 합산 결과(삼성전자 수량·평단 합산, 현대차 표시)가 맞는지 — 합산 코드는 단위 테스트와 데모로만 확인됨
 - (집 PC) KB: `git pull` 후 `.env`에 KB 키, `/api/kb-raw`와 앱 "KB증권 계좌 불러오기" 동작, 집 IP·MAC 헤더가 통하는지, 호출 제한, 계좌번호 지정 방식(여러 계좌일 때)
 - 폰에서: 쓸기 감도, 헤더 카운트다운 글자 폭, KB 카드 창 모양(긴 종목명)
