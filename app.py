@@ -1132,6 +1132,15 @@ def fx():
         return jsonify({"error": f"환율 조회 실패: {e}"}), 502
 
 
+@app.route("/api/fx-jpy")
+def fx_jpy():
+    """원/100엔 (원/달러 ÷ 엔/달러 × 100 으로 계산)"""
+    try:
+        return jsonify(kis_client.get_fx_jpy())
+    except Exception as e:
+        return jsonify({"error": f"엔화 환율 조회 실패: {e}"}), 502
+
+
 @app.route("/api/program-debug")
 def program_debug():
     """[확인용] 프로그램매매 현황 후보 API를 조회해서 응답 구조 확인 (코스피 1 / 코스닥 4)"""

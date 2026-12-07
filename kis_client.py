@@ -1574,6 +1574,41 @@ def get_fx():
     return data
 
 
+JPY_CACHE = {"data": None, "fetched_at": 0.0}
+
+
+def get_fx_jpy():
+    """원/100엔 -> {price, change, rate, jpy(엔/달러), date}. KIS에는 원/엔 코드가 없어서(2026-12-07 실측: FX@JPY = 엔/달러)
+    원/달러 ÷ 엔/달러 × 100 으로 계산. 등락은 두 값의 전일 종가로 같은 식을 계산해 비교. 실패하면 직전 값 유지"""
+    now = time.time()
+    if JPY_CACHE["data"] and now - JPY_CACHE["fetched_at"] < FX_TTL:
+        return JPY_CACHE["data"]
+    try:
+        krw = get_fx()
+        end = today_kst()
+        start = (datetime.strptime(end, "%Y%m%d") - timedelta(days=10)).strftime("%Y%m%d")
+        status, body = _fetch_overseas_index_raw("FX@JPY", start, end, "D", "X")
+        o = body.get("output1") or {}
+        jpy = _num(o.get("ovrs_nmix_prpr"))
+        if body.get("rt_cd") != "0" or not jpy or not krw.get("price"):
+            raise RuntimeError(f"엔화 환율 없음 [{body.get('msg_cd')}] {body.get('msg1')}")
+        jch = _signed(o.get("ovrs_nmix_prdy_vrss"), o.get("prdy_vrss_sign")) or 0.0
+        price = krw["price"] / jpy * 100
+        prev_krw, prev_jpy = krw["price"] - (krw.get("change") or 0.0), jpy - jch
+        change = rate = 0.0
+        if prev_krw > 0 and prev_jpy > 0:
+            prev = prev_krw / prev_jpy * 100
+            change = price - prev
+            rate = change / prev * 100
+        data = {"price": round(price, 2), "change": round(change, 2), "rate": round(rate, 2), "jpy": jpy, "date": krw.get("date")}
+    except Exception:
+        if JPY_CACHE["data"]:
+            return JPY_CACHE["data"]
+        raise
+    JPY_CACHE.update(data=data, fetched_at=now)
+    return data
+
+
 # ---------- 미국 지수 ----------
 # 확인 결과: SPX/COMP/SOX는 output1에 현재가 요약이 오고, .DJI는 output1이 0이라 output2(일별)로 계산
 US_INDICES = [("dji", "다우", ".DJI"), ("spx", "S&P500", "SPX"), ("comp", "나스닥", "COMP"), ("sox", "필라델피아 반도체", "SOX")]

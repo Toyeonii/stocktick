@@ -184,6 +184,8 @@
   .qfx-row > .ucell { flex: 1 1 0; min-width: 0; margin-top: 0; }
   .qfx-row .qrow { flex-wrap: wrap; column-gap: 8px; }
   .qfx-row .pr, .qfx-row .rt { white-space: nowrap; }
+  .fxpair .qrow { column-gap: 6px; }   /* 원/달러·원/100엔 두 칸: 가격과 등락이 한 줄에 들어가게 (좁은 폰에서는 줄바꿈) */
+  .fxpair .rt { font-size: 10.5px; }
   .ucell.qqq { cursor: default; }
   .ucell.qqq .nm b { color: var(--text); font-weight: 700; }
   .ucell.qqq .ses { margin-left: 4px; font-size: 10.5px; color: var(--gold); }
@@ -1021,9 +1023,15 @@
       <div class="nm">나스닥100 <b>QQQ</b> <span class="ses" id="qqqSes"></span></div>
       <div class="qrow"><span class="pr" id="qqqPrice">-</span><span class="rt" id="qqqChg">-</span></div>
     </div>
+    </div>
+    <div class="qfx-row fxpair">
     <div class="ucell qqq num" id="fxCell" hidden title="원/달러 환율 (한국투자증권 제공 '원/달러(KMB)')">
       <div class="nm">원/달러 <b>USD</b></div>
       <div class="qrow"><span class="pr" id="fxPrice">-</span><span class="rt" id="fxChg">-</span></div>
+    </div>
+    <div class="ucell qqq num" id="jpyCell" hidden title="원/100엔 (원/달러 ÷ 엔/달러 × 100 으로 계산한 값)">
+      <div class="nm">원/100엔 <b>JPY</b></div>
+      <div class="qrow"><span class="pr" id="jpyPrice">-</span><span class="rt" id="jpyChg">-</span></div>
     </div>
     </div>
     <div class="usidx-note" id="usIdxNote"></div>
@@ -4750,8 +4758,26 @@ async function loadFx() {
     $("usIdx").hidden = false;
   } catch (e) { /* 없어도 나머지 동작에 지장 없음 */ }
 }
+// 원/100엔 (원/달러 ÷ 엔/달러로 계산, 1분마다)
+async function loadJpy() {
+  try {
+    const r = await fetch("/api/fx-jpy");
+    if (!r.ok) return;
+    const q = await r.json();
+    if (!q.price) return;
+    const d = dirOf(q.rate || 0);
+    $("jpyPrice").textContent = f2(q.price);
+    const ch = $("jpyChg");
+    ch.className = `rt ${d}`;
+    ch.textContent = `${d === "up" ? "▲" : d === "down" ? "▼" : ""}${Math.abs(q.change).toFixed(2)}(${fmtRate(q.rate)})`;
+    $("jpyCell").title = `원/100엔 (원/달러 ÷ 엔/달러 × 100 으로 계산한 값). 엔/달러 ${f2(q.jpy)}`;
+    $("jpyCell").hidden = false;
+  } catch (e) { /* 없어도 나머지 동작에 지장 없음 */ }
+}
 loadFx();
+loadJpy();
 setInterval(loadFx, 60000);
+setInterval(loadJpy, 60000);
 
 // ---------- 차트 | 오른쪽 탭 경계 끌어서 폭 조절 ----------
 (() => {
