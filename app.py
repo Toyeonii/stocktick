@@ -1116,7 +1116,8 @@ def fx_debug():
             rows = body.get("output2") if isinstance(body.get("output2"), list) else []
             o1 = body.get("output1") or {}
             out[c] = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": body.get("msg1"),
-                      "현재값": o1.get("ovrs_nmix_prpr"), "이름": o1.get("hts_kor_isnm"), "행수": len(rows), "최근행": rows[0] if rows else None}
+                      "현재값": o1.get("ovrs_nmix_prpr"), "전일대비": o1.get("ovrs_nmix_prdy_vrss"), "부호": o1.get("prdy_vrss_sign"), "등락률": o1.get("prdy_ctrt"),
+                      "이름": o1.get("hts_kor_isnm"), "행수": len(rows), "최근행들": rows[:4]}
         except Exception as e:
             out[c] = {"error": f"{type(e).__name__}: {e}"}
         time.sleep(0.3)
