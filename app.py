@@ -1099,6 +1099,30 @@ def us_indices():
         return jsonify({"error": f"미국 지수 조회 실패: {e}"}), 502
 
 
+@app.route("/api/fx-debug")
+def fx_debug():
+    """[확인용] 환율 후보 코드를 시도 (해외 기간별시세, 시장구분 X). 기본은 엔화 후보. 직접 시험: ?code=XXX&div=X
+    행수가 0보다 크고 최근행에 값이 있는 코드가 쓸 수 있는 코드 (원/달러는 FX@KRW)"""
+    from datetime import datetime, timedelta
+    end = kis_client.today_kst()
+    start = (datetime.strptime(end, "%Y%m%d") - timedelta(days=10)).strftime("%Y%m%d")
+    div = request.args.get("div", "X")
+    codes = [request.args["code"]] if request.args.get("code") else [
+        "FX@JPY", "FX@JY", "FX@JPYKRW", "FX@JPYKMB", "FX@JYKRW", "FX@100JPY", "FX@JPY100", "FX@KRWJPY", "FX@USDJPY", "FX@JPN"]
+    out = {"조회기간": f"{start}~{end}", "시장구분": div}
+    for c in codes:
+        try:
+            status, body = kis_client._fetch_overseas_index_raw(c, start, end, "D", div)
+            rows = body.get("output2") if isinstance(body.get("output2"), list) else []
+            o1 = body.get("output1") or {}
+            out[c] = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": body.get("msg1"),
+                      "현재값": o1.get("ovrs_nmix_prpr"), "이름": o1.get("hts_kor_isnm"), "행수": len(rows), "최근행": rows[0] if rows else None}
+        except Exception as e:
+            out[c] = {"error": f"{type(e).__name__}: {e}"}
+        time.sleep(0.3)
+    return jsonify(out)
+
+
 @app.route("/api/fx")
 def fx():
     """원/달러 환율"""
