@@ -38,6 +38,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - 전체 자산: `내 자산` 메뉴 → `전체 자산 (주식+코인 합산)`(`openAll`/`renderAll`, `#allModal`). `/api/kb-balance`와 `/api/upbit-balance`를 동시에 받아 총자산·매입금액·평가손익·비중을 합산하고, 한쪽이 실패하거나 키가 없으면 나머지만 합산하며 안내. 한국투자증권(펀드 등)은 제외.
 - 미국 종목 시·고·저: 현재체결가(HHDFS00000300)는 시·고·저가 null이라 현재가상세(HHDFS76200200)로 보충(`get_us_quote`). 2026-12-07 주간거래 시간에 집 PC에서 NVDA open/high/low 값이 오는 것 확인.
 - 전체 자산 추이: KB·업비트를 둘 다 불러왔을 때만 `loadAssetTrend`가 `POST /api/asset-history`로 오늘 값(총자산·매입·손익)을 기록(하루 한 번, 마지막 값, `asset_history.json`, 데모는 `asset_history_demo.json`, git 제외). 기록이 2일 이상이면 창에 전일·7일·30일 대비와 작은 그래프. 기록은 창을 연 날만 쌓임.
+- 목록 가운데 캔들 막대(`candleSvg`): 가운데=전일 종가, 몸통=시가~현재가, 가는 선=저가~고가, 막대 끝 눈금은 국내 ±30%(상·하한가)·코인 ±20%·미국 ±10%(넘으면 끝에 붙음). 막대 칸 폭 `--mid-w`: 폰(600px 이하) 주식 75px·코인 65px(380px 이하 코인 46px), PC 88px.
 - 관심종목 자동 백업: `backup.py`가 서버를 켤 때와 6시간마다 `backups/watchlists-날짜.json`을 남기고 최근 7개만 유지(같은 날 내용이 같으면 건너뜀, 비었거나 깨진 파일은 백업 안 함, 화면 저장·서버 알림과 `file_lock` 공유). 복원은 파일을 `watchlists.json` 자리에 복사하거나 앱 `관심종목 복원`. 데모는 꺼짐.
 - 테스트: `python -m unittest discover -s tests -v` (`tests/test_core.py`: 서버 알림·백업·KB 계좌 합산). 이 로직을 고치면 돌려 볼 것.
 - 정리: 쓰지 않는 진단 주소(`multi-quote-debug`, `fx-debug`, `ws-raw-debug`, `stock-name-debug`, `rest-quote-debug`)는 2026-12-07 삭제. 남은 `*-debug`(12개)는 localhost 전용. `render.yaml`에 `STOCKTICK_PIN` 추가(Render를 쓴다면 대시보드에서 값 입력).
