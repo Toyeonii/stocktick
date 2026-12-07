@@ -189,6 +189,9 @@
   .ucell.qqq { cursor: default; }
   .fxpair .ucell { cursor: pointer; border: 1px solid transparent; }   /* 환율 칸은 누르면 차트가 열림 */
   .fxpair .ucell:hover { border-color: var(--line); }
+  .fx-tip { position: absolute; z-index: 3; display: none; pointer-events: none; padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 1.45; white-space: nowrap; background: rgba(30, 36, 52, .95); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
+  .fx-tip .ft-d { color: var(--dim); font-size: 11px; }
+  .fx-tip .ft-v { font-size: 15px; font-weight: 700; color: var(--text); }
   .fx-stats { display: none; }
   .detail-body.fx-mode .fx-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 12px 0 4px; padding: 12px 4px; background: rgba(255,255,255,.04); border-radius: 12px; }
   .fx-stats > div { text-align: center; border-left: 1px solid var(--line); }
@@ -3146,7 +3149,29 @@ function ensureChart() {
     const bar = key ? chartState?.bars.find(b => b.time === key) : chartState?.bars.at(-1);
     renderOhlc(bar);
     renderMAInfo(bar?.time);
+    fxTip(param, key);
   });
+}
+// 환율 차트: 마우스(PC)를 올린 점 옆에 날짜·값·전일 대비를 띄움
+let fxTipEl = null;
+function fxTip(param, key) {
+  if (!fxTipEl) { fxTipEl = document.createElement("div"); fxTipEl.className = "fx-tip num"; chartBox.appendChild(fxTipEl); }
+  const bars = chartState && chartState.fx ? chartState.bars : null;
+  const i = bars && key ? bars.findIndex(b => b.time === key) : -1;
+  if (i < 0 || !param.point || !window.matchMedia("(hover: hover)").matches) { fxTipEl.style.display = "none"; return; }
+  const b = bars[i], prev = bars[i - 1], y = areaSeries.priceToCoordinate(b.close);
+  if (y === null) { fxTipEl.style.display = "none"; return; }
+  let diff = "";
+  if (prev) {
+    const d = b.close - prev.close, r = d / prev.close * 100, dir = dirOf(r);
+    diff = `<span class="${dir}">${dir === "up" ? "▲" : dir === "down" ? "▼" : ""}${Math.abs(d).toFixed(2)} (${fmtRate(r)})</span>`;
+  }
+  fxTipEl.innerHTML = `<div class="ft-d">${barLabel(b.time)}</div><div class="ft-v">${chartNum(b.close)}</div>${diff}`;
+  fxTipEl.style.display = "block";
+  const w = fxTipEl.offsetWidth, h = fxTipEl.offsetHeight, cw = chartBox.clientWidth, ch = chartBox.clientHeight;
+  const x = param.point.x;
+  fxTipEl.style.left = (x + 14 + w > cw - 60 ? x - 14 - w : x + 14) + "px";   // 오른쪽 끝이면 왼쪽으로
+  fxTipEl.style.top = Math.max(4, Math.min(y - h / 2, ch - h - 24)) + "px";
 }
 // 데이터 양 끝에 '화면 폭의 EDGE_PAD 비율'만큼 여백을 두고, 그 바깥으로는 끌려가지 않게 함
 const EDGE_PAD = 0.03;
