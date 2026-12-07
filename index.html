@@ -221,6 +221,7 @@
     border: 1px dashed var(--line); background: none; color: var(--dim); font-size: 16px; line-height: 1;
   }
   .gbtn:hover { color: var(--text); border-color: var(--dim); }
+  .gbtn.gdrop { border-style: solid; font-size: 13px; }   /* 그룹 목록 펼치기 (칩 줄 맨 앞) */
   .gbtn.gsrc { width: auto; padding: 0 8px; border-style: solid; font-size: 11px; font-weight: 800; letter-spacing: .03em; }   /* 목록 가격 기준 KRX/NXT */
   .gbtn.gsrc.nxt { color: var(--gold); border-color: var(--gold); }
   .gbtn.gasset { width: auto; padding: 0 9px; border-style: solid; font-size: 11.5px; font-weight: 700; white-space: nowrap; }   /* 내 주식·내 코인 메뉴 */
@@ -1028,6 +1029,7 @@
     </div>
   </div>
   <div class="groups" id="groups">
+    <button class="gbtn gdrop" id="gDrop" type="button" title="그룹 목록에서 고르기" aria-label="그룹 목록" aria-haspopup="dialog">▾</button>
     <div class="glist" id="gList"></div>
     <button class="gbtn gsort" id="sortBtn" type="button" title="목록 정렬" aria-label="목록 정렬"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg></button>
     <button class="gbtn gsrc" id="srcBtn" type="button" title="목록 가격 기준: KRX / NXT" aria-label="목록 가격 기준 바꾸기">KRX</button>
@@ -1043,6 +1045,16 @@
         <div id="sortOpts"></div>
       </div>
       <button class="sheet-cancel" id="sortCancel" type="button">취소</button>
+    </div>
+  </div>
+  <div class="sheet-back" id="groupSheet" hidden>
+    <div class="sheet" role="dialog" aria-label="그룹 선택">
+      <div class="sheet-card">
+        <div class="sheet-title">그룹 선택</div>
+        <div class="sheet-sub">누르면 그 그룹으로 이동해요</div>
+        <div id="groupOpts" style="max-height:min(52vh,420px);overflow-y:auto"></div>
+      </div>
+      <button class="sheet-cancel" id="groupCancel" type="button">닫기</button>
     </div>
   </div>
   <div class="list-head" id="listHead"><span id="groupName">관심종목</span> <span class="count num" id="count"></span></div>
@@ -1591,6 +1603,26 @@ function renderGroups() {
   }
   $("groupName").textContent = gstate.groups[gstate.active].name;
 }
+// ▾ 버튼: 전체 그룹을 목록(시트)으로 펼쳐 한 번에 고름. 칩 줄은 그대로 두고 보조로만 씀
+function openGroupSheet() {
+  closeGroupMenu();
+  $("groupOpts").innerHTML = gstate.groups.map((g, i) =>
+    `<button type="button" class="sheet-opt${i === gstate.active ? " on" : ""}" data-g="${i}">${esc(g.name)}<span class="sk">${i === gstate.active ? "✓ " : ""}${g.items.length}종목</span></button>`
+  ).join("");
+  $("groupSheet").hidden = false;
+  $("groupOpts").querySelector(".sheet-opt.on")?.scrollIntoView({ block: "center" });
+}
+function closeGroupSheet() { $("groupSheet").hidden = true; }
+$("gDrop").addEventListener("click", openGroupSheet);
+$("groupCancel").addEventListener("click", closeGroupSheet);
+$("groupSheet").addEventListener("click", e => {
+  if (e.target.id === "groupSheet") { closeGroupSheet(); return; }
+  const b = e.target.closest(".sheet-opt");
+  if (!b) return;
+  closeGroupSheet();
+  switchGroup(Number(b.dataset.g));
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("groupSheet").hidden) closeGroupSheet(); });
 // PC: 그룹 줄 위에서 마우스 휠을 돌리면 옆으로 움직임 (줄이 넘칠 때만. 터치패드 좌우 스크롤은 그대로)
 $("gList").addEventListener("wheel", e => {
   const el = e.currentTarget;
