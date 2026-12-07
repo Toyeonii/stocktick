@@ -1908,7 +1908,7 @@ function renderList() {
       </div></div>
       <div class="r-spark-box">
         <div class="r-spark" id="spark-${item.code}" title="최근 1개월 종가"></div>
-        <div class="r-cndl" id="cndl-${item.code}" title="전일 종가를 가운데로, 위로 오른쪽(상승)·아래로 왼쪽(하락). 막대 끝이 ±30%(상·하한가)예요"></div>
+        <div class="r-cndl" id="cndl-${item.code}" title="전일 종가를 가운데로, 위로 오른쪽(상승)·아래로 왼쪽(하락). 막대 끝이 ±10%예요(그 이상은 끝에 붙어 보여요)"></div>
         <div class="r-vol num" id="vol-${item.code}" title="거래량"></div>
       </div>
       <div class="r-quote">
@@ -2105,11 +2105,11 @@ const mkLetter = m => ({ KOSPI: "K", KOSDAQ: "Q", KONEX: "N" })[String(m || "").
 const fmtVol = v => v == null || isNaN(v) ? "" : v >= 1e7 ? `${Math.round(v / 1000).toLocaleString("en-US")}K` : Math.round(v).toLocaleString("en-US");
 const pnlDir = n => n > 0 ? "up" : n < 0 ? "down" : "flat";
 const fmtKrw = n => Math.round(Math.abs(n)).toLocaleString("en-US");
-// 가운데 선 = 전일 종가, 오른쪽 = 상승, 왼쪽 = 하락, 끝은 ±30%(상·하한가). 몸통 = 시가~현재가, 가는 선 = 저가~고가
+// 가운데 선 = 전일 종가, 오른쪽 = 상승, 왼쪽 = 하락, 끝은 ±10%(넘으면 끝에 붙음). 몸통 = 시가~현재가, 가는 선 = 저가~고가
 function candleSvg(d) {
   const W = 84, H = 26, T = 15, y0 = (H - T) / 2, mid = W / 2, half = mid - 3, base = d.price - d.change;   // 세로는 CSS 높이(26px)와 1:1
   if (!(base > 0)) return "";
-  const X = v => Math.max(2, Math.min(W - 2, mid + ((v / base - 1) / 0.30) * half)).toFixed(1);
+  const X = v => Math.max(2, Math.min(W - 2, mid + ((v / base - 1) / 0.10) * half)).toFixed(1);
   const col = d.change > 0 ? "var(--up)" : d.change < 0 ? "var(--down)" : "var(--dim)";
   let s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="${y0}" width="${W}" height="${T}" style="fill:rgba(140,150,175,.24)"/>`;   // 회색 바탕 막대
   if (d.high > 0 && d.low > 0 && d.high >= d.low) s += `<line x1="${X(d.low)}" y1="${H / 2}" x2="${X(d.high)}" y2="${H / 2}" style="stroke:${col};stroke-width:1.3" vector-effect="non-scaling-stroke"/>`;   // 저가~고가
