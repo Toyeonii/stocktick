@@ -1032,6 +1032,10 @@
       <div class="nm">나스닥100 <b>QQQ</b> <span class="ses" id="qqqSes"></span></div>
       <div class="qrow"><span class="pr" id="qqqPrice">-</span><span class="rt" id="qqqChg">-</span></div>
     </div>
+    <div class="ucell qqq num" id="vixCell" hidden title="VIX 공포지수 (오르면 시장 불안). 한국투자증권에서 조회되면 표시돼요">
+      <div class="nm">공포지수 <b>VIX</b></div>
+      <div class="qrow"><span class="pr" id="vixPrice">-</span><span class="rt" id="vixChg">-</span></div>
+    </div>
     </div>
     <div class="qfx-row fxpair">
     <div class="ucell qqq num" id="fxCell" hidden title="원/달러 환율 (한국투자증권 제공 '원/달러(KMB)')">
@@ -4782,6 +4786,22 @@ async function loadQqq() {
 }
 loadQqq();
 setInterval(loadQqq, 60000);
+// VIX 공포지수 (1분마다, 조회가 안 되면 칸을 숨겨 둠 -> QQQ가 다시 한 줄을 다 씀)
+async function loadVix() {
+  try {
+    const r = await fetch("/api/vix");
+    if (!r.ok) { $("vixCell").hidden = true; return; }
+    const q = await r.json(), d = dirOf(q.rate || 0);
+    $("vixPrice").textContent = f2(q.price);
+    const ch = $("vixChg");
+    ch.className = `rt ${d}`;
+    ch.textContent = `${d === "up" ? "▲" : d === "down" ? "▼" : ""}${Math.abs(q.change).toFixed(2)}(${fmtRate(q.rate)})`;
+    $("vixCell").hidden = false;
+    $("usIdx").hidden = false;
+  } catch (e) { $("vixCell").hidden = true; }
+}
+loadVix();
+setInterval(loadVix, 60000);
 // ---------- 환율 차트 (원/달러·원/100엔 칸을 누르면): 네이버처럼 선 그래프, 선택 기간의 최고·최저 표시 ----------
 const FX_LABEL = { usd: "원/달러", jpy: "원/100엔" };
 let fxData = { usd: null, jpy: null };   // 마지막으로 받은 환율 시세 {price, change, rate}

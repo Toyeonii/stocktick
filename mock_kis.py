@@ -625,6 +625,12 @@ def get_fx_jpy():
     return {"price": round(price, 2), "change": round(price - prev, 2), "rate": round((price - prev) / prev * 100, 2), "jpy": w.price, "date": krw["date"]}
 
 
+def get_vix():
+    w = _walk("VIX", lambda: _Walk("VIX", 16.8, lambda v: 0.01, anchor_rng=0.08, sigma=0.0003, clamp=0.3))
+    change = round(w.price - w.base, 2)
+    return {"price": w.price, "change": change, "rate": round(change / w.base * 100, 2), "date": _compact(today_date()), "code": "VIX"}
+
+
 _FLOW = {}
 
 
@@ -757,7 +763,7 @@ def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
                  "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
-                 "get_index_history", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_fx_history", "get_market_investor", "get_program_trade",
+                 "get_index_history", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])
     kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)

@@ -1151,6 +1151,35 @@ def fx():
         return jsonify({"error": f"환율 조회 실패: {e}"}), 502
 
 
+@app.route("/api/vix")
+def vix():
+    """VIX(공포지수): KIS 해외지수 코드 후보를 시도. 안 되면 502 (화면은 칸을 숨김)"""
+    try:
+        return jsonify(kis_client.get_vix())
+    except Exception as e:
+        return jsonify({"error": f"VIX 조회 실패: {e}"}), 502
+
+
+@app.route("/api/vix-debug")
+def vix_debug():
+    """[확인용] VIX 후보 코드(?code=로 직접 지정 가능)를 해외지수 기간별시세로 조회해 응답 확인"""
+    from datetime import datetime, timedelta
+    codes = [c.strip() for c in request.args.get("code", "").split(",") if c.strip()] or ["VIX", ".VIX", "VIX.X", "VIX.CBOE", "$VIX"]
+    today = kis_client.today_kst()
+    start = (datetime.strptime(today, "%Y%m%d") - timedelta(days=10)).strftime("%Y%m%d")
+    out = {}
+    for code in codes:
+        try:
+            status, body = kis_client._fetch_overseas_index_raw(code, start, today)
+            rows = body.get("output2") if isinstance(body.get("output2"), list) else []
+            out[code] = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": body.get("msg1"), "output1": body.get("output1"),
+                         "행수": len(rows), "최근행": rows[:2]}
+        except Exception as e:
+            out[code] = {"error": f"{type(e).__name__}: {e}"}
+        time.sleep(0.3)
+    return jsonify(out)
+
+
 @app.route("/api/fx-jpy")
 def fx_jpy():
     """원/100엔 (원/달러 ÷ 엔/달러 × 100 으로 계산)"""

@@ -1717,6 +1717,55 @@ def get_us_indices():
     return result
 
 
+# ---------- VIX(공포지수) ----------
+# KIS 해외지수 코드가 확인되지 않아 후보를 차례로 시도하고, 되는 코드를 맨 앞으로 올려 기억 (전부 실패하면 10분간 다시 시도 안 함)
+VIX_CODES = ["VIX", ".VIX", "VIX.X"]
+VIX_CACHE = {"data": None, "fetched_at": 0.0, "fail_at": 0.0}
+
+
+def _index_summary(code):
+    """해외지수 한 개의 현재값·전일대비·등락률. 값이 없으면 None"""
+    end = today_kst()
+    start = (datetime.strptime(end, "%Y%m%d") - timedelta(days=25)).strftime("%Y%m%d")
+    status, body = _fetch_overseas_index_raw(code, start, end)
+    rows = body.get("output2") if isinstance(body.get("output2"), list) else []
+    rows = [r for r in rows if _num(r.get("ovrs_nmix_prpr"))]
+    rows.sort(key=lambda r: r.get("stck_bsop_date", ""))
+    o1 = body.get("output1") or {}
+    if _num(o1.get("ovrs_nmix_prpr")):
+        price, change, rate = _num(o1.get("ovrs_nmix_prpr")), _num(o1.get("ovrs_nmix_prdy_vrss")), _num(o1.get("prdy_ctrt"))
+    elif len(rows) >= 2:
+        price, before = _num(rows[-1]["ovrs_nmix_prpr"]), _num(rows[-2]["ovrs_nmix_prpr"])
+        change, rate = round(price - before, 2), round((price - before) / before * 100, 2)
+    else:
+        return None
+    return {"price": price, "change": change, "rate": rate, "date": rows[-1]["stck_bsop_date"] if rows else None, "code": code}
+
+
+def get_vix():
+    now = time.time()
+    if VIX_CACHE["data"] and now - VIX_CACHE["fetched_at"] < 60:
+        return VIX_CACHE["data"]
+    if not VIX_CACHE["data"] and now - VIX_CACHE["fail_at"] < 600:
+        raise ValueError("VIX 코드를 찾지 못했어요 (10분 뒤 다시 시도)")
+    for code in list(VIX_CODES):
+        try:
+            data = _index_summary(code)
+        except Exception as e:
+            print(f"[KIS REST] VIX 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+            data = None
+        if data:
+            if VIX_CODES[0] != code:
+                VIX_CODES.remove(code); VIX_CODES.insert(0, code)
+            VIX_CACHE.update(data=data, fetched_at=now)
+            return data
+        time.sleep(0.2)
+    VIX_CACHE["fail_at"] = now
+    if VIX_CACHE["data"]:
+        return VIX_CACHE["data"]   # 이번에 실패하면 직전 값 유지
+    raise ValueError("VIX 코드를 찾지 못했어요")
+
+
 DIA_EXCD = ["AMS", "NYS"]   # DIA는 NYSE Arca 상장이라 KIS에서 AMS일 가능성이 높음. 되는 쪽을 앞으로 올려 기억
 
 
