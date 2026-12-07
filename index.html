@@ -189,6 +189,12 @@
   .ucell.qqq { cursor: default; }
   .fxpair .ucell { cursor: pointer; border: 1px solid transparent; }   /* 환율 칸은 누르면 차트가 열림 */
   .fxpair .ucell:hover { border-color: var(--line); }
+  .fx-stats { display: none; }
+  .detail-body.fx-mode .fx-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 12px 0 4px; padding: 12px 4px; background: rgba(255,255,255,.04); border-radius: 12px; }
+  .fx-stats > div { text-align: center; border-left: 1px solid var(--line); }
+  .fx-stats > div:first-child { border-left: 0; }
+  .fx-stats .fs-l { font-size: 11.5px; color: var(--dim); margin-bottom: 4px; }
+  .fx-stats .fs-v { font-size: 15px; font-weight: 700; }
   .detail-body.fx-mode #maSeg { display: none; }   /* 환율 상세: 이동평균 버튼 없음 */
   .ucell.qqq .nm b { color: var(--text); font-weight: 700; }
   .ucell.qqq .ses { margin-left: 4px; font-size: 10.5px; color: var(--gold); }
@@ -1293,6 +1299,7 @@
           <div class="ohlc num" id="ohlcInfo"></div>
           <div class="ma-info num" id="maInfo"></div>
           <div class="chart-box" id="chartBox"><div class="chart-msg" id="chartMsg"></div></div>
+          <div class="fx-stats num" id="fxStats"></div>
 
           <div class="info-grid num">
           <section class="info-sec">
@@ -4772,6 +4779,25 @@ function markFxExtremes(bars) {   // 화면에 보이는 기간의 최고·최�
   const list = hi.time === lo.time ? [mk(hi, "aboveBar", "최고")] : [mk(hi, "aboveBar", "최고"), mk(lo, "belowBar", "최저")];
   areaSeries.setMarkers(list.sort((a, b) => (a.time < b.time ? -1 : 1)));
 }
+// 1개월·3개월·1년 변동률: 1년 넘게 일봉을 따로 받아 현재값과 그 시점 종가를 비교
+let fxStatReq = 0;
+async function loadFxStats(key) {
+  const req = ++fxStatReq, box = $("fxStats");
+  box.innerHTML = "";
+  try {
+    const res = await fetch(`/api/fx-history?key=${key}&start=${ymd(kstDate(13))}&end=${ymd(kstDate())}&period=D`);
+    const data = await res.json();
+    if (req !== fxStatReq || !res.ok || !data.bars || !data.bars.length) return;
+    const bars = data.bars, now = fxData[key] ? fxData[key].price : bars.at(-1).close;
+    const cell = (label, months) => {
+      const t = kstDate(months), past = [...bars].reverse().find(b => b.time <= t);   // 그날 이전 가장 가까운 종가
+      if (!past || bars[0].time > t) return `<div><div class="fs-l">${label}</div><div class="fs-v">-</div></div>`;
+      const r = (now - past.close) / past.close * 100, d = dirOf(r);
+      return `<div><div class="fs-l">${label}</div><div class="fs-v ${d}">${d === "up" ? "▲" : d === "down" ? "▼" : ""} ${Math.abs(r).toFixed(2)}%</div></div>`;
+    };
+    box.innerHTML = cell("1개월 변동률", 1) + cell("3개월 변동률", 3) + cell("1년 변동률", 12);
+  } catch (e) { console.error("fx stats failed", e); }
+}
 function renderFxQuote(q) {
   $("dPrice").textContent = f2(q.price);
   const d = dirOf(q.rate || 0), ch = $("dChange");
@@ -4805,6 +4831,7 @@ function openFxChart(key) {
   candleSeries.setData([]); volSeries.setData([]); areaSeries.setData([]); areaSeries.setMarkers([]); renderOhlc(null); renderMAInfo(null);
   MA_DEFS.forEach(({ n }) => { maSeries[n].setData([]); maValues[n] = new Map(); });
   loadHistory();
+  loadFxStats(key);
 }
 // 환율 시세가 올 때마다: 열려 있는 환율 차트의 헤더와 마지막 점을 현재값으로
 function fxOnQuote(key, q) {
