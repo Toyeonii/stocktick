@@ -1509,13 +1509,18 @@ async function syncFromServer() {
 // 목록이 화면 밖으로 나가거나 두 목록이 따로 보이지 않고(분리 없음), 쓰는 도중에는 목록을 다시 그리지 않음(폰에서 끊기지 않게).
 // 그룹 막대 아래 목록 영역에서 시작한 가로 쓸기만 (그룹 막대·검색창·시장 현황은 자체 스크롤이 있어서 제외). 끝 그룹에서는 아주 조금만 움직이고 멈춤
 (function () {
-  const side = document.querySelector(".side"), ul = $("list");
+  const side = document.querySelector(".side"), ul = $("list"), box = ul.parentElement;
   const MOVE = 40;   // 목록이 움직이는 최대 거리(px)
   let sx = 0, sy = 0, st = 0, on = false, lock = null, busy = false, wd = null;
   const canGo = dx => { const n = gstate.active + (dx < 0 ? 1 : -1); return n >= 0 && n < gstate.groups.length; };
   const clearWd = () => { clearTimeout(wd); wd = null; };
   const dirty = () => ul.style.opacity || ul.style.transform;
+  // 가로로 쓰는 동안은 목록이 위아래로 스크롤되지 않게 고정(좌우로만 움직이도록). 끝나면 풀어 줌
+  let frozen = false, frozenTop = 0;
+  const freeze = () => { if (frozen) return; frozen = true; frozenTop = box.scrollTop; box.style.overflowY = "hidden"; };
+  const thaw = () => { if (!frozen) return; frozen = false; box.style.overflowY = ""; box.scrollTop = frozenTop; };
   const show = anim => {   // 제자리로, 다시 밝게 (anim=true면 부드럽게)
+    thaw();
     ul.style.transition = anim ? "opacity .18s ease-out, transform .18s ease-out" : "none"; ul.style.opacity = ""; ul.style.transform = "";
     if (anim) setTimeout(() => { ul.style.transition = ""; }, 200);
   };
@@ -1541,12 +1546,14 @@ async function syncFromServer() {
       else return;
     }
     if (lock !== "h") return;
+    if (e.cancelable) e.preventDefault();   // 폰이 위아래로 스크롤하지 못하게
+    freeze(); box.scrollTop = frozenTop;
     clearWd(); wd = setTimeout(abort, 2500);
     const k = Math.min(Math.abs(dx) / 150, 1), go = canGo(dx);   // 150px 쓸면 가장 어둡고 가장 많이 움직임
     ul.style.transition = "none";
     ul.style.opacity = String(1 - k * (go ? 0.7 : 0.15));   // 끝 그룹 쪽으로는 거의 안 어두워짐(안 넘어간다는 느낌)
     ul.style.transform = `translateX(${Math.sign(dx) * k * MOVE * (go ? 1 : 0.25)}px)`;
-  }, { passive: true });
+  }, { passive: false });
   side.addEventListener("touchcancel", () => { clearWd(); if (on && lock === "h") show(true); on = false; lock = null; }, { passive: true });
   side.addEventListener("touchend", e => {
     clearWd();
@@ -1557,6 +1564,7 @@ async function syncFromServer() {
     const go = canGo(dx) && (Math.abs(dx) >= 90 || (Math.abs(dx) >= 35 && Math.abs(dx) / Math.max(dt, 1) > 0.5));   // 길게 끌었거나 빠르게 튕겼을 때
     if (!go) { show(true); return; }
     busy = true;
+    thaw();
     const sign = dx < 0 ? -1 : 1;
     ul.style.transition = "opacity .12s ease-in, transform .12s ease-in"; ul.style.opacity = "0"; ul.style.transform = `translateX(${sign * MOVE}px)`;   // 쓴 방향으로 조금 더 밀리며 완전히 어두워진 뒤
     setTimeout(() => {
