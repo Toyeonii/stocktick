@@ -3974,6 +3974,7 @@ async function loadHistory() {
   if (!chartState) return;
   if (chartState.period === "d1") return loadDay1();
   baseSeries.applyOptions({ visible: false }); baseSeries.setData([]);   // '1일'에서 돌아온 경우 정리
+  baseSeries.setMarkers([]); candleSeries.setMarkers([]);
   if (d1Line) { d1LineOwner.removePriceLine(d1Line); d1Line = null; }
   chart.applyOptions({ handleScroll: true, handleScale: true });
   const intra = isIntra(chartState.period);   // 분·시간봉: 기간 대신 최근 봉 N개
@@ -4113,7 +4114,16 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
     d1LineOwner = baseSeries;
   }
   d1Line = d1LineOwner.createPriceLine({ price: chartState.prevClose, color: "#8a93a8", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: "전일" });
-  chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: grid.length - 0.5 });
+  // 오늘의 최고·최저 표시: 선은 종가 기준, 캔들은 고가·저가 기준 (같은 값이 여럿이면 가장 이른 봉)
+  const hiB = bars.reduce((m, b) => ((candle ? b.high : b.close) > (candle ? m.high : m.close) ? b : m), bars[0]);
+  const loB = bars.reduce((m, b) => ((candle ? b.low : b.close) < (candle ? m.low : m.close) ? b : m), bars[0]);
+  const mk = (b, pos, label, v) => ({ time: b.time, position: pos, color: "#8f9bb3", shape: "circle", size: 0.6, text: `${label} ${chartNum(v)}` });
+  const marks = hiB.time === loB.time ? [] : [mk(hiB, "aboveBar", "최고", candle ? hiB.high : hiB.close), mk(loB, "belowBar", "최저", candle ? loB.low : loB.close)];
+  marks.sort((x, y) => x.time - y.time);
+  baseSeries.setMarkers(candle ? [] : marks); candleSeries.setMarkers(candle ? marks : []);
+  // 최고·최저가 맨 앞·뒤 봉이면 글자가 잘리므로 그쪽에만 빈 칸을 조금 더 둠
+  const gi = t => grid.indexOf(t), nearL = marks.some(m => gi(m.time) < 6), nearR = marks.some(m => gi(m.time) > grid.length - 7);
+  chart.timeScale().setVisibleLogicalRange({ from: nearL ? -9 : -0.5, to: grid.length - 0.5 + (nearR ? 9 : 0) });
   renderOhlc(bars.at(-1));
 }
 
