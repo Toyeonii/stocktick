@@ -477,6 +477,7 @@
     .list.broker { --mid-w: 66px; --px-w: 100px; }
     .list.broker .hd { gap: 5px; font-size: 11.5px; }
   }
+  @container (max-width: 420px) { .list.broker { --mid-w: 68px; } }   /* 폰(약 396px)에서 주식 막대를 좁혀 보유 줄 금액이 안 잘리게 */
   .list.broker .row.coin { --mid-w: 60px; }   /* 코인 행만 막대 칸을 좁혀서 보유 줄(수량·수익률·평가손익)이 안 잘리게 */
   @container (max-width: 380px) { .list.broker .row.coin { --mid-w: 46px; } }
   @container (max-width: 345px) {   /* 목록을 많이 좁히면(PC에서 끌어서 줄인 경우 등) 막대·거래량 칸을 접고 이름·보유·가격만 */
