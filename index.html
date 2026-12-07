@@ -3947,7 +3947,18 @@ async function loadHistory() {
     const fromIdx = intra ? Math.max(0, data.bars.length - 110) : data.bars.findIndex(b => b.time >= startInput.value);   // 분·시간봉은 최근 110봉을 보여줌
     const lastIdx = data.bars.length - 1;
     const pad = Math.max(lastIdx - fromIdx, 1) * EDGE_PAD / (1 - 2 * EDGE_PAD);
-    chart.timeScale().setVisibleLogicalRange({ from: fromIdx - pad, to: lastIdx + (fx ? Math.max(pad * 4, (lastIdx - fromIdx) * 0.2) : pad) });   // 환율은 오른쪽을 더 비워 "최저 …" 글자가 안 잘리게
+    let padR = pad;
+    if (fx) {   // 환율: 최고·최저 글자(점 가운데 정렬)가 오른쪽 끝에서 안 잘리게, 필요한 만큼만 오른쪽을 비움
+      const vis = data.bars.slice(Math.max(fromIdx, 0)), N = Math.max(vis.length - 1, 1);
+      const plotW = Math.max($("chartBox").clientWidth - 70, 200);
+      let need = pad;
+      [vis.reduce((a, b) => (b.close > a.close ? b : a)), vis.reduce((a, b) => (b.close < a.close ? b : a))].forEach(b => {
+        const k = vis.length - 1 - vis.indexOf(b), h = ((`최저 ${chartNum(b.close)}`.length * 7.5) / 2 + 8) / plotW;
+        need = Math.max(need, (h * N - k) / (1 - h));
+      });
+      padR = need;
+    }
+    chart.timeScale().setVisibleLogicalRange({ from: fromIdx - pad, to: lastIdx + padR });
     renderOhlc(data.bars.at(-1));
     renderMAInfo(data.bars.at(-1).time);
     markFxExtremes(fx ? data.bars.slice(Math.max(fromIdx, 0)) : []);
