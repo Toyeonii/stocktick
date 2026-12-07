@@ -3931,6 +3931,7 @@ async function loadHistory() {
 
     chartState.bars = data.bars;
     chartState.includesToday = intra || end >= ymd(kstDate());
+    if (chartState.fx && chartState.includesToday && fxData[code]) fxApplyLive(data.bars, fxData[code], period);   // 최고·최저·여백 계산 전에 현재 시세를 마지막 점에 반영
     chart.timeScale().applyOptions({ timeVisible: intra, secondsVisible: false });   // 분·시간봉만 시각 눈금
     // 라이브러리가 넘겨받은 객체의 time을 변형하므로 원본(chartState.bars)은 보존하고 복사본을 넘김
     const fx = !!chartState.fx;   // 환율: 캔들·거래량·이평 대신 종가 선 그래프
@@ -3962,7 +3963,8 @@ async function loadHistory() {
     chart.timeScale().setVisibleLogicalRange({ from: fromIdx - pad, to: lastIdx + padR });
     renderOhlc(data.bars.at(-1));
     renderMAInfo(data.bars.at(-1).time);
-    markFxExtremes(fx ? data.bars.slice(Math.max(fromIdx, 0)) : []);
+    chartState.fxFrom = Math.max(fromIdx, 0);
+    markFxExtremes(fx ? data.bars.slice(chartState.fxFrom) : []);
     if (fx && fxData[code]) fxOnQuote(code, fxData[code]);   // 일봉의 오늘 값 대신 위 헤더와 같은 현재 시세로 맞춤
     showChartMsg("");
     if (lastQuotes[code]) { if (chartState.coin) updateCoinBar(lastQuotes[code]); else updateLiveBar(lastQuotes[code]); }
@@ -4850,14 +4852,20 @@ function fxOnQuote(key, q) {
   fxData[key] = q;
   if (!chartState || !chartState.fx || chartState.code !== key) return;
   renderFxQuote(q);
-  const bars = chartState.bars, last = bars.at(-1);
-  if (!chartState.includesToday || !last) return;
-  const today = kstDate();
-  const bar = { time: last.time, open: q.price, high: q.price, low: q.price, close: q.price, volume: 0 };
-  if (chartState.period === "D" && last.time !== today) { bar.time = today; bars.push(bar); }
-  else bars[bars.length - 1] = bar;
+  const bars = chartState.bars;
+  if (!chartState.includesToday || !bars.length) return;
+  const bar = fxApplyLive(bars, q, chartState.period);
   areaSeries.update({ time: bar.time, value: bar.close });
+  markFxExtremes(bars.slice(chartState.fxFrom || 0));   // 현재값이 새 최고·최저면 표시도 따라가게
   if (!hoverTime) renderOhlc(bar);
+}
+// 마지막 점을 현재 시세로 (일봉이고 오늘 봉이 아직 없으면 새로 추가)
+function fxApplyLive(bars, q, period) {
+  const last = bars.at(-1), today = kstDate();
+  const bar = { time: last.time, open: q.price, high: q.price, low: q.price, close: q.price, volume: 0 };
+  if (period === "D" && last.time !== today) { bar.time = today; bars.push(bar); }
+  else bars[bars.length - 1] = bar;
+  return bar;
 }
 $("fxCell").addEventListener("click", () => openFxChart("usd"));
 $("jpyCell").addEventListener("click", () => openFxChart("jpy"));
