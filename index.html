@@ -4630,9 +4630,10 @@ function fitIdxInfo() {
   const box = $("idxInfo");
   box.classList.remove("fit1", "fit2", "fit3", "fit4", "fit5");
   if (box.hidden || !$("detailBody").classList.contains("kr-index")) return;
+  box.classList.add("fit1", "fit2");   // 기본 크기를 모든 기간에서 같게(1일↔일 전환 때 글자·간격이 달라 보이지 않게). 3단계부터만 모자랄 때 줄임
   const host = isWide() ? document.querySelector(".chart-col") : detailScrollEl;
   const over = () => box.getBoundingClientRect().bottom > host.getBoundingClientRect().bottom - 10;
-  for (let n = 1; n <= 5 && over(); n++) box.classList.add("fit" + n);
+  for (let n = 3; n <= 5 && over(); n++) box.classList.add("fit" + n);
 }
 function fitIdxSoon() { requestAnimationFrame(fitIdxInfo); }
 new ResizeObserver(fitIdxSoon).observe(detailScrollEl);
