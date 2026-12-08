@@ -1072,10 +1072,16 @@
   @media (max-width: 899px) { .detail-body.kr-index.d1 .chart-col .chart-box { height: clamp(180px, calc(100vh - 574px), 480px); } }
   @media (min-width: 900px) { .detail-body.kr-index .chart-col .chart-box { height: clamp(240px, calc(100vh - 470px), 560px); } }
   /* 미국 지수: 아래 지수 정보(시·고·저, 변동률, 52주)가 스크롤 없이 보이게 차트를 낮춤 */
-  .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(190px, calc(var(--app-h) * .92 - 495px), 420px); min-height: 190px; }
+  .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(190px, calc(var(--app-h) * .92 - 480px), 420px); min-height: 190px; }
   @media (min-width: 900px) { .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(220px, calc(100vh - 600px), 520px); } }
-  /* 날짜(조회) 줄을 열면 그 높이만큼 차트를 더 줄여 아래 정보가 잘리지 않게 */
-  .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode):has(.ctrl-row.dates-open) .chart-col .chart-box { height: clamp(130px, calc(var(--app-h) * .92 - 595px), 420px); min-height: 130px; }
+  /* 날짜(조회) 줄을 열어도 차트 높이는 그대로 두고, 대신 아래 지수 정보를 촘촘하게 줄임 */
+  .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us { padding: 6px 14px 2px; margin-top: 6px; }
+  .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us h4 { display: none; }
+  .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us .mkt-row { margin-top: 4px; }
+  .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us .mkt-row .k { font-size: 10.5px; }
+  .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us .mkt-row .v { font-size: 13px; }
+  .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us .w52-title { display: none; }
+  .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us .w52-track { margin-top: 18px; margin-bottom: 2px; }
 </style>
 </head>
 <body>
@@ -4752,7 +4758,7 @@ function renderUsIdxInfo(key) {
       <div class="w52-labels"><div><b>${f2(mn)}</b><small>${mn === lo.low ? dt(lo) : ""}</small></div><div class="r"><b>${f2(mx)}</b><small>${mx === hi.high ? dt(hi) : ""}</small></div></div></div>`;
   }
   const dd = i.date ? `(${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))} 기준)` : "";
-  box.classList.remove("fit1", "fit2", "fit3", "fit4", "fit5", "fit6");
+  box.classList.remove("fit1", "fit2", "fit3", "fit4", "fit5", "fit6"); box.classList.add("us");
   box.innerHTML = `<h4>지수 정보 <small>${dd}</small></h4><div class="ii-body"><div class="ii-a">`
     + row(mktCell("시가", ohl(d.open)) + mktCell("고가", ohl(d.high)) + mktCell("저가", ohl(d.low)))
     + row(mktCell("1개월", chg(1)) + mktCell("3개월", chg(3)) + mktCell("1년", chg(12)))
@@ -4762,6 +4768,7 @@ function renderUsIdxInfo(key) {
 function renderIdxInfo(key) {   // 국내 지수 상세: 차트 아래 시장 현황 (상승·하락 종목 수, 투자자 순매수, 거래량·대금, 52주)
   const box = $("idxInfo"), i = idxData[key], d = i && i.kind === "kr" && i.detail;
   if (!d) { box.hidden = true; return; }
+  box.classList.remove("us");
   const hasB = d.up || d.down || d.flat, inv = mktInv && mktInv[key], hasI = inv && (inv.foreign || inv.inst || inv.person);
   const pg = pgmData && pgmData[key], hasP = pg && (pg.total || pg.arb || pg.nonarb);
   const row = (cls, cells) => `<div class="mkt-row ${cls}">${cells}</div>`;
