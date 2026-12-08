@@ -194,6 +194,17 @@
   .fx-tip .ft-v { font-size: 15px; font-weight: 700; color: var(--text); }
   .fx-stats { display: none; }
   .detail-body.fx-mode .fx-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 12px 0 4px; padding: 12px 4px; background: rgba(255,255,255,.04); border-radius: 12px; }
+  /* 폰 종목 상세 차트 탭: 차트 아래 요약 (시·고·저·거래량 / 52주 / 투자자 순매수) */
+  .stk-sum { display: none; }
+  .detail-body.m-chart:not(.index-mode):not(.coin-mode) .stk-sum:not([hidden]) { display: block; margin: 8px 0 4px; padding: 10px 12px 8px; background: rgba(255,255,255,.04); border-radius: 12px; }
+  .stk-sum .ss-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center; }
+  .stk-sum .ss-row.three { grid-template-columns: repeat(3, 1fr); }
+  .stk-sum .ss-row span { display: block; font-size: 11px; color: var(--dim); margin-bottom: 2px; }
+  .stk-sum .ss-row b { font-size: 13px; font-weight: 700; }
+  .stk-sum .ss-t { font-size: 11px; color: var(--faint); margin: 10px 0 4px; }
+  .stk-sum .up { color: var(--up); } .stk-sum .down { color: var(--down); }
+  .stk-sum .w52 { margin: 0 0 4px; }
+  .stk-sum .w52-track { height: 8px; border-radius: 4px; margin: 20px 0 6px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }
   .fx-extra { display: none; }
   .detail-body.fx-mode .fx-extra { display: block; margin: 10px 0 8px; padding: 10px 14px 2px; background: rgba(255,255,255,.04); border-radius: 12px; flex: 0 0 auto; }
   .fx-table { display: none; }
@@ -1371,6 +1382,7 @@
           <div class="ohlc num" id="ohlcInfo"></div>
           <div class="ma-info num" id="maInfo"></div>
           <div class="chart-box" id="chartBox"><div class="chart-msg" id="chartMsg"></div></div>
+          <div class="stk-sum num" id="stkSum" hidden></div>
           <div class="fx-stats num" id="fxStats"></div>
           <div class="fx-extra num" id="fxExtra"></div>
           <div class="fx-table num" id="fxTable"></div>
@@ -3060,7 +3072,7 @@ async function fetchQuotes() {
         if (chartState && chartState.code === q.code) {
           if (chartState.us) renderUsQuote(q);
           else if (chartState.coin) { renderCoinQuote(q); updateCoinBar(q); updateDailyLive(); }
-          else { renderDetailQuote(q); updateLiveBar(q); updateDailyLive(); renderNxt(); }
+          else { renderDetailQuote(q); updateLiveBar(q); updateDailyLive(); renderNxt(); renderStkSum(); }
         }
       });
     };
@@ -3409,6 +3421,7 @@ function renderInfo() {
   const q = chartState && lastQuotes[chartState.code];
   renderW52(q?.price);
   if (q && !q.amount) setKV("iAmt", fmtWon(i.amount));
+  renderStkSum();
 }
 async function loadInfo(code) {
   const reqId = ++infoReq;
@@ -3476,6 +3489,7 @@ async function loadInvestor(code) {
       inv.rows = [...m.values()].sort((x, y) => (x.date < y.date ? 1 : -1));
     }
     renderInvestor();
+    renderStkSum();
   } catch (e) {
     if (reqId === invReq && inv.code !== code) renderInvestor(e.message || "서버에 연결하지 못했어요.");
   }
@@ -3914,10 +3928,36 @@ function fitChartHeight() {
   if ($("detailBody").classList.contains("kr-index")) { fitIdxInfo(); return; }   // 국내 지수는 fitIdxInfo가 차트 높이까지 맞춤
   if (isWide() || !detailScrollEl.classList.contains("m-chart") || $("detailBody").classList.contains("fx-mode")) { chartBox.style.height = ""; chartBox.style.minHeight = ""; return; }
   const top = chartBox.getBoundingClientRect().top - detailScrollEl.getBoundingClientRect().top + detailScrollEl.scrollTop;
-  const h = Math.floor(detailScrollEl.clientHeight - top - 8);
+  const sum = $("stkSum"), sh = sum.hidden ? 0 : sum.offsetHeight + 12;   // 차트 아래 요약이 있으면 그만큼 차트를 줄임
+  const h = Math.floor(detailScrollEl.clientHeight - top - 8 - sh);
   chartBox.style.minHeight = "160px";
   chartBox.style.height = Math.max(160, h) + "px";
 }
+// 폰 차트 탭의 차트 아래 요약: 시·고·저·거래량, 52주 막대, 투자자 순매수(최근 거래일)
+function renderStkSum() {
+  const box = $("stkSum");
+  const ok = !isWide() && chartState && !chartState.us && !chartState.coin && chartState.kind !== "index" && !chartState.fx;
+  const q = ok && lastQuotes[chartState.code];
+  if (!q || q.price == null) { if (!box.hidden) { box.hidden = true; fitChartHeight(); } return; }
+  const base = q.price - (q.change || 0), c = v => (v == null ? "" : dirOf(v - base)), n = v => (v == null ? "-" : fmtNum(v));
+  let h = `<div class="ss-row"><div><span>시가</span><b class="${c(q.open)}">${n(q.open)}</b></div><div><span>고가</span><b class="${c(q.high)}">${n(q.high)}</b></div>`
+    + `<div><span>저가</span><b class="${c(q.low)}">${n(q.low)}</b></div><div><span>거래량</span><b>${n(q.volume)}</b></div></div>`;
+  const i = stockInfo;
+  if (i && i.w52_high && i.w52_low) {
+    const lo = i.w52_low, hi = i.w52_high, pct = hi > lo ? (q.price - lo) / (hi - lo) * 100 : 50;
+    h += `<div class="ss-t">52주 최저 · 최고</div><div class="w52"><div class="w52-track"><span class="w52-now" style="left:${Math.min(92, Math.max(8, pct))}%">${fmtNum(q.price)}</span></div>`
+      + `<div class="w52-labels"><div><b>${fmtNum(lo)}</b><small>${yymmdd(i.w52_low_date)}</small></div><div class="r"><b>${fmtNum(hi)}</b><small>${yymmdd(i.w52_high_date)}</small></div></div></div>`;
+  }
+  const r = inv.code === chartState.code && inv.rows[0];
+  if (r) {
+    const f = v => `<b class="${dirOf(v || 0)}">${fmtQty(v)}</b>`;
+    h += `<div class="ss-t">투자자 순매수 (${r.date.slice(5).replace("-", "/")}, 주)</div><div class="ss-row three"><div><span>외국인</span>${f(r.foreign)}</div><div><span>기관</span>${f(r.institution)}</div><div><span>개인</span>${f(r.individual)}</div></div>`;
+  }
+  if (box.innerHTML !== h) box.innerHTML = h;
+  if (box.hidden) box.hidden = false;
+  fitChartHeight();
+}
+new ResizeObserver(() => requestAnimationFrame(fitChartHeight)).observe($("stkSum"));
 new ResizeObserver(fitChartHeight).observe(detailScrollEl);
 [".d-head", ".d-quote", "#rcLine", "#expLine", "#nxtLine", ".d-main", ".ctrl-row", "#infoTabs"].forEach(sel => { const el = document.querySelector(sel); if (el) new ResizeObserver(fitChartHeight).observe(el); });
 wideMQ.addEventListener("change", fitChartHeight);
@@ -3942,12 +3982,14 @@ function startInfo(code) {
   daily = { code: null, bars: [], loading: false, done: false, error: null };
   renderDaily("일별 시세를 불러오는 중…");
   showTab(curTab);
+  if (!isWide() && curTab !== "inv") loadInvestor(code);   // 폰 차트 탭 아래 투자자 순매수 요약용
   clearInterval(infoTimer);
   // 1분마다: 종목 정보 + 지금 보고 있는 탭만 갱신
   infoTimer = setInterval(() => {
     if (!chartState) return;
     loadInfo(chartState.code);
     loadTab(curTab, chartState.code);
+    if (!isWide() && curTab !== "inv") loadInvestor(chartState.code);
   }, 60000);
 }
 
