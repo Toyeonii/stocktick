@@ -1018,10 +1018,10 @@
     .kv { grid-template-columns: 1fr; }
   }
   /* 국내 지수 상세: 차트 + 아래 시장 현황이 스크롤 없이 한 화면에 들어오게 차트 높이를 화면 높이에서 뺌 (2026-12-07 실측: 폰 856px에서 위 249 + 아래 현황 328 + 여백) */
-  .detail-body.kr-index .chart-col .chart-box { height: clamp(180px, calc(100vh - 670px), 400px); min-height: 180px; }   /* 2026-12-08 실기기에서 52주 날짜 줄이 잘려 45px 더 뺌 */
+  .detail-body.kr-index .chart-col .chart-box { height: clamp(180px, calc(100vh - 622px), 400px); min-height: 180px; }   /* 2026-12-08 실기기: 670px은 52주 날짜가 잘렸고 아래 여백이 58px 남아 622px로 */
   @media (min-width: 900px) { .detail-body.kr-index .chart-col .chart-box { height: clamp(240px, calc(100vh - 470px), 560px); } }
   /* 일·주·월·년은 기간·날짜 줄이 1일보다 높아서(폰 108px vs 32px) 그만큼 더 뺌 */
-  .detail-body.kr-index:not(.d1) .chart-col .chart-box { height: clamp(150px, calc(100vh - 746px), 400px); min-height: 150px; }
+  .detail-body.kr-index:not(.d1) .chart-col .chart-box { height: clamp(150px, calc(100vh - 698px), 400px); min-height: 150px; }
   @media (min-width: 900px) { .detail-body.kr-index:not(.d1) .chart-col .chart-box { height: clamp(200px, calc(100vh - 534px), 560px); min-height: 200px; } }
 </style>
 </head>
@@ -4140,7 +4140,22 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   const gi = t => grid.indexOf(t), nearL = marks.some(m => gi(m.time) < 6), nearR = marks.some(m => gi(m.time) > grid.length - 7);
   chart.timeScale().setVisibleLogicalRange({ from: nearL ? -9 : -0.5, to: grid.length - 0.5 + (nearR ? 9 : 0) });
   renderOhlc(bars.at(-1));
-  requestAnimationFrame(updateD1Pre);
+  requestAnimationFrame(() => { updateD1Pre(); d1ScaleCheck(data); });
+}
+// 가끔 가격 축이 0~250만으로 잡혀 선이 바닥에 붙는 현상(2026-12-08 폰, 원인 미확인)의 방어: 보이는 가격 범위가 전일 종가에서 ±30% 넘게 벗어나면 자동 축을 켜고 한 번 다시 그림
+let d1Healing = false;
+function d1ScaleCheck(data) {
+  if (!chartState || chartState.period !== "d1" || !chartState.prevClose) return;
+  const s = d1Type === "candle" ? candleSeries : baseSeries, H = chartBox.clientHeight, p = chartState.prevClose;
+  if (!H) return;
+  const top = s.coordinateToPrice(0), bot = s.coordinateToPrice(H);
+  const bad = top == null || bot == null || top > p * 1.3 || bot < p * 0.7;
+  if (!bad) { d1Healing = false; return; }
+  if (d1Healing) { console.warn("1일 차트 가격 축 이상", { top, bot, p }); return; }
+  d1Healing = true;
+  chart.priceScale("right").applyOptions({ autoScale: true });
+  volSeries.setData([]); if (d1Type !== "candle") candleSeries.setData([]);
+  paintDay1(data);
 }
 // 개장 전 '1일' 차트 덮개: 전 거래일 구간(왼쪽) 어둡게 + 오늘 09:00 점선 + 안내 문구. 차트가 안 열려 있거나 개장 후면 숨김
 let d1PreOpenT = null, d1PreEl = null;
