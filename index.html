@@ -3875,7 +3875,8 @@ placeInfoGrid();
 placeTabs();
 // 폰 차트 탭: 스크롤 없이 차트가 남은 화면 높이를 채우게 높이를 맞춤 (PC·다른 탭에서는 인라인 높이를 지워 CSS 기본값 사용)
 function fitChartHeight() {
-  if (isWide() || !detailScrollEl.classList.contains("m-chart") || $("detailBody").classList.contains("kr-index")) { chartBox.style.height = ""; chartBox.style.minHeight = ""; return; }
+  if ($("detailBody").classList.contains("kr-index")) { fitIdxInfo(); return; }   // 국내 지수는 fitIdxInfo가 차트 높이까지 맞춤
+  if (isWide() || !detailScrollEl.classList.contains("m-chart")) { chartBox.style.height = ""; chartBox.style.minHeight = ""; return; }
   const top = chartBox.getBoundingClientRect().top - detailScrollEl.getBoundingClientRect().top + detailScrollEl.scrollTop;
   const h = Math.floor(detailScrollEl.clientHeight - top - 8);
   chartBox.style.minHeight = "160px";
@@ -4627,15 +4628,36 @@ function renderIdxInfo(key) {   // 국내 지수 상세: 차트 아래 시장 �
     + w52 + `</div></div>`;
   box.hidden = false;
 }
-// 시장 현황이 화면 아래로 밀리면 단계별로 줄여 한 화면에 넣음 (차트 높이는 모든 기간 같게 두고 여기서 맞춤)
+// 국내 지수 상세 자동 맞춤: 화면에서 쓸 수 있는 아래 끝과 시장 현황 실제 높이를 재서 차트 높이를 정함 (고정값 X, 기기마다 달라서)
+// - 달력(날짜 줄)을 닫은 상태: 남는 높이를 차트가 다 채움 (1일은 이평선 줄이 없어 저절로 더 큼)
+// - 달력을 연 상태: 차트는 닫았을 때 높이를 유지하고, 모자란 만큼 시장 현황을 줄임(fit3 제목 줄·fit4 프로그램 줄·fit5 52주 제목 숨김). 그래도 모자라면 마지막으로 차트를 줄임
+let krFill = {};   // 닫은 상태에서 잰 차트 높이 {키: 높이}, 화면 크기가 바뀌면 비움
+let krFillHost = 0, krFitting = false;
 function fitIdxInfo() {
+  if (krFitting) return;
   const box = $("idxInfo");
   box.classList.remove("fit1", "fit2", "fit3", "fit4", "fit5");
   if (box.hidden || !$("detailBody").classList.contains("kr-index")) return;
-  box.classList.add("fit1", "fit2");   // 기본 크기를 모든 기간에서 같게(1일↔일 전환 때 글자·간격이 달라 보이지 않게). 3단계부터만 모자랄 때 줄임
-  const host = isWide() ? document.querySelector(".chart-col") : detailScrollEl;
-  const over = () => box.getBoundingClientRect().bottom > host.getBoundingClientRect().bottom - 10;
-  for (let n = 3; n <= 5 && over(); n++) box.classList.add("fit" + n);
+  krFitting = true;
+  try {
+    box.classList.add("fit1", "fit2");   // 기본 크기는 모든 기간 같게 (1일↔일 전환 때 글자·간격이 달라 보이지 않게)
+    const wide = isWide(), host = wide ? document.querySelector(".chart-col") : detailScrollEl;
+    const spare = () => host.getBoundingClientRect().bottom - 10 - box.getBoundingClientRect().bottom;
+    const MIN = 130, MAX = wide ? 600 : 520;
+    const dateOpen = !wide && document.querySelector(".ctrl-row").classList.contains("dates-open");
+    const key = ($("detailBody").classList.contains("d1") ? "d1" : "x") + (wide ? "w" : "p");
+    const hostH = Math.round(host.clientHeight);
+    if (krFillHost !== hostH) { krFill = {}; krFillHost = hostH; }
+    chartBox.style.minHeight = MIN + "px";
+    chartBox.style.height = MIN + "px";
+    let H = Math.min(MAX, Math.max(MIN, MIN + spare()));
+    if (dateOpen && krFill[key]) H = krFill[key];
+    else if (!dateOpen) krFill[key] = H;
+    chartBox.style.height = H + "px";
+    for (let n = 3; n <= 5 && spare() < -1; n++) box.classList.add("fit" + n);   // -1: 소수점 오차 허용
+    const left = spare();
+    if (left < -1) chartBox.style.height = Math.max(MIN, H + left) + "px";   // 마지막 수단
+  } finally { krFitting = false; }
 }
 function fitIdxSoon() { requestAnimationFrame(fitIdxInfo); }
 new ResizeObserver(fitIdxSoon).observe(detailScrollEl);
