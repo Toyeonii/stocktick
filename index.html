@@ -207,6 +207,7 @@
   .fx-stats > div:first-child { border-left: 0; }
   .fx-stats .fs-l { font-size: 11.5px; color: var(--dim); margin-bottom: 4px; }
   .fx-stats .fs-v { font-size: 15px; font-weight: 700; }
+  .detail-body.fx-mode .chart-col .chart-box { height: clamp(240px, 34vh, 330px); }   /* 환율: 아래 정보가 보이게 낮게 (폰·중간 폭, 넓은 PC는 아래 미디어 규칙) */
   .detail-body.fx-mode #maSeg { display: none; }   /* 환율 상세: 이동평균 버튼 없음 */
   .ucell.qqq .nm b { color: var(--text); font-weight: 700; }
   .ucell.qqq .ses { margin-left: 4px; font-size: 10.5px; color: var(--gold); }
@@ -1042,6 +1043,7 @@
     .chart-col .chart-box { height: clamp(280px, 42vh, 430px); }
     .detail-body.index-mode .d-main { grid-template-columns: minmax(0, 1fr); }
     .detail-body.index-mode .chart-col .chart-box, .detail-body.coin-mode .chart-col .chart-box { height: clamp(320px, 62vh, 680px); }
+    .detail-body.fx-mode .chart-col .chart-box { height: clamp(260px, 40vh, 380px); }   /* 환율: 아래 정보가 보이게 낮게 */
     .info-col { overflow-y: auto; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
     .tabs { background: var(--panel); }
     .dtable th:first-child, .dtable td:first-child { background: var(--bg); }
