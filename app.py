@@ -1,4 +1,5 @@
 import json
+from concurrent.futures import ThreadPoolExecutor
 import math
 import os
 import re
@@ -422,13 +423,21 @@ def quotes():
             "volume": None, "sign": None, "live": False, "noAfter": code in NO_AFTER,
         })
 
-    for code in us_codes:   # 미국 종목: 5초 캐시로 종목마다 REST 조회
+    def _us_one(code):
         symb = code[3:]
         try:
-            q = kis_client.get_us_quote(symb, us_stocks.US_HINT.get(symb))
+            return kis_client.get_us_quote(symb, us_stocks.US_HINT.get(symb))
         except Exception as e:
             print(f"[KIS REST] 미국 시세 오류 ({symb}): {type(e).__name__}: {e}", flush=True)
-            q = None
+            return None
+    # 미국 종목: 5초 캐시, 종목마다 REST 조회를 4개씩 동시에 (호출 간격은 kis_client가 조절)
+    if len(us_codes) > 1:
+        with ThreadPoolExecutor(max_workers=4) as ex:
+            us_q = list(ex.map(_us_one, us_codes))
+    else:
+        us_q = [_us_one(c) for c in us_codes]
+    for code, q in zip(us_codes, us_q):
+        symb = code[3:]
         if q:
             out.append({**q, "code": code, "name": us_stocks.US_NAME.get(symb, symb), "live": True})
         else:
