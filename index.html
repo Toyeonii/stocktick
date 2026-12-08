@@ -1031,6 +1031,8 @@
   }
   /* 국내 지수 상세: 차트 + 아래 시장 현황이 스크롤 없이 한 화면에 들어오게 차트 높이를 화면 높이에서 뺌 (2026-12-07 실측: 폰 856px에서 위 249 + 아래 현황 328 + 여백) */
   .detail-body.kr-index .chart-col .chart-box { height: clamp(180px, calc(100vh - 650px), 400px); min-height: 180px; }   /* 모든 기간 같은 높이. 넘치는 만큼은 시장 현황이 줄어듦(fitIdxInfo) */
+  /* 1일은 이평선 줄이 없어 차트가 76px 위에서 시작하므로 그만큼 키워 시장 현황이 일·주·월·년과 같은 위치에서 시작하게 함 (폰) */
+  @media (max-width: 899px) { .detail-body.kr-index.d1 .chart-col .chart-box { height: clamp(180px, calc(100vh - 574px), 480px); } }
   @media (min-width: 900px) { .detail-body.kr-index .chart-col .chart-box { height: clamp(240px, calc(100vh - 470px), 560px); } }
 </style>
 </head>
