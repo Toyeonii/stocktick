@@ -426,7 +426,8 @@ def quotes():
     def _us_one(code):
         symb = code[3:]
         try:
-            return kis_client.get_us_quote(symb, us_stocks.US_HINT.get(symb))
+            fn = getattr(kis_client, "get_us_quote_fast", kis_client.get_us_quote)   # 90초 안의 옛 값은 바로 보여 주고 뒤에서 갱신 (데모엔 없음)
+            return fn(symb, us_stocks.US_HINT.get(symb))
         except Exception as e:
             print(f"[KIS REST] 미국 시세 오류 ({symb}): {type(e).__name__}: {e}", flush=True)
             return None

@@ -1552,6 +1552,8 @@ def get_qqq():
 # ---------- 미국 개별 종목 현재가 (관심종목의 미국 그룹) ----------
 US_QUOTE_TTL = 5
 US_QUOTE_CACHE = {}      # 티커 -> {"data", "fetched_at"}
+US_DETAIL = {}           # 티커 -> 직전 현재가상세의 시·고·저 (호출 절반으로 줄이려고 60초 재사용)
+US_DETAIL_TTL = 60
 US_EXCD_FOUND = {}       # 티커 -> 시세가 나온 거래소 (NAS/NYS/AMS)
 _DAY_EXCD = {"NAS": "BAQ", "NYS": "BAY", "AMS": "BAA"}   # 주간거래(한국 낮) 때의 거래소 코드
 
@@ -1583,21 +1585,93 @@ def get_us_quote(symb, hint=None):
                     "open": _num(o.get("open")), "high": _num(o.get("high")), "low": _num(o.get("low")),
                     "volume": _num(o.get("tvol")), "sign": sign, "market": base, "session": session}
             if not (data["open"] and data["high"] and data["low"]):
-                # 현재체결가(HHDFS00000300)는 시·고·저를 안 줘서(2026-12-07 주간거래 실측: null) 현재가상세(HHDFS76200200)에서 보충
-                try:
-                    _, db = _fetch_overseas_detail_raw(excd, symb)
-                    d = db.get("output") or {}
-                    if db.get("rt_cd") == "0":
-                        for k in ("open", "high", "low"):
-                            data[k] = data[k] or _num(d.get(k))
-                except Exception as e:
-                    print(f"[KIS REST] 미국 시·고·저 보충 실패 ({symb} {excd}): {type(e).__name__}: {e}", flush=True)
+                # 현재체결가(HHDFS00000300)는 시·고·저를 안 줘서(2026-12-07 주간거래 실측: null) 현재가상세(HHDFS76200200)에서 보충.
+                # 상세 조회는 호출이 하나 더 드니 60초 동안은 직전 시·고·저를 재사용하고 현재가로만 고·저를 갱신 (종목당 호출 절반)
+                d0 = US_DETAIL.get(symb)
+                if d0 and now - d0["at"] < US_DETAIL_TTL and d0["excd"] == excd:
+                    data["open"] = data["open"] or d0["open"]
+                    data["high"] = max(data["high"] or 0, d0["high"] or 0, price) or None
+                    data["low"] = min(x for x in (data["low"], d0["low"], price) if x)
+                else:
+                    try:
+                        _, db = _fetch_overseas_detail_raw(excd, symb)
+                        d = db.get("output") or {}
+                        if db.get("rt_cd") == "0":
+                            for k in ("open", "high", "low"):
+                                data[k] = data[k] or _num(d.get(k))
+                            US_DETAIL[symb] = {"open": data["open"], "high": data["high"], "low": data["low"], "at": now, "excd": excd}
+                    except Exception as e:
+                        print(f"[KIS REST] 미국 시·고·저 보충 실패 ({symb} {excd}): {type(e).__name__}: {e}", flush=True)
             US_EXCD_FOUND[symb] = base
             US_QUOTE_CACHE[symb] = {"data": data, "fetched_at": now}
             return data
     if c:
         return c["data"]   # 이번에 실패하면 직전 값 유지
     return None
+
+
+US_STALE_MAX = 90        # 이 시간 안의 옛 값은 바로 보여 주고 뒤에서 새로 받음
+US_WATCH = {}            # 티커 -> (거래소 힌트, 마지막으로 화면이 요청한 시각)
+_us_refreshing = set()
+_us_warm_started = False
+
+
+def _us_refresh_bg(symb, hint):
+    _bg.on = True            # 화면 요청이 우선 (호출 순서 양보)
+    try:
+        get_us_quote(symb, hint)
+    except Exception as e:
+        print(f"[KIS REST] 미국 시세 갱신 오류 ({symb}): {type(e).__name__}: {e}", flush=True)
+    finally:
+        _us_refreshing.discard(symb)
+
+
+def _us_kick(symb, hint):
+    if symb in _us_refreshing:
+        return
+    _us_refreshing.add(symb)
+    threading.Thread(target=_us_refresh_bg, args=(symb, hint), daemon=True).start()
+
+
+def _us_warm_loop():
+    """화면이 최근 10분 안에 요청한 미국 종목은 다른 그룹을 보고 있어도 계속 새로 받아 둠 → 그룹을 옮기면 바로 뜸.
+    미국장이 닫혀 있을 땐 2분에 한 번만"""
+    _bg.on = True
+    time.sleep(8)            # 처음 화면 요청과 겹쳐 같은 종목을 두 번 받지 않게
+    while True:
+        try:
+            _, session = _qqq_session()
+            gap = 120 if session == "마감" else 8
+            now = time.time()
+            for symb, (hint, last) in list(US_WATCH.items()):
+                if now - last > 600:
+                    US_WATCH.pop(symb, None)
+                    continue
+                c = US_QUOTE_CACHE.get(symb)
+                if not c or time.time() - c["fetched_at"] >= gap:
+                    get_us_quote(symb, hint)
+        except Exception as e:
+            print(f"[KIS REST] 미국 시세 미리 받기 오류: {type(e).__name__}: {e}", flush=True)
+        time.sleep(2)
+
+
+def get_us_quote_fast(symb, hint=None):
+    """get_us_quote와 같지만, 90초 안의 옛 값이 있으면 기다리지 않고 바로 돌려주고 새 값은 뒤에서 받음 (그룹 이동 속도용)"""
+    global _us_warm_started
+    now = time.time()
+    US_WATCH[symb] = (hint, now)
+    if not _us_warm_started:
+        _us_warm_started = True
+        threading.Thread(target=_us_warm_loop, daemon=True).start()
+    c = US_QUOTE_CACHE.get(symb)
+    if c:
+        age = now - c["fetched_at"]
+        if age < US_QUOTE_TTL:
+            return c["data"]
+        if age < US_STALE_MAX:
+            _us_kick(symb, hint)
+            return c["data"]
+    return get_us_quote(symb, hint)
 
 
 US_HISTORY_CACHE = {}

@@ -3087,10 +3087,27 @@ async function fetchQuotes() {
     if (quotesAgain) fetchQuotes();
   }
 }
+// 지금 보지 않는 그룹의 미국 종목 시세를 10초마다 미리 받아 lastQuotes에 넣어 둠 → 그룹을 옮기면 목록이 바로 채워짐 (행 갱신은 안 함)
+let prefetchBusy = false;
+async function prefetchOtherUs() {
+  if (prefetchBusy || quotesBusy || document.hidden) return;
+  prefetchBusy = true;
+  try {
+    const cur = new Set(watchlist.map(w => w.code));
+    const codes = [...new Set(gstate.groups.flatMap(g => (g.items || []).map(i => i.code)))].filter(c => c.startsWith("US.") && !cur.has(c));
+    for (let i = 0; i < codes.length; i += 3) {
+      const arr = await (await fetch(`/api/quotes?codes=${codes.slice(i, i + 3).join(",")}`)).json();
+      if (Array.isArray(arr)) arr.forEach(q => { if (q.price !== null && q.price !== undefined) { lastQuotes[q.code] = q; lastPrices[q.code] = q.price; } });
+    }
+  } catch (e) { /* 미리 받기라 실패해도 조용히 */ }
+  finally { prefetchBusy = false; }
+}
+setInterval(prefetchOtherUs, 10000);
 function startPolling() {
   if (pollTimer) clearInterval(pollTimer);
   fetchQuotes();
   pollTimer = setInterval(fetchQuotes, 2000);
+  setTimeout(prefetchOtherUs, 3000);
 }
 
 // ---------- 상세 / 차트 ----------
