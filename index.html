@@ -1074,6 +1074,8 @@
   /* 미국 지수: 아래 지수 정보(시·고·저, 변동률, 52주)가 스크롤 없이 보이게 차트를 낮춤 */
   .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(190px, calc(var(--app-h) * .92 - 495px), 420px); min-height: 190px; }
   @media (min-width: 900px) { .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(220px, calc(100vh - 600px), 520px); } }
+  /* 날짜(조회) 줄을 열면 그 높이만큼 차트를 더 줄여 아래 정보가 잘리지 않게 */
+  .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode):has(.ctrl-row.dates-open) .chart-col .chart-box { height: clamp(130px, calc(var(--app-h) * .92 - 595px), 420px); min-height: 130px; }
 </style>
 </head>
 <body>
