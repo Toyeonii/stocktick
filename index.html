@@ -4212,6 +4212,9 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   const todayStr = kstDate(), pre = data.date !== todayStr, [ty, tmo, tda] = todayStr.split("-").map(Number), tat = (h, m) => Date.UTC(ty, tmo - 1, tda, h, m) / 1000;
   const tailStart = at(12, 30);
   if (pre) { const tail = bars.filter(b => b.time >= tailStart); if (tail.length) bars = tail; }
+  // 마감 봉(15:30)은 상단 현재가(공식 종가)와 맞춤: 분봉 마지막 값이 종가 확정 값과 조금 달라 상단·최고·전일선이 서로 어긋났음(2026-12-09 코스피 5,328.41 vs 5,328.11)
+  const ip = idxData[chartState.code] && idxData[chartState.code].price, lastB = bars.at(-1);
+  if (ip && lastB && lastB.time === at(15, 30) && lastB.close !== ip) { lastB.close = ip; lastB.high = Math.max(lastB.high, ip); lastB.low = Math.min(lastB.low, ip); }
   chartState.bars = bars; chartState.includesToday = !pre; chartState.prevClose = pre ? bars.at(-1).close : (data.prev || bars[0].open); chartState.d1Date = data.date; chartState.d1Pre = pre;
   chart.timeScale().applyOptions({ timeVisible: true, secondsVisible: false });
   chart.applyOptions({ handleScroll: false, handleScale: false });
