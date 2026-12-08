@@ -916,6 +916,12 @@
   .idx-info.fit4 .ii-a > .mkt-row:nth-child(3) { display: none; }   /* 프로그램·차익·비차익 줄 */
   .idx-info.fit5 .w52-title { display: none; }   /* 마지막 수단: 52주 제목 (날짜는 끝까지 남김) */
   .idx-info.fit5 .mkt-row { margin-top: 3px; }
+  .idx-info.fit6 { padding: 4px 12px 2px; margin-top: 4px; }   /* 마지막 여유: 더 촘촘하게 */
+  .idx-info.fit6 .mkt-row { margin-top: 2px; }
+  .idx-info.fit6 .mkt-row .k { font-size: 10px; }
+  .idx-info.fit6 .mkt-row .v { font-size: 12.5px; }
+  .idx-info.fit6 .w52-track { margin-top: 16px; margin-bottom: 2px; }
+  .idx-info.fit6 .w52 { margin: 2px 0 2px; }
   .detail-body.intra #quickRange, .detail-body.intra .date-toggle, .detail-body.intra .date-row { display: none !important; }   /* 분·시간봉은 기간 대신 최근 봉 N개 */
   /* 폰 세로: 차트 위 컨트롤이 7줄이라 화면의 1/4을 차지했음 -> 줄 수를 줄이고 차트를 키움 */
   @media (max-width: 480px) {
@@ -4636,7 +4642,7 @@ let krFillHost = 0, krFitting = false;
 function fitIdxInfo() {
   if (krFitting) return;
   const box = $("idxInfo");
-  box.classList.remove("fit1", "fit2", "fit3", "fit4", "fit5");
+  box.classList.remove("fit1", "fit2", "fit3", "fit4", "fit5", "fit6");
   if (box.hidden || !$("detailBody").classList.contains("kr-index")) return;
   krFitting = true;
   try {
@@ -4654,7 +4660,7 @@ function fitIdxInfo() {
     if (dateOpen && krFill[key]) H = krFill[key];
     else if (!dateOpen) krFill[key] = H;
     chartBox.style.height = H + "px";
-    for (let n = 3; n <= 5 && spare() < -1; n++) box.classList.add("fit" + n);   // -1: 소수점 오차 허용
+    for (let n = 3; n <= 6 && spare() < -1; n++) box.classList.add("fit" + n);   // -1: 소수점 오차 허용
     const left = spare();
     if (left < -1) chartBox.style.height = Math.max(MIN, H + left) + "px";   // 마지막 수단
   } finally { krFitting = false; }
