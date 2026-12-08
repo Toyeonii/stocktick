@@ -1049,7 +1049,7 @@
     .chart-col .chart-box { height: clamp(280px, 42vh, 430px); }
     .detail-body.index-mode .d-main { grid-template-columns: minmax(0, 1fr); }
     .detail-body.index-mode .chart-col .chart-box, .detail-body.coin-mode .chart-col .chart-box { height: clamp(320px, 62vh, 680px); }
-    .detail-body.fx-mode .chart-col .chart-box { height: clamp(220px, 32vh, 340px); }   /* 환율: 아래 정보가 보이게 낮게 */
+    .detail-body.fx-mode .chart-col .chart-box { height: clamp(170px, 24vh, 320px); }   /* 환율: 아래 정보가 보이게 낮게 */
     .info-col { overflow-y: auto; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
     .tabs { background: var(--panel); }
     .dtable th:first-child, .dtable td:first-child { background: var(--bg); }
@@ -3912,7 +3912,7 @@ placeTabs();
 // 폰 차트 탭: 스크롤 없이 차트가 남은 화면 높이를 채우게 높이를 맞춤 (PC·다른 탭에서는 인라인 높이를 지워 CSS 기본값 사용)
 function fitChartHeight() {
   if ($("detailBody").classList.contains("kr-index")) { fitIdxInfo(); return; }   // 국내 지수는 fitIdxInfo가 차트 높이까지 맞춤
-  if (isWide() || !detailScrollEl.classList.contains("m-chart")) { chartBox.style.height = ""; chartBox.style.minHeight = ""; return; }
+  if (isWide() || !detailScrollEl.classList.contains("m-chart") || $("detailBody").classList.contains("fx-mode")) { chartBox.style.height = ""; chartBox.style.minHeight = ""; return; }
   const top = chartBox.getBoundingClientRect().top - detailScrollEl.getBoundingClientRect().top + detailScrollEl.scrollTop;
   const h = Math.floor(detailScrollEl.clientHeight - top - 8);
   chartBox.style.minHeight = "160px";
@@ -5158,6 +5158,7 @@ function openFxChart(key) {
   MA_DEFS.forEach(({ n }) => { maSeries[n].setData([]); maValues[n] = new Map(); });
   loadHistory();
   loadFxStats(key);
+  fitChartHeight();   // 앞서 본 종목 상세의 인라인 차트 높이를 지움
 }
 // 환율 시세가 올 때마다: 열려 있는 환율 차트의 헤더와 마지막 점을 현재값으로
 function fxOnQuote(key, q) {
