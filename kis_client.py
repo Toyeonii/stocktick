@@ -1224,7 +1224,8 @@ def _kr_52w(key):
 def get_kr_indices():
     """[{key, name, price, change, rate, closes}]"""
     frozen = closed_cache_get("kr_indices2", until=IDX_CLOSED_UNTIL)  # 이름을 바꾸면 이전 형식으로 저장된 장 마감 값은 무시됨 (volume_k·52주 추가, 2026-12-07)
-    if frozen:
+    pre = pre_open_now()
+    if frozen and not pre:
         return frozen
     now = time.time()
     if KR_INDEX_CACHE["data"] and now - KR_INDEX_CACHE["fetched_at"] < KR_INDEX_TTL:
@@ -1260,9 +1261,15 @@ def get_kr_indices():
         item["closes"] = _kr_closes(code)
         result.append(item)
         time.sleep(0.06)
+    if pre and frozen:   # 개장 전: 상승·하락 종목 수 등이 비어 오면 그 지수는 전 거래일 마감 값으로 채움
+        old = {i["key"]: i for i in frozen}
+        for n, i in enumerate(result):
+            d = i.get("detail") or {}
+            if i["key"] in old and not ((d.get("up") or 0) + (d.get("down") or 0) + (d.get("flat") or 0)):
+                result[n] = old[i["key"]]
     if any(i["price"] for i in result):
         KR_INDEX_CACHE.update(data=result, fetched_at=now)
-        if all(i["price"] and i["closes"] for i in result):
+        if not pre and all(i["price"] and i["closes"] for i in result):
             closed_cache_put("kr_indices2", None, result, until=IDX_CLOSED_UNTIL)
     return result
 
@@ -1278,7 +1285,8 @@ MARKET_INV_TTL = 50
 def get_market_investor():
     """{"kospi": {"foreign", "inst", "person"}, "kosdaq": {...}, "time": "HH:MM"} 금액은 억원. 실패한 시장은 None"""
     frozen = closed_cache_get("market_inv", until=IDX_CLOSED_UNTIL)
-    if frozen:
+    pre = pre_open_now()
+    if frozen and not pre:
         return frozen
     now = time.time()
     if MARKET_INV_CACHE["data"] and now - MARKET_INV_CACHE["fetched_at"] < MARKET_INV_TTL:
@@ -1299,8 +1307,11 @@ def get_market_investor():
             print(f"[KIS REST] 시장 투자자 동향 조회 실패 ({key}): {type(e).__name__}: {e}", flush=True)
             result[key] = None
             ok = False
+    live = ok and any(any(v for v in result[k].values()) for k, _, _ in MARKET_INVESTOR_CODES)
+    if pre and frozen and not live:   # 개장 전에 값이 비어 오면 전 거래일 마감 값
+        return frozen
     MARKET_INV_CACHE.update(data=result, fetched_at=now)
-    if ok and any(any(v for v in result[k].values()) for k, _, _ in MARKET_INVESTOR_CODES):
+    if live and not pre:
         closed_cache_put("market_inv", None, result, until=IDX_CLOSED_UNTIL)
     return result
 
@@ -1322,7 +1333,8 @@ def _fetch_program_trade_raw(mrkt_cls):
 def get_program_trade():
     """{"kospi": {"total", "arb", "nonarb", "time"}, "kosdaq": {...}} 금액은 억원(순매수). 실패한 시장은 None"""
     frozen = closed_cache_get("program", until=IDX_CLOSED_UNTIL)
-    if frozen:
+    pre = pre_open_now()
+    if frozen and not pre:
         return frozen
     now = time.time()
     if PROGRAM_CACHE["data"] and now - PROGRAM_CACHE["fetched_at"] < PROGRAM_TTL:
@@ -1348,8 +1360,11 @@ def get_program_trade():
             result[key] = None
             ok = False
         time.sleep(0.06)
+    live = ok and any(result[k][f] for k, _ in PROGRAM_CODES for f in ("total", "arb", "nonarb"))
+    if pre and frozen and not live:
+        return frozen
     PROGRAM_CACHE.update(data=result, fetched_at=now)
-    if ok and any(result[k][f] for k, _ in PROGRAM_CODES for f in ("total", "arb", "nonarb")):
+    if live and not pre:
         closed_cache_put("program", None, result, until=IDX_CLOSED_UNTIL)
     return result
 
@@ -2329,6 +2344,12 @@ _closed = _load_json(_CLOSED_FILE, {})
 
 
 IDX_CLOSED_UNTIL = 9 * 60   # 지수·시장 현황은 KRX 개장(09:00) 전까지 전 거래일 마감 값을 씀 (08~09시에 KIS를 새로 부르면 값이 비어 "-"로 나옴, 2026-12-08)
+
+
+def pre_open_now(now=None):
+    """평일 08:00~09:00(NXT 프리·KRX 시간외 거래 시간대) 여부. 이때 지수·시장 현황은 새로 조회하되, 값이 비면 전 거래일 마감 값을 씀"""
+    now = now or datetime.now(KST)
+    return now.weekday() < 5 and CLOSED_UNTIL <= now.hour * 60 + now.minute < IDX_CLOSED_UNTIL
 
 
 def closed_period(now=None, until=None):
