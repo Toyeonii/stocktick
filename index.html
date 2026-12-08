@@ -3042,24 +3042,32 @@ async function fetchQuotes() {
   if (quotesBusy) { quotesAgain = true; return; }   // 그룹 전환 등은 지금 요청이 끝나면 바로 한 번 더
   quotesBusy = true; quotesAgain = false;
   try {
-    const reqKey = watchlist.map(w => w.code).join(",");
-    const res = await fetch(`/api/quotes?codes=${reqKey}`);
-    const data = await res.json();
-    if (!Array.isArray(data)) return;
-    lastQuoteOk = Date.now();
-    data.forEach(q => {
-      if (q.price === null || q.price === undefined) return;
-      applyQuoteToRow(q, true);
-      lastPrices[q.code] = q.price;
-      lastQuotes[q.code] = q;
-      checkAlerts(q);
-      drawSpark(q.code);
-      if (chartState && chartState.code === q.code) {
-        if (chartState.us) renderUsQuote(q);
-        else if (chartState.coin) { renderCoinQuote(q); updateCoinBar(q); updateDailyLive(); }
-        else { renderDetailQuote(q); updateLiveBar(q); updateDailyLive(); renderNxt(); }
-      }
-    });
+    const codes = watchlist.map(w => w.code), reqKey = codes.join(",");
+    // 미국 종목은 서버가 종목마다 조회해 느리므로 3개씩 나눠 동시에 요청 → 먼저 온 묶음부터 화면에 채움
+    const us = codes.filter(c => c.startsWith("US.")), rest = codes.filter(c => !c.startsWith("US."));
+    const chunks = rest.length ? [rest] : [];
+    for (let i = 0; i < us.length; i += 3) chunks.push(us.slice(i, i + 3));
+    const apply = data => {
+      if (!Array.isArray(data)) return;
+      lastQuoteOk = Date.now();
+      data.forEach(q => {
+        if (q.price === null || q.price === undefined) return;
+        applyQuoteToRow(q, true);
+        lastPrices[q.code] = q.price;
+        lastQuotes[q.code] = q;
+        checkAlerts(q);
+        drawSpark(q.code);
+        if (chartState && chartState.code === q.code) {
+          if (chartState.us) renderUsQuote(q);
+          else if (chartState.coin) { renderCoinQuote(q); updateCoinBar(q); updateDailyLive(); }
+          else { renderDetailQuote(q); updateLiveBar(q); updateDailyLive(); renderNxt(); }
+        }
+      });
+    };
+    await Promise.all(chunks.map(async ch => {
+      try { apply(await (await fetch(`/api/quotes?codes=${ch.join(",")}`)).json()); }
+      catch (e) { console.error("quote fetch failed", e); }
+    }));
     if (listSrc !== "NXT") maybeResort(reqKey);
   } catch (e) { console.error("quote fetch failed", e); }
   finally {
