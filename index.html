@@ -1018,10 +1018,10 @@
     .kv { grid-template-columns: 1fr; }
   }
   /* 국내 지수 상세: 차트 + 아래 시장 현황이 스크롤 없이 한 화면에 들어오게 차트 높이를 화면 높이에서 뺌 (2026-12-07 실측: 폰 856px에서 위 249 + 아래 현황 328 + 여백) */
-  .detail-body.kr-index .chart-col .chart-box { height: clamp(200px, calc(100vh - 625px), 400px); }
+  .detail-body.kr-index .chart-col .chart-box { height: clamp(180px, calc(100vh - 670px), 400px); min-height: 180px; }   /* 2026-12-08 실기기에서 52주 날짜 줄이 잘려 45px 더 뺌 */
   @media (min-width: 900px) { .detail-body.kr-index .chart-col .chart-box { height: clamp(240px, calc(100vh - 470px), 560px); } }
   /* 일·주·월·년은 기간·날짜 줄이 1일보다 높아서(폰 108px vs 32px) 그만큼 더 뺌 */
-  .detail-body.kr-index:not(.d1) .chart-col .chart-box { height: clamp(170px, calc(100vh - 701px), 400px); min-height: 170px; }
+  .detail-body.kr-index:not(.d1) .chart-col .chart-box { height: clamp(150px, calc(100vh - 746px), 400px); min-height: 150px; }
   @media (min-width: 900px) { .detail-body.kr-index:not(.d1) .chart-col .chart-box { height: clamp(200px, calc(100vh - 534px), 560px); min-height: 200px; } }
 </style>
 </head>
