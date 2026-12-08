@@ -935,6 +935,10 @@
     padding: 20px; font-size: 13px; color: var(--dim); background: var(--panel);
   }
   .chart-msg.show { display: flex; }
+  .d1-pre { position: absolute; inset: 0; z-index: 1; pointer-events: none; }
+  .d1-pre[hidden] { display: none; }
+  .d1-pre .d1p-shade { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,255,255,.05); border-right: 1px dotted var(--dim); }
+  .d1-pre .d1p-msg { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13px; color: var(--dim); padding: 0 8px; box-sizing: border-box; }
   .chart-msg.err { color: var(--up); }
 
   /* 하단 상태바 (넓은 창에서만): 화면 끝을 구분하고 연결 상태·마지막 갱신·한국 시각을 보여줌 */
@@ -3976,6 +3980,7 @@ async function loadHistory() {
   if (chartState.period === "d1") return loadDay1();
   baseSeries.applyOptions({ visible: false }); baseSeries.setData([]);   // '1일'에서 돌아온 경우 정리
   baseSeries.setMarkers([]); candleSeries.setMarkers([]);
+  d1PreOpenT = null; if (d1PreEl) d1PreEl.hidden = true;
   if (d1Line) { d1LineOwner.removePriceLine(d1Line); d1Line = null; }
   chart.applyOptions({ handleScroll: true, handleScale: true });
   const intra = isIntra(chartState.period);   // 분·시간봉: 기간 대신 최근 봉 N개
@@ -4088,8 +4093,12 @@ async function loadDay1(quiet) {
 function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파랑) 또는 5분 캔들 + 거래량. 가로축은 어느 쪽이든 09:00~15:30 고정
   const step = Math.max(data.step || 5, 1), [y, mo, da] = data.bars[0].d.split("-").map(Number), candle = d1Type === "candle";
   const at = (h, m) => Date.UTC(y, mo - 1, da, h, m) / 1000;   // 한국시간을 UTC처럼 읽은 초 (코인 분봉과 같은 방식)
-  const bars = data.bars.map(b => { const [h, m] = b.t.split(":").map(Number); return { time: at(h, m), d: b.d, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; });
-  chartState.bars = bars; chartState.includesToday = true; chartState.prevClose = data.prev || bars[0].open; chartState.d1Date = data.date;
+  let bars = data.bars.map(b => { const [h, m] = b.t.split(":").map(Number); return { time: at(h, m), d: b.d, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; });
+  // 개장 전(받은 데이터가 오늘이 아님): 네이버처럼 전 거래일 12:30~15:30을 왼쪽에 어둡게 깔고, 오늘 09:00~15:30은 빈 칸으로 둠
+  const todayStr = kstDate(), pre = data.date !== todayStr, [ty, tmo, tda] = todayStr.split("-").map(Number), tat = (h, m) => Date.UTC(ty, tmo - 1, tda, h, m) / 1000;
+  const tailStart = at(12, 30);
+  if (pre) { const tail = bars.filter(b => b.time >= tailStart); if (tail.length) bars = tail; }
+  chartState.bars = bars; chartState.includesToday = !pre; chartState.prevClose = pre ? bars.at(-1).close : (data.prev || bars[0].open); chartState.d1Date = data.date; chartState.d1Pre = pre;
   chart.timeScale().applyOptions({ timeVisible: true, secondsVisible: false });
   chart.applyOptions({ handleScroll: false, handleScale: false });
   areaSeries.applyOptions({ visible: false }); areaSeries.setData([]);
@@ -4097,7 +4106,9 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   chart.priceScale("right").applyOptions({ scaleMargins: candle ? { top: 0.08, bottom: 0.26 } : { top: 0.12, bottom: 0.1 } });
   // 09:00~15:30 눈금을 간격대로 깔고, 데이터가 없는 뒤쪽은 빈 칸으로 둠 (선은 중간에 빠진 칸을 앞 값으로 이어 붙임)
   const byTime = new Map(bars.map(b => [b.time, b])), lastT = bars.at(-1).time, grid = [];
-  for (let t = at(9, 0); t <= at(15, 30); t += step * 60) grid.push(t);
+  if (pre) for (let t = tailStart; t <= at(15, 30); t += step * 60) grid.push(t);
+  for (let t = tat(9, 0); t <= tat(15, 30); t += step * 60) grid.push(t);
+  d1PreOpenT = pre ? tat(9, 0) : null;
   if (d1Line) { d1LineOwner.removePriceLine(d1Line); d1Line = null; }
   if (candle) {
     baseSeries.applyOptions({ visible: false }); baseSeries.setData([]);
@@ -4126,7 +4137,27 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   const gi = t => grid.indexOf(t), nearL = marks.some(m => gi(m.time) < 6), nearR = marks.some(m => gi(m.time) > grid.length - 7);
   chart.timeScale().setVisibleLogicalRange({ from: nearL ? -9 : -0.5, to: grid.length - 0.5 + (nearR ? 9 : 0) });
   renderOhlc(bars.at(-1));
+  requestAnimationFrame(updateD1Pre);
 }
+// 개장 전 '1일' 차트 덮개: 전 거래일 구간(왼쪽) 어둡게 + 오늘 09:00 점선 + 안내 문구. 차트가 안 열려 있거나 개장 후면 숨김
+let d1PreOpenT = null, d1PreEl = null;
+function updateD1Pre() {
+  if (!d1PreEl) {
+    d1PreEl = document.createElement("div"); d1PreEl.className = "d1-pre"; d1PreEl.hidden = true;
+    d1PreEl.innerHTML = '<div class="d1p-shade"></div><div class="d1p-msg">KRX 개장 후 정보를 확인할 수 있어요</div>';
+    chartBox.appendChild(d1PreEl);
+  }
+  const on = d1PreOpenT != null && chartState && chartState.period === "d1" && chartState.d1Pre;
+  if (!on) { d1PreEl.hidden = true; return; }
+  const x = chart.timeScale().timeToCoordinate(d1PreOpenT);
+  if (x == null) { d1PreEl.hidden = true; return; }
+  d1PreEl.hidden = false;
+  const w = chartBox.clientWidth, right = w - 64;   // 오른쪽 가격 눈금 폭 정도는 비움
+  d1PreEl.querySelector(".d1p-shade").style.width = Math.max(0, x) + "px";
+  const m = d1PreEl.querySelector(".d1p-msg");
+  m.style.left = x + "px"; m.style.width = Math.max(0, right - x) + "px";
+}
+new ResizeObserver(() => requestAnimationFrame(updateD1Pre)).observe(chartBox);
 
 // 실시간 체결가로 마지막 봉 갱신 (조회 구간에 오늘이 포함되고, 웹소켓 실시간 틱일 때만)
 function updateLiveBar(q) {
