@@ -1187,6 +1187,30 @@ def fx_debug():
     return jsonify(out)
 
 
+@app.route("/api/fx-min-debug")
+def fx_min_debug():
+    """[확인용] 환율을 해외지수 분봉조회(FHKST03030200)로 받을 수 있는지: FX@KRW·FX@JPY를 시장구분 X·N, 시간구분 0·1로 조회
+    행수가 0보다 크고 마지막 행 시각이 지금 가까우면 분 단위 환율로 쓸 수 있음. 직접 시험: ?code=FX@KRW"""
+    codes = [request.args["code"]] if request.args.get("code") else ["FX@KRW", "FX@JPY"]
+    out = {"확인시각": time.strftime("%H:%M:%S")}
+    for c in codes:
+        for div in ("X", "N"):
+            for hcls in ("0", "1"):
+                key = f"{c} 시장{div} 시간구분{hcls}"
+                try:
+                    status, body = kis_client._kis_get("FHKST03030200", "/uapi/overseas-price/v1/quotations/inquire-time-indexchartprice",
+                                                       {"FID_COND_MRKT_DIV_CODE": div, "FID_INPUT_ISCD": c, "FID_HOUR_CLS_CODE": hcls, "FID_PW_DATA_INCU_YN": "Y"})
+                    rows = body.get("output2") if isinstance(body.get("output2"), list) else []
+                    o1 = body.get("output1") or {}
+                    out[key] = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": body.get("msg1"),
+                                "현재값": o1.get("ovrs_nmix_prpr"), "전일종가": o1.get("ovrs_nmix_prdy_clpr"), "행수": len(rows),
+                                "앞2행": rows[:2], "뒤2행": rows[-2:]}
+                except Exception as e:
+                    out[key] = {"error": f"{type(e).__name__}: {e}"}
+                time.sleep(0.3)
+    return jsonify(out)
+
+
 @app.route("/api/fx")
 def fx():
     """원/달러 환율"""
