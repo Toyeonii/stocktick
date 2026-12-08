@@ -1223,7 +1223,7 @@ def _kr_52w(key):
 
 def get_kr_indices():
     """[{key, name, price, change, rate, closes}]"""
-    frozen = closed_cache_get("kr_indices2")  # 이름을 바꾸면 이전 형식으로 저장된 장 마감 값은 무시됨 (volume_k·52주 추가, 2026-12-07)
+    frozen = closed_cache_get("kr_indices2", until=IDX_CLOSED_UNTIL)  # 이름을 바꾸면 이전 형식으로 저장된 장 마감 값은 무시됨 (volume_k·52주 추가, 2026-12-07)
     if frozen:
         return frozen
     now = time.time()
@@ -1263,7 +1263,7 @@ def get_kr_indices():
     if any(i["price"] for i in result):
         KR_INDEX_CACHE.update(data=result, fetched_at=now)
         if all(i["price"] and i["closes"] for i in result):
-            closed_cache_put("kr_indices2", None, result)
+            closed_cache_put("kr_indices2", None, result, until=IDX_CLOSED_UNTIL)
     return result
 
 
@@ -1277,7 +1277,7 @@ MARKET_INV_TTL = 50
 
 def get_market_investor():
     """{"kospi": {"foreign", "inst", "person"}, "kosdaq": {...}, "time": "HH:MM"} 금액은 억원. 실패한 시장은 None"""
-    frozen = closed_cache_get("market_inv")
+    frozen = closed_cache_get("market_inv", until=IDX_CLOSED_UNTIL)
     if frozen:
         return frozen
     now = time.time()
@@ -1301,7 +1301,7 @@ def get_market_investor():
             ok = False
     MARKET_INV_CACHE.update(data=result, fetched_at=now)
     if ok and any(any(v for v in result[k].values()) for k, _, _ in MARKET_INVESTOR_CODES):
-        closed_cache_put("market_inv", None, result)
+        closed_cache_put("market_inv", None, result, until=IDX_CLOSED_UNTIL)
     return result
 
 
@@ -1321,7 +1321,7 @@ def _fetch_program_trade_raw(mrkt_cls):
 
 def get_program_trade():
     """{"kospi": {"total", "arb", "nonarb", "time"}, "kosdaq": {...}} 금액은 억원(순매수). 실패한 시장은 None"""
-    frozen = closed_cache_get("program")
+    frozen = closed_cache_get("program", until=IDX_CLOSED_UNTIL)
     if frozen:
         return frozen
     now = time.time()
@@ -1350,7 +1350,7 @@ def get_program_trade():
         time.sleep(0.06)
     PROGRAM_CACHE.update(data=result, fetched_at=now)
     if ok and any(result[k][f] for k, _ in PROGRAM_CODES for f in ("total", "arb", "nonarb")):
-        closed_cache_put("program", None, result)
+        closed_cache_put("program", None, result, until=IDX_CLOSED_UNTIL)
     return result
 
 
@@ -2328,12 +2328,16 @@ _closed_lock = threading.Lock()
 _closed = _load_json(_CLOSED_FILE, {})
 
 
-def closed_period(now=None):
-    """장 마감 구간이면 그 구간이 시작된 평일 날짜(YYYYMMDD), 아니면 None"""
+IDX_CLOSED_UNTIL = 9 * 60   # 지수·시장 현황은 KRX 개장(09:00) 전까지 전 거래일 마감 값을 씀 (08~09시에 KIS를 새로 부르면 값이 비어 "-"로 나옴, 2026-12-08)
+
+
+def closed_period(now=None, until=None):
+    """장 마감 구간이면 그 구간이 시작된 평일 날짜(YYYYMMDD), 아니면 None. until: 구간이 끝나는 시각(분), 기본 CLOSED_UNTIL"""
+    until = CLOSED_UNTIL if until is None else until
     now = now or datetime.now(KST)
     m = now.hour * 60 + now.minute
     wd = now.weekday()
-    if wd < 5 and CLOSED_UNTIL <= m < CLOSED_FROM:
+    if wd < 5 and until <= m < CLOSED_FROM:
         return None
     if wd < 5 and m >= CLOSED_FROM:
         start = now.date()
@@ -2344,8 +2348,8 @@ def closed_period(now=None):
     return start.strftime("%Y%m%d")
 
 
-def closed_cache_get(kind, key=None):
-    p = closed_period()
+def closed_cache_get(kind, key=None, until=None):
+    p = closed_period(until=until)
     if not p:
         return None
     with _closed_lock:
@@ -2368,8 +2372,8 @@ def closed_cache_put_many(kind, mapping):
         _save_json(_CLOSED_FILE, _closed)
 
 
-def closed_cache_put(kind, key, value):
-    p = closed_period()
+def closed_cache_put(kind, key, value, until=None):
+    p = closed_period(until=until)
     if not p or value is None:
         return
     with _closed_lock:
