@@ -194,6 +194,15 @@
   .fx-tip .ft-v { font-size: 15px; font-weight: 700; color: var(--text); }
   .fx-stats { display: none; }
   .detail-body.fx-mode .fx-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 12px 0 4px; padding: 12px 4px; background: rgba(255,255,255,.04); border-radius: 12px; }
+  .fx-extra { display: none; }
+  .detail-body.fx-mode .fx-extra { display: block; margin: 12px 0 16px; padding: 12px 14px; background: rgba(255,255,255,.04); border-radius: 12px; }
+  .fx-extra .w52-title { font-size: 11.5px; color: var(--faint); }
+  .fx-extra .w52 { margin: 4px 0 14px; }
+  .fx-extra .w52-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }
+  .fx-extra table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
+  .fx-extra th { color: var(--faint); font-weight: 500; font-size: 11.5px; padding: 4px 0; text-align: right; }
+  .fx-extra td { padding: 6px 0; text-align: right; border-top: 1px solid var(--line); }
+  .fx-extra th:first-child, .fx-extra td:first-child { text-align: left; color: var(--dim); }
   .fx-stats > div { text-align: center; border-left: 1px solid var(--line); }
   .fx-stats > div:first-child { border-left: 0; }
   .fx-stats .fs-l { font-size: 11.5px; color: var(--dim); margin-bottom: 4px; }
@@ -1355,6 +1364,7 @@
           <div class="ma-info num" id="maInfo"></div>
           <div class="chart-box" id="chartBox"><div class="chart-msg" id="chartMsg"></div></div>
           <div class="fx-stats num" id="fxStats"></div>
+          <div class="fx-extra num" id="fxExtra"></div>
           <div class="idx-info num" id="idxInfo" hidden></div>
 
           <div class="info-grid num">
@@ -5064,7 +5074,7 @@ function markFxExtremes(bars) {   // 화면에 보이는 기간의 최고·최�
 let fxStatReq = 0;
 async function loadFxStats(key) {
   const req = ++fxStatReq, box = $("fxStats");
-  box.innerHTML = "";
+  box.innerHTML = ""; $("fxExtra").innerHTML = "";
   try {
     const res = await fetch(`/api/fx-history?key=${key}&start=${ymd(kstDate(13))}&end=${ymd(kstDate())}&period=D`);
     const data = await res.json();
@@ -5077,6 +5087,24 @@ async function loadFxStats(key) {
       return `<div><div class="fs-l">${label}</div><div class="fs-v ${d}">${d === "up" ? "▲" : d === "down" ? "▼" : ""} ${Math.abs(r).toFixed(2)}%</div></div>`;
     };
     box.innerHTML = cell("1개월 변동률", 1) + cell("3개월 변동률", 3) + cell("1년 변동률", 12);
+    // 52주 최저·최고 막대(종가 기준) + 최근 일별 시세 표
+    const yr = bars.filter(b => b.time >= kstDate(12));
+    let ex = "";
+    if (yr.length > 1) {
+      let hi = yr[0], lo = yr[0];
+      yr.forEach(b => { if (b.close > hi.close) hi = b; if (b.close < lo.close) lo = b; });
+      const lim = [lo.close, hi.close, now], mn = Math.min(...lim), mx = Math.max(...lim);
+      const pct = mx > mn ? (now - mn) / (mx - mn) * 100 : 50, dt = b => yymmdd(String(b.time).replaceAll("-", ""));
+      ex += `<div class="w52-title">52주 최저 · 최고 (종가 기준)</div><div class="w52"><div class="w52-track"><span class="w52-now" style="left:${Math.min(92, Math.max(8, pct))}%">${f2(now)}</span></div>`
+        + `<div class="w52-labels"><div><b>${f2(mn)}</b><small>${mn === lo.close ? dt(lo) : ""}</small></div><div class="r"><b>${f2(mx)}</b><small>${mx === hi.close ? dt(hi) : ""}</small></div></div></div>`;
+    }
+    const rows = bars.slice(-11).map((b, i, a) => {
+      const p = i ? a[i - 1].close : null; if (p == null) return "";
+      const c = b.close - p, r = c / p * 100, d = dirOf(c);
+      return `<tr><td>${yymmdd(String(b.time).replaceAll("-", ""))}</td><td>${f2(b.close)}</td><td class="${d}">${d === "up" ? "▲" : d === "down" ? "▼" : ""} ${Math.abs(c).toFixed(2)}</td><td class="${d}">${fmtRate(r)}</td></tr>`;
+    }).reverse().join("");
+    if (rows) ex += `<table><thead><tr><th>날짜</th><th>종가</th><th>전일대비</th><th>등락률</th></tr></thead><tbody>${rows}</tbody></table>`;
+    $("fxExtra").innerHTML = ex;
   } catch (e) { console.error("fx stats failed", e); }
 }
 function renderFxQuote(q) {
