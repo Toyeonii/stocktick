@@ -683,6 +683,7 @@
     .detail-body.m-info:not(.index-mode) .info-col { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     .detail-body.m-info:not(.index-mode) .tab-panel:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
     .detail-body.m-info:not(.index-mode) .dnav-bar { top: 4px; }   /* 화살표 막대: 스크롤 칸 맨 위에 붙음 */
+    .detail-body.m-info:not(.index-mode) .tab-panel[data-panel="info"] > .w52 { position: sticky; top: 0; z-index: 2; margin: 0 0 4px; padding: 6px 2px 4px; background: var(--panel); border-bottom: 1px solid var(--line); }
     /* 일별 시세·매매동향: 표 머리글(날짜·종가…)도 고정하고 값만 스크롤 (표 칸 .dscroll이 세로·가로 스크롤을 다 맡음) */
     .detail-body.m-info:not(.index-mode) .tab-panel[data-panel="daily"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
     .detail-body.m-info:not(.index-mode) [data-panel="daily"] .info-sec { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -3975,6 +3976,9 @@ function placeInfoGrid() {
   if (!g || !panel) return;
   if (isWide()) { const cc = document.querySelector(".chart-col"); if (g.parentElement !== cc) cc.appendChild(g); }
   else if (g.parentElement !== panel) panel.appendChild(g);
+  // 52주 최저·최고 막대: 폰 정보 탭에서는 탭 맨 위로 옮겨 스크롤해도 고정(sticky), PC는 시세정보 안(제목 아래)으로 되돌림
+  const w = $("w52Block"), sec = g.querySelector(".info-sec");
+  if (w && sec) { if (isWide()) { if (w.parentElement !== sec) sec.insertBefore(w, sec.querySelector("h3").nextSibling); } else if (w.parentElement !== panel) panel.insertBefore(w, g); }
 }
 placeInfoGrid();
 placeTabs();
