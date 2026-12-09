@@ -1279,12 +1279,14 @@ def overtime_daily():
 
 @app.route("/api/rank")
 def rank():
-    """순위: ?kind=up|down|amount&market=all|kospi|kosdaq"""
+    """순위: ?kind=up|down|amount&market=all|kospi|kosdaq|coin (coin은 업비트 원화 마켓)"""
     kind = request.args.get("kind", "up")
     market = request.args.get("market", "all")
-    if kind not in ("up", "down", "amount") or market not in ("all", "kospi", "kosdaq"):
+    if kind not in ("up", "down", "amount") or market not in ("all", "kospi", "kosdaq", "coin"):
         return jsonify({"error": "kind/market 값이 올바르지 않아요."}), 400
     try:
+        if market == "coin":
+            return jsonify(upbit_client.get_rank(kind))
         return jsonify(kis_client.get_rank(kind, market))
     except Exception as e:
         print(f"[KIS REST] 순위 조회 실패: {type(e).__name__}: {e}", flush=True)

@@ -573,3 +573,24 @@ def get_kimchi(code, krw_price, usd_krw):
     if not usd:
         return None
     return {"premium": round((krw_price / (usd * usd_krw) - 1) * 100, 2), "usd": usd, "rate": usd_krw}
+
+
+# ---------- 코인 순위 (원화 마켓 전체) ----------
+MIN_RANK_AMOUNT = 1e8   # 상승률·하락률 순위에서 24시간 거래대금이 1억 원도 안 되는 코인은 뺌(거래가 거의 없어 등락률이 튀는 코인)
+
+
+def get_rank(kind):
+    """kind: up(상승률) / down(하락률) / amount(거래대금) -> {"rows": [{code, name, price, change, rate, volume, amount, rank}]} 30개"""
+    ms = [m["market"] for m in markets()]
+    q = get_quotes(["CR." + m for m in ms])
+    rows = []
+    for code, d in q.items():
+        if kind != "amount" and d["amount"] < MIN_RANK_AMOUNT:
+            continue
+        rows.append({"code": code, "name": name_of(code[3:]), "price": d["price"], "change": d["change"], "rate": d["rate"],
+                     "volume": d["volume"], "amount": d["amount"]})
+    rows.sort(key=lambda x: -x["rate"] if kind == "up" else x["rate"] if kind == "down" else -x["amount"])
+    rows = rows[:30]
+    for i, x in enumerate(rows):
+        x["rank"] = str(i + 1)
+    return {"rows": rows}

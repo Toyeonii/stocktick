@@ -1278,7 +1278,7 @@
     <h3 id="rkTitle">시장 순위 · 업종</h3>
     <div class="rk-tabs">
       <div class="seg sm" id="rkKind" role="group" aria-label="순위 종류"><button data-k="up" class="on">상승률</button><button data-k="down">하락률</button><button data-k="amount">거래대금</button><button data-k="sector">업종</button></div>
-      <div class="seg sm" id="rkMkt" role="group" aria-label="시장"><button data-m="all" class="on">전체</button><button data-m="kospi">코스피</button><button data-m="kosdaq">코스닥</button></div>
+      <div class="seg sm" id="rkMkt" role="group" aria-label="시장"><button data-m="all" class="on">전체</button><button data-m="kospi">코스피</button><button data-m="kosdaq">코스닥</button><button data-m="coin">코인</button></div>
     </div>
     <div id="rkBody" class="kb-body">불러오는 중…</div>
     <div class="hold-actions"><button id="rkRefresh" type="button">새로고침</button><span class="sp"></span><button id="rkClose" type="button" class="primary">닫기</button></div>
@@ -2734,7 +2734,8 @@ async function openRank() { $("rankModal").hidden = false; loadRank(); }
 async function loadRank() {
   const body = $("rkBody"), sector = rk.kind === "sector";
   $("rkMkt").querySelector('[data-m="all"]').hidden = sector;
-  if (sector && rk.market === "all") rk.market = "kospi";
+  $("rkMkt").querySelector('[data-m="coin"]').hidden = sector;   // 업종은 국내 주식만
+  if (sector && (rk.market === "all" || rk.market === "coin")) rk.market = "kospi";
   $("rkKind").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === rk.kind));
   $("rkMkt").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.m === rk.market));
   body.textContent = "불러오는 중…";
@@ -2752,11 +2753,11 @@ function renderRank(rows) {
   rankRows = rows;
   const body = $("rkBody"), sector = rk.kind === "sector";
   if (!rows.length) { body.textContent = "데이터가 없어요. (장 시작 전이거나 한국투자증권에서 값을 주지 않는 시간이에요)"; return; }
-  const have = new Set(watchlist.map(w => w.code));
+  const have = new Set(watchlist.map(w => w.code)), coin = rk.market === "coin";
   body.innerHTML = `<div class="rk-list">` + rows.map((x, i) => {
     const c = dirOf(x.rate || 0), sub = sector ? `거래대금 ${fmtWon((x.amount || 0) * 1e6)}` : (rk.kind === "amount" ? `거래대금 ${fmtWon(x.amount)}` : `거래량 ${fmtNum(x.volume)}`);
-    return `<div class="rk-row"><span class="rk-no">${i + 1}</span><span class="rk-nm">${esc(x.name)}<small>${esc(sector ? sub : x.code + " · " + sub)}</small></span>`
-      + `<span class="rk-px num">${sector ? Number(x.price).toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : fmtNum(x.price)}<small class="${c}">${fmtRate(x.rate || 0)}</small></span>`
+    return `<div class="rk-row"><span class="rk-no">${i + 1}</span><span class="rk-nm">${esc(x.name)}<small>${esc(sector ? sub : coin ? "거래대금 " + fmtWon(x.amount) : x.code + " · " + sub)}</small></span>`
+      + `<span class="rk-px num">${sector ? Number(x.price).toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : coin ? fmtCoin(x.price, x.price) : fmtNum(x.price)}<small class="${c}">${fmtRate(x.rate || 0)}</small></span>`
       + (sector ? "<span></span>" : `<button type="button" class="rk-add" data-i="${i}"${have.has(x.code) ? " disabled" : ""}>${have.has(x.code) ? "추가됨" : "+ 추가"}</button>`) + `</div>`;
   }).join("") + `</div>`;
 }
@@ -2766,7 +2767,7 @@ $("rkRefresh").addEventListener("click", loadRank);
 $("rkBody").addEventListener("click", e => {
   const b = e.target.closest(".rk-add"); if (!b || b.disabled) return;
   const x = rankRows[Number(b.dataset.i)]; if (!x) return;
-  addStock({ code: x.code, name: x.name, market: rk.market === "kosdaq" ? "KOSDAQ" : "KOSPI" });
+  addStock({ code: x.code, name: x.name, market: rk.market === "coin" ? "코인" : rk.market === "kosdaq" ? "KOSDAQ" : "KOSPI" });
   b.disabled = true; b.textContent = "추가됨";
 });
 $("rkClose").addEventListener("click", () => { $("rankModal").hidden = true; });
