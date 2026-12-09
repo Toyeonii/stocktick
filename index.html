@@ -683,6 +683,17 @@
     .detail-body.m-info:not(.index-mode) .info-col { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     .detail-body.m-info:not(.index-mode) .tab-panel:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
     .detail-body.m-info:not(.index-mode) .dnav-bar { top: 4px; }   /* 화살표 막대: 스크롤 칸 맨 위에 붙음 */
+    /* 일별 시세·매매동향: 표 머리글(날짜·종가…)도 고정하고 값만 스크롤 (표 칸 .dscroll이 세로·가로 스크롤을 다 맡음) */
+    .detail-body.m-info:not(.index-mode) .tab-panel[data-panel="daily"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
+    .detail-body.m-info:not(.index-mode) [data-panel="daily"] .info-sec { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    /* 매매동향: 위 요약·그래프는 같이 스크롤되고, 표가 화면 맨 위에 닿으면 표 머리글이 붙은 채 값만 스크롤 (표 칸 높이 = 탭 화면 높이) */
+    .detail-body.m-info:not(.index-mode) .tab-panel[data-panel="inv"]:not([hidden]) { padding-bottom: 0; }
+    .detail-body.m-info:not(.index-mode) [data-panel="inv"] .info-sec { height: 100%; }
+    .detail-body.m-info:not(.index-mode) [data-panel="inv"] .dwrap { height: 100%; min-height: 200px; }
+    .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dwrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dscroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dtable thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); }
+    .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dtable thead th:first-child { z-index: 3; }
     /* 호가 탭: 호가창(.book)만 스크롤, 체결강도·총 잔량(.book-sum)은 아래에 고정 */
     .detail-body.m-book .tab-panel[data-panel="book"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
     .detail-body.m-book [data-panel="book"] .info-sec { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -1506,9 +1517,9 @@
                   <thead><tr><th>날짜</th><th>외국인</th><th>보유율</th><th>기관</th><th>개인</th><th title="위에서 고른 기간의 시작일부터 그날까지 더한 값">외국인 누적</th><th title="위에서 고른 기간의 시작일부터 그날까지 더한 값">기관 누적</th></tr></thead>
                   <tbody id="invBody"></tbody>
                 </table>
+                <div class="dmore" id="invMore"></div>
               </div>
             </div>
-            <div class="dmore" id="invMore"></div>
           </section>
           </div>
 
@@ -1525,9 +1536,9 @@
                   </tr></thead>
                   <tbody id="dailyBody"></tbody>
                 </table>
+                <div class="dmore" id="dailyMore"></div>
               </div>
             </div>
-            <div class="dmore" id="dailyMore"></div>
           </section>
           </div>
         </aside>
