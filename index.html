@@ -268,8 +268,9 @@
   .mkt-row .k { font-size: 10.5px; color: var(--faint); }
   .mkt-row .v { font-size: 13px; font-weight: 700; white-space: nowrap; }
   .mkt-row .v small { font-size: 10.5px; font-weight: 600; }
-  .groups { display: flex; gap: 6px; padding: 0 18px 10px; align-items: center; }
-  .glist { display: flex; gap: 6px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+  .groups { display: flex; flex-wrap: wrap; gap: 8px 6px; padding: 0 18px 10px; align-items: center; }
+  .groups .gbr { flex-basis: 100%; height: 0; }   /* 줄바꿈: 윗줄 그룹 / 아랫줄 도구 버튼 */
+  .glist { display: flex; gap: 6px; flex: 1 1 0; min-width: 0; overflow-x: auto; scrollbar-width: none; }
   .glist::-webkit-scrollbar { display: none; }
   .gchip {
     flex: none; display: inline-flex; align-items: center; gap: 6px; cursor: pointer;
@@ -592,6 +593,9 @@
   .rk-add { border: 1px solid var(--line); background: var(--raised); color: var(--text); border-radius: 8px; padding: 4px 9px; font-size: 12px; cursor: pointer; }
   .rk-add[disabled] { opacity: .45; cursor: default; }
   .kb-card { width: min(420px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
+  .kb-x { position: sticky; top: 0; float: right; z-index: 2; width: 32px; height: 32px; margin: -6px -6px 0 8px; padding: 0; font-size: 18px; line-height: 1; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 50%; cursor: pointer; }   /* 팝업 우측 상단 닫기: 스크롤해도 따라다님 */
+  .kb-x + h3 { min-height: 30px; margin-bottom: 18px; }   /* 제목 아래 카드와 ✕ 사이를 띄움 */
+  .kb-x:hover { color: var(--text); border-color: var(--dim); }
   .kb-body { font-size: 13px; color: var(--dim); }
   .kb-body .err { color: var(--up); }
   .kb-hero { padding: 14px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); color: var(--text); }
@@ -1218,11 +1222,14 @@
   <div class="groups" id="groups">
     <button class="gbtn gdrop" id="gDrop" type="button" title="그룹 목록에서 고르기" aria-label="그룹 목록" aria-haspopup="dialog">▾</button>
     <div class="glist" id="gList"></div>
-    <button class="gbtn gsort" id="sortBtn" type="button" title="목록 정렬" aria-label="목록 정렬"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg></button>
-    <button class="gbtn gsrc" id="srcBtn" type="button" title="목록 가격 기준: KRX / NXT" aria-label="목록 가격 기준 바꾸기">KRX</button>
-    <button class="gbtn gasset" id="assetBtn" type="button" title="내 자산: 내 주식(KB증권) · 내 코인(업비트)" aria-label="내 자산">내 자산</button>
     <button class="gbtn" id="gMenuBtn" title="그룹 관리" aria-label="그룹 관리">⋯</button>
     <button class="gbtn" id="gAdd" title="새 그룹" aria-label="새 그룹 만들기">+</button>
+    <div class="gbr"></div>
+    <button class="gbtn gsort" id="sortBtn" type="button" title="목록 정렬" aria-label="목록 정렬"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg></button>
+    <button class="gbtn gsrc" id="srcBtn" type="button" title="목록 가격 기준: KRX / NXT" aria-label="목록 가격 기준 바꾸기">KRX</button>
+    <button class="gbtn gasset" id="rankBtn" type="button" title="시장 순위 · 업종" aria-label="시장 순위 · 업종">순위</button>
+    <button class="gbtn gasset" id="assetBtn" type="button" title="내 자산: 내 주식(KB증권) · 내 코인(업비트)" aria-label="내 자산">내 자산</button>
+    <button class="gbtn" id="setBtn" title="설정: 목록 모양 · 백업 · 복원" aria-label="설정">⚙</button>
   </div>
   <div class="sheet-back" id="sortSheet" hidden>
     <div class="sheet" role="dialog" aria-label="관심목록 정렬">
@@ -1887,13 +1894,22 @@ function openGroupMenu(anchor) {
   const g = gstate.groups[gstate.active];
   const m = document.createElement("div");
   m.className = "gmenu"; m.id = "gMenu"; m.dataset.own = "group";
-  m.innerHTML = `<button data-act="rank">시장 순위 · 업종</button><button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
-    + (listStyle === "broker" ? `<button data-act="edit">삭제 버튼 ${listEditing ? "숨기기" : "표시하기"}</button>` : "")
-    + `<button data-act="rename">'${esc(g.name)}' 이름 바꾸기</button>`
-    + `<button data-act="export">관심종목 백업 (파일로 저장)</button><button data-act="import">관심종목 복원 (파일에서 불러오기)</button>`
+  m.innerHTML = `<button data-act="rename">'${esc(g.name)}' 이름 바꾸기</button>`
     + `<button data-act="delete" class="danger">'${esc(g.name)}' 그룹 삭제</button>`;
   document.body.appendChild(m);
   // 화면 오른쪽 끝에서 잘리지 않게 위치 조정
+  const r = anchor.getBoundingClientRect();
+  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
+  m.style.top = (r.bottom + 6) + "px";
+}
+function openSetMenu(anchor) {   // 설정: 목록 모양 · 삭제 버튼 · 백업 · 복원
+  closeGroupMenu();
+  const m = document.createElement("div");
+  m.className = "gmenu"; m.id = "gMenu"; m.dataset.own = "set";
+  m.innerHTML = `<button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
+    + (listStyle === "broker" ? `<button data-act="edit">삭제 버튼 ${listEditing ? "숨기기" : "표시하기"}</button>` : "")
+    + `<button data-act="export">관심종목 백업 (파일로 저장)</button><button data-act="import">관심종목 복원 (파일에서 불러오기)</button>`;
+  document.body.appendChild(m);
   const r = anchor.getBoundingClientRect();
   m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
   m.style.top = (r.bottom + 6) + "px";
@@ -1912,6 +1928,12 @@ $("groups").addEventListener("click", e => {
     searchInput.focus();
     return;
   }
+  if (e.target.id === "rankBtn") { closeGroupMenu(); openRank(); return; }
+  if (e.target.id === "setBtn") {
+    e.stopPropagation();
+    document.getElementById("gMenu")?.dataset.own === "set" ? closeGroupMenu() : openSetMenu(e.target);
+    return;
+  }
   if (e.target.id === "assetBtn") {
     e.stopPropagation();
     document.getElementById("gMenu")?.dataset.own === "asset" ? closeGroupMenu() : openAssetMenu(e.target);   // 다른 메뉴가 열려 있으면 그걸 닫고 이 메뉴를 염
@@ -1924,7 +1946,7 @@ $("groups").addEventListener("click", e => {
 });
 document.addEventListener("click", e => {
   const btn = e.target.closest("#gMenu button");
-  if (!btn) { if (!e.target.closest("#gMenuBtn, #assetBtn")) closeGroupMenu(); return; }
+  if (!btn) { if (!e.target.closest("#gMenuBtn, #assetBtn, #setBtn")) closeGroupMenu(); return; }
   const g = gstate.groups[gstate.active];
   closeGroupMenu();
   if (btn.dataset.act === "rank") { openRank(); return; }
@@ -2537,6 +2559,12 @@ function applyKb() {
   $("kbModal").hidden = true;
 }
 $("kbApply").addEventListener("click", applyKb);
+document.querySelectorAll(".hold-card.kb-card").forEach(card => {   // 내 주식·내 자산·순위·내 코인 팝업: 우측 상단 닫기(✕)
+  const x = document.createElement("button");
+  x.type = "button"; x.className = "kb-x"; x.textContent = "✕"; x.setAttribute("aria-label", "닫기");
+  x.addEventListener("click", () => { card.closest(".hold-modal").hidden = true; });
+  card.insertBefore(x, card.firstChild);
+});
 $("kbClose").addEventListener("click", () => { $("kbModal").hidden = true; });
 $("kbModal").addEventListener("click", e => { if (e.target === $("kbModal")) $("kbModal").hidden = true; });
 
