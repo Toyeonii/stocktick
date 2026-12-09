@@ -5236,9 +5236,11 @@ function renderUsLine(q) {
   const box = $("usLine");
   if (!chartState || !chartState.us || !q || q.price == null) { box.innerHTML = ""; return; }
   const base = q.price - (q.change || 0), c = v => (v == null ? "" : dirOf(v - base)), px = v => (v == null ? "-" : fmt2(v));
+  const i = usInfo.code === chartState.code ? usInfo.data : null;
+  // 거래량은 거래대금과 같은 기준(현재가상세)을 우선 — 시세의 거래량은 주간거래 등 일부 시간대만이라 거래대금과 안 맞았음(2026-12-09 실측)
   let s = `<div class="ss-row"><div><span>시가</span><b class="${c(q.open)}">${px(q.open)}</b></div><div><span>고가</span><b class="${c(q.high)}">${px(q.high)}</b></div>`
-    + `<div><span>저가</span><b class="${c(q.low)}">${px(q.low)}</b></div><div><span>거래량</span><b>${fmtUsVol(q.volume)}</b></div></div>`;
-  const i = usInfo.code === chartState.code ? usInfo.data : null, dd = v => (v ? String(v).replace(/-/g, "").slice(2).replace(/^(\d\d)(\d\d)(\d\d)$/, "$1.$2.$3") : "");
+    + `<div><span>저가</span><b class="${c(q.low)}">${px(q.low)}</b></div><div><span>거래량</span><b>${fmtUsVol(i && i.volume != null ? i.volume : q.volume)}</b></div></div>`;
+  const dd = v => (v ? String(v).replace(/-/g, "").slice(2).replace(/^(\d\d)(\d\d)(\d\d)$/, "$1.$2.$3") : "");
   if (i && i.w52_high && i.w52_low && i.w52_high > i.w52_low) {
     const pct = (q.price - i.w52_low) / (i.w52_high - i.w52_low) * 100;
     s += `<div class="ss-t">52주 최저 · 최고</div><div class="w52"><div class="w52-track"><span class="cn-now${pct > 60 ? " r" : ""}" style="left:${Math.min(100, Math.max(0, pct))}%">${fmtUsd(q.price)}</span>`

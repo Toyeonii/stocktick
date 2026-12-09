@@ -2772,7 +2772,8 @@ def get_us_info(symb):
     data = {"w52_high": _num(o.get("h52p")), "w52_low": _num(o.get("l52p")),
             "w52_high_date": o.get("h52d") or "", "w52_low_date": o.get("l52d") or "",
             "per": _num(o.get("perx")), "pbr": _num(o.get("pbrx")), "eps": _num(o.get("epsx")), "bps": _num(o.get("bpsx")),
-            "cap": _num(o.get("tomv")), "shares": _num(o.get("shar")), "amount": _num(o.get("tamt")),
+            "cap": _num(o.get("tomv")), "shares": _num(o.get("shar")), "amount": _num(o.get("tamt")), "volume": _num(o.get("tvol")),   # 거래대금(tamt)과 같은 기준(2026-12-09 NVDA 실측: tvol×현재가≈tamt)
+            
             "prev_volume": _num(o.get("pvol")), "prev_close": _num(o.get("base"))}
     _us_info_cache[symb] = (now, data)
     return data

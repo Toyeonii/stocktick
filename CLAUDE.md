@@ -53,7 +53,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 
 ## 현재 상태 (2026-12-09 저녁: 미국 종목 상세 확장)
 - 미국 종목 상세(`openUsChart`)를 코인 상세와 같은 틀(`coin-mode` + `us-stock`)로 바꿈: 탭은 차트·일별 시세, 차트 아래 `#usLine`(`renderUsLine`)에 시·고·저·거래량 / 52주 막대 / 시가총액·거래대금·PER·EPS·PBR·BPS. 일별 시세는 `/api/us-history` D봉 재사용(시간외 열 숨김). 서버 `/api/us-info`(`kis_client.get_us_info`, 현재가상세 HHDFS76200200, 5분 캐시), 데모 `mock_kis.get_us_info`.
-- 2026-12-09 저녁 집 PC 실서버(폰) 확인: 52주 막대·시가총액·PER/EPS·PBR/BPS 값은 서로 계산이 맞아 필드명 정상(NVDA 129.06 기준 PER 13.87=129.06/9.31). **미해결**: 거래대금($348.3M)이 거래량(653,000주)×현재가(≈$84M)와 안 맞음 — 거래량은 주간거래 기준, 거래대금(`tamt`)은 전일·정규장 전체 등 다른 기준으로 추정(미확인). `curl.exe -s "http://localhost:5000/api/us-info-debug?code=US.NVDA"`로 `tamt`·`tvol` 원본을 보고, 기준이 다르면 거래대금 칸을 빼거나 시세의 거래량×현재가로 교체.
+- 2026-12-09 저녁 집 PC 실서버(폰) 확인: 52주 막대·시가총액·PER/EPS·PBR/BPS 값은 서로 계산이 맞아 필드명 정상(NVDA 129.06 기준 PER 13.87=129.06/9.31). **해결(2026-12-09 밤)**: `us-info-debug`(NVDA) 실측 `tvol` 5,572,642 × 현재가 131.12 ≈ `tamt` $719.6M(오차 1.5%)로 상세의 거래량·거래대금은 같은 기준 → 시세(`q.volume`)가 주간거래 등 일부 시간대만 세서 안 맞았던 것. `get_us_info`에 `volume`(tvol)을 추가하고 화면 거래량을 상세 값 우선으로 표시(상세를 받기 전엔 시세 값). (옛 메모: 거래대금($348.3M)이 거래량(653,000주)×현재가(≈$84M)와 안 맞음 — 거래량은 주간거래 기준, 거래대금(`tamt`)은 전일·정규장 전체 등 다른 기준으로 추정(미확인). `curl.exe -s "http://localhost:5000/api/us-info-debug?code=US.NVDA"`로 `tamt`·`tvol` 원본을 보고, 기준이 다르면 거래대금 칸을 빼거나 시세의 거래량×현재가로 교체.
 - **실서버 확인 전**: 필드명(h52p/l52p/perx/pbrx/epsx/bpsx/tomv/shar/tamt)은 기억 기준. 집 PC에서 `curl.exe -s "http://localhost:5000/api/us-info?code=US.NVDA"` 값이 채워지는지, 비면 `/api/us-info-debug?code=US.NVDA`(localhost 전용 원본)로 필드명 확인 후 `get_us_info` 수정. 일별 시세 실데이터·폰 높이도 같이 확인.
 
 ## 현재 상태 (2026-12-09 오후 추가분: 한국투자증권 새 조회 5종)
