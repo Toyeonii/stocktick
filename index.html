@@ -163,8 +163,9 @@
   .detail-body.index-mode .info-grid, .detail-body.index-mode .info-col { display: none; }
   /* 코인 상세: 차트 + 호가 탭만 (시세정보·투자정보·보유 입력·알림·거래원·매매동향·일별 시세는 없음) */
   .detail-body.coin-mode .info-grid, .detail-body.coin-mode #calcBtn { display: none; }   /* 코인: 평단 계산은 없고 가격 알림만 */
-  .coin-line { display: none; flex-wrap: wrap; gap: 2px 14px; margin: 0 0 14px; font-size: 12.5px; color: var(--dim); }
-  .detail-body.coin-mode .coin-line { display: flex; }
+  .coin-line { display: none; margin: 8px 0 4px; padding: 10px 12px; background: rgba(255,255,255,.04); border-radius: 12px; font-size: 12.5px; color: var(--dim); }
+  .coin-line span { display: block; padding: 2px 0; }
+  .detail-body.coin-mode .coin-line { display: block; }
   .coin-line b { font-weight: 700; color: var(--text); margin-left: 4px; }
   .coin-line i { font-style: normal; font-size: 11.5px; margin-left: 4px; }
   .detail-body.coin-mode #infoTabs button:not([data-tab="chart"]):not([data-tab="book"]):not([data-tab="daily"]) { display: none; }
@@ -1373,11 +1374,6 @@
           </button>
         </div>
       </div>
-      <div class="coin-line num" id="coinLine">
-        <span>24h 거래대금<b id="cnAmt">-</b></span>
-        <span>52주 최고<b id="cnHi">-</b><i id="cnHiD"></i><b id="cnHiP" class="up"></b></span>
-        <span>52주 최저<b id="cnLo">-</b><i id="cnLoD"></i><b id="cnLoP" class="down"></b></span>
-      </div>
       <div class="nxt-line num" id="rcLine" hidden>
         <span class="nxt-tag reg">KRX</span><span>정규장 종가</span>
         <b id="rcPrice"></b><span id="rcChange"></span><span class="nxt-sub" id="rcDate"></span>
@@ -1444,6 +1440,11 @@
           <div class="ma-info num" id="maInfo"></div>
           <div class="chart-box" id="chartBox"><div class="chart-msg" id="chartMsg"></div></div>
           <div class="stk-sum num" id="stkSum" hidden></div>
+          <div class="coin-line num" id="coinLine">
+            <span>24h 거래대금<b id="cnAmt">-</b></span>
+            <span>52주 최고<b id="cnHi">-</b><i id="cnHiD"></i><b id="cnHiP" class="up"></b></span>
+            <span>52주 최저<b id="cnLo">-</b><i id="cnLoD"></i><b id="cnLoP" class="down"></b></span>
+          </div>
           <div class="fx-stats num" id="fxStats"></div>
           <div class="fx-extra num" id="fxExtra"></div>
           <div class="fx-table num" id="fxTable"></div>
@@ -4068,7 +4069,7 @@ function fitChartHeight() {
   if ($("detailBody").classList.contains("kr-index")) { fitIdxInfo(); return; }   // 국내 지수는 fitIdxInfo가 차트 높이까지 맞춤
   if (isWide() || !detailScrollEl.classList.contains("m-chart") || $("detailBody").classList.contains("fx-mode")) { chartBox.style.height = ""; chartBox.style.minHeight = ""; return; }
   const top = chartBox.getBoundingClientRect().top - detailScrollEl.getBoundingClientRect().top + detailScrollEl.scrollTop;
-  const sum = $("stkSum"), sh = sum.hidden ? 0 : sum.offsetHeight + 12;   // 차트 아래 요약이 있으면 그만큼 차트를 줄임
+  const sum = $("stkSum"), cl = $("coinLine"), sh = (sum.hidden ? 0 : sum.offsetHeight + 12) + ($("detailBody").classList.contains("coin-mode") ? cl.offsetHeight + 32 : 0);   // 차트 아래 요약이 있으면 그만큼 차트를 줄임
   const h = Math.floor(detailScrollEl.clientHeight - top - 8 - sh);
   chartBox.style.minHeight = "160px";
   chartBox.style.height = Math.max(160, h) + "px";
@@ -4098,6 +4099,7 @@ function renderStkSum() {
   fitChartHeight();
 }
 new ResizeObserver(() => requestAnimationFrame(fitChartHeight)).observe($("stkSum"));
+new ResizeObserver(() => requestAnimationFrame(fitChartHeight)).observe($("coinLine"));
 new ResizeObserver(fitChartHeight).observe(detailScrollEl);
 [".d-head", ".d-quote", "#rcLine", "#expLine", "#nxtLine", ".d-main", ".ctrl-row", "#infoTabs"].forEach(sel => { const el = document.querySelector(sel); if (el) new ResizeObserver(fitChartHeight).observe(el); });
 wideMQ.addEventListener("change", fitChartHeight);
