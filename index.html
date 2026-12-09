@@ -4477,7 +4477,9 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   // 장중에도 네이버처럼 전 거래일 12:30~15:30을 왼쪽에 회색 선으로 붙임(서버가 마감된 날의 봉을 저장해 둔 경우만)
   const pt = !pre && data.prev_tail && data.prev_tail.bars && data.prev_tail.bars.length ? data.prev_tail : null;
   const pdate = pt ? pt.date.split("-").map(Number) : null, pat = (h, m) => Date.UTC(pdate[0], pdate[1] - 1, pdate[2], h, m) / 1000;
-  const tailBars = pt ? pt.bars.map(b => { const [h, m] = b.t.split(":").map(Number); return { time: pat(h, m), value: b.close }; }) : [];
+  const tailBars = pt ? pt.bars.map(b => { const [h, m] = b.t.split(":").map(Number); return { time: pat(h, m), value: b.close, open: b.open, high: b.high, low: b.low, close: b.close }; }) : [];
+  const dimUp = "rgba(240,68,82,.45)", dimDown = "rgba(61,139,255,.45)";   // 전 거래일 캔들은 흐리게
+  const tailCandles = tailBars.map(b => { const up = b.close >= b.open, c = up ? dimUp : dimDown; return { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, color: c, wickColor: c, borderColor: c }; });
   if (pre) { const tail = bars.filter(b => b.time >= tailStart); if (tail.length) bars = tail; }
   // 마지막 봉은 상단 현재가(공식 종가·장중 현재가)에 종가·고·저를 맞춤: 분봉 마지막 값이 상단 값과 조금 달라 상단·최고·전일선·우측 라벨이 서로 어긋났음(2026-12-09 코스피 5,328.41 vs 5,328.11)
   const ip = idxData[chartState.code] && idxData[chartState.code].price, lastB = bars.at(-1);
@@ -4497,12 +4499,13 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   for (let t = tat(9, 0); t <= tat(15, 30); t += step * 60) grid.push(t);
   d1PreOpenT = pre || tailBars.length ? tat(9, 0) : null;
   chartState.d1Tail = tailBars.length > 0;
-  tailSeries.applyOptions({ visible: tailBars.length > 0 }); tailSeries.setData(tailBars);
+  tailSeries.applyOptions({ visible: tailBars.length > 0 && !candle }); tailSeries.setData(candle ? [] : tailBars.map(b => ({ time: b.time, value: b.value })));
   if (d1Line) { d1LineOwner.removePriceLine(d1Line); d1Line = null; }
   if (candle) {
     baseSeries.applyOptions({ visible: false }); baseSeries.setData([]);
     candleSeries.applyOptions({ visible: true }); volSeries.applyOptions({ visible: true });
-    candleSeries.setData(grid.map(t => byTime.has(t) ? { ...byTime.get(t) } : { time: t }));
+    const tailMap = new Map(tailCandles.map(b => [b.time, b]));
+    candleSeries.setData(grid.map(t => byTime.has(t) ? { ...byTime.get(t) } : tailMap.has(t) ? tailMap.get(t) : { time: t }));
     volCap = computeVolCap(bars);
     volSeries.setData(bars.map(volBar));
     d1LineOwner = candleSeries;
