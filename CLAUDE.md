@@ -101,6 +101,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - `isFx`(미국+코인)는 NXT·예상체결·보유 입력에서 제외, 스파크는 `sparkCodes()`(미국만 제외). 코인·미국 종목만 있는 그룹은 KRX/NXT 버튼(`#srcBtn`·`#sbSrc`) 숨김(`updateSummary`의 `noKr`)
 - 분·시간봉(코인 전용): 기간 버튼 1분·5분·15분·1시간·4시간(`data-p=m1|m5|m15|h1|h4`, 일·주·월·년 앞), `upbit_client.INTRA`, `/api/coin-history?code&period=m5`(start/end 없이 최근 N봉: m1 600, 나머지 1000, 거래 없는 분은 봉 없음). 봉 time은 KST 시각을 UTC 초로 간주한 값(축이 KST), 추가 필드 `d`=날짜. 헬퍼 `isIntra`·`barLabel`·`setPeriod`·`normPeriod`(주식·지수·미국을 열면 일봉으로 복귀), 분봉일 땐 빠른 기간·날짜 줄 숨김(`.detail-body.intra`), `updateCoinBar`가 새 버킷이면 봉 추가
 - 시세 줄 아래 `#coinLine`(`coin-mode`만): 24h 거래대금(`q.amount`, `fmtWon`)·52주 최고/최저(`high52`/`low52`)와 현재가 대비 %·날짜(`high52_date`/`low52_date`), `renderCoinQuote`에서 채움
+- 김치프리미엄(2026-12-09, 코인 상세 24h 거래대금 아래 `#cnKimp`, `loadKimp`): `/api/kimchi?code=CR.KRW-BTC` → `upbit_client.get_kimchi` = 업비트 원화 가격 ÷ (바이낸스 `XXXUSDT` 공개 시세 × KIS 원/달러) − 1, 20초에 한 번만 조회(바이낸스 5초·실패 60초 캐시). USDT는 1달러로 가정, 바이낸스에 없는 코인·접속 실패면 줄 숨김. 데모는 가짜 값. **실서버(집 PC에서 바이낸스 api.binance.com 접속 가능한지) 확인 전**: `curl.exe -s "http://localhost:5000/api/kimchi?code=CR.KRW-BTC"`가 `premium` 숫자를 주는지(null이면 서버 창의 `[바이낸스]` 로그 확인), 네이버·김프 사이트와 대략 비슷한지.
 - 가격 알림: 코인 상세에서도 알림 버튼(`#alertBtn`) 사용(평단 계산 `#calcBtn`만 숨김), 목표가·손절가는 주식과 같은 `alertUp`/`alertDown`(`openAlert`/`saveAlert`/`checkAlerts`). 시세 폴링 때 확인하므로 앱 화면이 열려 있을 때만 알림
 - 내 코인(자산 조회): `내 자산` 버튼 → 내 코인 창(`openCx`/`renderCx`, 평가금액순). `.env`의 `UPBIT_ACCESS_KEY`/`UPBIT_SECRET_KEY`(업비트에서 '자산조회' 권한만, 미체결까지 보려면 '주문조회', 주문·출금 권한 금지, 허용 IP에 이 PC 공인 IP 등록). 키는 서버에서만 쓰고 화면으로 내려보내지 않으며 주문·취소·출금 코드 없음. 에러는 업비트 error.name(no_authorization_ip, out_of_scope 등)을 `_accounts`/`_fail(r, what, perm)`이 한글 안내로 바꿈
 - 코인을 누르면 상세 시트 `#cxDet`(`openCxDet`/`paintCxDet`: 평가금액·손익, 보유수량, 주문 중 수량, 현재가(+등락률), 매수평균가, 매수금액, 오늘 캔들 `kbCandle`). 확인=시트 닫기, 현재가=차트·호가로 이동(관심종목에 없으면 현재 그룹에 담음, 폰은 상세를 닫으면 내 코인 목록으로 복귀 `cxBack`)
@@ -134,6 +135,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
   - 휴장일: `curl.exe -s http://localhost:5000/api/holidays`의 `days`가 채워지는지(비면 조회 실패, 원본 `...kis-raw-debug?tr=CTCA0903R&path=/uapi/domestic-stock/v1/quotations/chk-holiday&p=BASS_DT=20261209,CTX_AREA_NK=,CTX_AREA_FK=`의 `opnd_yn`), 다음 휴장일(12/25) 전후 헤더가 휴장일을 건너뛰는지
   - 코인 상세 52주 막대(핀 대신 글자+화살표) 실제 아이폰 모양
 - (집 PC, 장 마감 후 서버를 켜 둔 다음 날 장중) 국내 지수 1일 차트 왼쪽에 전 거래일 12:30~15:30이 회색으로 붙는지(마감 후 1일 차트를 한 번 열어 `index_tail.json`이 생겼는지 먼저 확인), 5분 봉 간격·15:30 봉 값이 전일 종가와 이어지는지
+- (집 PC) 코인 김치프리미엄: `curl.exe -s "http://localhost:5000/api/kimchi?code=CR.KRW-BTC"` 확인(위 업비트 코인 섹션 참고), 서버 재시작 필요(`upbit_client.py`·`app.py` 변경)
 - (내일 개장 전 08:30쯤) 국내 지수 시장 현황 수치가 움직이는지(KIS가 개장 전에 값을 주는지, 안 주면 NXT 프리마켓 값 반영 방법 검토)
 - (집 PC) 환율 차트 주·월·년 버튼이 실데이터로 나오는지(일봉만 확인됨), 텔레그램 실제 전송(`.env` 설정 후 localhost `/api/telegram-test`)
 

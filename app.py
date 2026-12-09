@@ -1211,6 +1211,22 @@ def fx_min_debug():
     return jsonify(out)
 
 
+@app.route("/api/kimchi")
+def kimchi():
+    """코인 김치프리미엄: ?code=CR.KRW-BTC -> {premium(%), usd, rate}. 해외 가격을 못 구하면 premium null (화면은 줄을 숨김)"""
+    code = request.args.get("code", "").strip()
+    if not upbit_client.is_coin(code):
+        return jsonify({"error": "코인 코드가 아니에요."}), 400
+    try:
+        q = upbit_client.get_quotes([code]).get(code)
+        rate = (kis_client.get_fx() or {}).get("price")
+        res = upbit_client.get_kimchi(code, q and q.get("price"), rate)
+        return jsonify(res or {"premium": None})
+    except Exception as e:
+        print(f"[김프] 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"premium": None, "error": f"김치프리미엄 조회 실패: {e}"}), 502
+
+
 @app.route("/api/fx")
 def fx():
     """원/달러 환율"""

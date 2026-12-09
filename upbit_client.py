@@ -537,3 +537,39 @@ def get_balance(force=False):
     data = {"total": cash + coin_val, "cash": cash, "coin_val": coin_val, "cost": cost, "pnl": pnl, "rate": pnl / base * 100 if base > 0 else 0, "holdings": out, "others": others}
     _bal_cache.update(at=now, data=data)
     return data
+
+
+# ---------- 김치프리미엄 ----------
+# 김프(%) = 업비트 원화 가격 / (바이낸스 USDT 가격 x 원/달러) - 1. 바이낸스 공개 시세(키 없음)만 씀. 바이낸스에 없는 코인은 None
+_BN_CACHE = {}   # 심볼 -> (fetched_at, 가격 또는 None)
+BN_TTL, BN_FAIL_TTL = 5.0, 60.0
+
+
+def _binance_usdt(sym):
+    now = time.time()
+    c = _BN_CACHE.get(sym)
+    if c and now - c[0] < (BN_TTL if c[1] else BN_FAIL_TTL):
+        return c[1]
+    price = None
+    try:
+        r = _http().get("https://api.binance.com/api/v3/ticker/price", params={"symbol": f"{sym}USDT"}, timeout=5)
+        if r.status_code == 200:
+            price = float(r.json().get("price") or 0) or None
+    except Exception as e:
+        print(f"[바이낸스] {sym}USDT 조회 실패: {type(e).__name__}: {e}", flush=True)
+    _BN_CACHE[sym] = (now, price)
+    return price
+
+
+def get_kimchi(code, krw_price, usd_krw):
+    """{"premium": %, "usd": 해외 달러 가격, "rate": 원/달러} 또는 None(해외 가격을 못 구함)"""
+    sym = market_of(code).split("-", 1)[-1]
+    if not krw_price or not usd_krw:
+        return None
+    if MOCK:   # 데모: 바이낸스에 접속하지 않고 코인마다 고정된 가짜 프리미엄(약 -1~+3%)
+        prem = round(((sum(map(ord, sym)) % 40) - 10) / 10, 2)
+        return {"premium": prem, "usd": round(krw_price / (usd_krw * (1 + prem / 100)), 4), "rate": usd_krw}
+    usd = 1.0 if sym == "USDT" else _binance_usdt(sym)
+    if not usd:
+        return None
+    return {"premium": round((krw_price / (usd * usd_krw) - 1) * 100, 2), "usd": usd, "rate": usd_krw}

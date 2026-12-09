@@ -167,6 +167,7 @@
   .coin-line span { display: block; padding: 2px 0; }
   .detail-body.coin-mode .coin-line { display: block; }
   .coin-line b { font-weight: 700; color: var(--text); margin-left: 4px; }
+  .coin-line b.up { color: var(--up); } .coin-line b.down { color: var(--down); }
   .coin-line i { font-style: normal; font-size: 11.5px; margin-left: 4px; }
   .detail-body.coin-mode #infoTabs button:not([data-tab="chart"]):not([data-tab="book"]):not([data-tab="daily"]) { display: none; }
   .us-toggle {
@@ -1473,6 +1474,7 @@
           <div class="stk-sum num" id="stkSum" hidden></div>
           <div class="coin-line num" id="coinLine">
             <span>24h 거래대금<b id="cnAmt">-</b></span>
+            <span id="cnKimp" hidden title="업비트 원화 가격이 해외(바이낸스 USDT 가격 × 원/달러)보다 얼마나 비싼지. 참고용이에요">김치프리미엄<b id="cnKimpV">-</b><i id="cnKimpD"></i></span>
             <div id="cnW52"></div>
           </div>
           <div class="fx-stats num" id="fxStats"></div>
@@ -5179,11 +5181,30 @@ function arrowColor(pct) {   // 52주 막대(파랑→회색→빨강) 그 지�
   const [a, b, k] = t < 0.5 ? [L, M, t * 2] : [M, R, (t - 0.5) * 2];
   return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(",")})`;
 }
+// 김치프리미엄: 20초에 한 번만 서버에 물어봄(시세는 몇 초마다 오지만 해외 가격·환율은 천천히 변함). 못 구하면 줄을 숨김
+let kimp = { code: null, at: 0, busy: false };
+async function loadKimp(code) {
+  if (!code || !isCoin(code) || kimp.busy) return;
+  if (kimp.code === code && Date.now() - kimp.at < 20000) return;
+  kimp = { code, at: Date.now(), busy: true };
+  const row = $("cnKimp");
+  try {
+    const r = await fetch(`/api/kimchi?code=${encodeURIComponent(code)}`), d = await r.json().catch(() => ({}));
+    if (!chartState || chartState.code !== code) return;
+    if (d.premium == null) { row.hidden = true; return; }
+    $("cnKimpV").textContent = fmtRate(d.premium);
+    $("cnKimpV").className = d.premium > 0 ? "up" : d.premium < 0 ? "down" : "";
+    $("cnKimpD").textContent = `(해외 $${Number(d.usd).toLocaleString("en-US", { maximumFractionDigits: d.usd < 1 ? 4 : 2 })} · ${fmtNum(d.rate)}원)`;
+    row.hidden = false;
+  } catch (e) { row.hidden = true; }
+  finally { kimp.busy = false; }
+}
 function renderCoinQuote(q) {
   const priceEl = $("dPrice"), ch = $("dChange");
   if (!q || q.price == null) { priceEl.textContent = "-"; ch.className = "pill big flat num"; ch.textContent = "-"; return; }
   priceEl.textContent = fmtCoin(q.price);
   $("cnAmt").textContent = fmtWon(q.amount);
+  loadKimp(chartState && chartState.code);
   const hi = Number(q.high52) || 0, lo = Number(q.low52) || 0, w = $("cnW52"), dd = v => (v ? String(v).replace(/-/g, "").slice(2).replace(/^(\d\d)(\d\d)(\d\d)$/, "$1.$2.$3") : "");
   if (hi && lo && hi > lo) {
     const pct = (q.price - lo) / (hi - lo) * 100;
