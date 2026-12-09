@@ -2679,7 +2679,7 @@ def get_rank(kind, market="all"):
         if kind in ("up", "down"):
             st, b = _kis_get("FHPST01700000", "/uapi/domestic-stock/v1/ranking/fluctuation", {
                 "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20170", "fid_input_iscd": iscd,
-                "fid_rank_sort_cls_code": "0" if kind == "up" else "1", "fid_input_cnt_1": "0", "fid_prc_cls_code": "0",
+                "fid_rank_sort_cls_code": "0" if kind == "up" else "1", "fid_input_cnt_1": "0", "fid_prc_cls_code": "1",   # 0=저가대비(상승률)·고가대비(하락률)라 전일 대비 등락률과 순서가 안 맞았음(2026-12-09 실측) → 1=종가(전일 종가)대비
                 "fid_input_price_1": "", "fid_input_price_2": "", "fid_vol_cnt": "", "fid_trgt_cls_code": "0",
                 "fid_trgt_exls_cls_code": "0", "fid_div_cls_code": "0", "fid_rsfl_rate1": "", "fid_rsfl_rate2": ""})
         else:
@@ -2697,31 +2697,54 @@ def get_rank(kind, market="all"):
             out.append({"code": code, "name": r.get("hts_kor_isnm"), "price": _num(r.get("stck_prpr")),
                         "change": _signed(_num(r.get("prdy_vrss")), sign), "rate": _signed(_num(r.get("prdy_ctrt")), sign),
                         "volume": _num(r.get("acml_vol")), "amount": _num(r.get("acml_tr_pbmn")), "rank": r.get("data_rank")})
+        if kind == "up":      # 혹시 순서가 어긋나도 화면에는 전일 대비 등락률 순으로 (상승률 높은 순 / 하락률 큰 순)
+            out.sort(key=lambda x: -(x["rate"] if x["rate"] is not None else -999))
+        elif kind == "down":
+            out.sort(key=lambda x: (x["rate"] if x["rate"] is not None else 999))
+        for i, x in enumerate(out, 1):
+            x["rank"] = str(i)
         return out
     return {"rows": _cached(("rank", kind, iscd), 20, go)}
 
 
+def _sector_rows(iscd, mk, blng):
+    st, b = _kis_get("FHPUP02140000", "/uapi/domestic-stock/v1/quotations/inquire-index-category-price", {
+        "FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": iscd, "FID_COND_SCR_DIV_CODE": "20214",
+        "FID_MRKT_CLS_CODE": mk, "FID_BLNG_CLS_CODE": blng})
+    return _rows_or_raise(st, b, "output2")
+
+
 def get_sectors(market="kospi"):
-    """업종별 시세(FHPUP02140000) [{code, name, price, change, rate, volume, amount}] — 등락률 높은 순"""
-    iscd, mk = ("1001", "Q") if market == "kosdaq" else ("0001", "K")
+    """업종별 시세(FHPUP02140000) [{code, name, price, change, rate, volume, amount}] — 등락률 높은 순.
+    2026-12-09 실측: 이 조회는 업종 말고 지수(KRX·K200·TR·ESG 등)도 섞어 주고, 시장구분(MRKT)·업종구분(BLNG)에 따라 내용이 다름.
+    코스피 = MRKT K / BLNG 0 에서 코드 0005(음식료·담배)~0030(오락·문화)만.
+    코스닥 = MRKT Q 에서 BLNG 3(일반서비스·유통·금융·음식료 등)과 BLNG 1(오락·문화 등)을 합쳐 코드 1006~1041만 (1003·1004 대/중/소형주, 1042~1045 우량·벤처 같은 그룹, 3003 KSQ150은 제외)"""
+    kosdaq = market == "kosdaq"
 
     def go():
-        st, b = _kis_get("FHPUP02140000", "/uapi/domestic-stock/v1/quotations/inquire-index-category-price", {
-            "FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": iscd, "FID_COND_SCR_DIV_CODE": "20214",
-            "FID_MRKT_CLS_CODE": mk, "FID_BLNG_CLS_CODE": "0"})
-        rows = _rows_or_raise(st, b, "output2")
-        out = []
+        if kosdaq:
+            rows = _sector_rows("1001", "Q", "3")
+            try:
+                rows = rows + _sector_rows("1001", "Q", "1")
+            except Exception as e:
+                print(f"[KIS REST] 코스닥 업종(BLNG=1) 조회 실패: {type(e).__name__}: {e}", flush=True)
+            lo, hi = 1006, 1041
+        else:
+            rows, lo, hi = _sector_rows("0001", "K", "0"), 5, 30
+        out, seen = [], set()
         for r in rows:
             sign = r.get("prdy_vrss_sign")
-            if not r.get("hts_kor_isnm"):
+            cd = str(r.get("bstp_cls_code") or "")
+            if not r.get("hts_kor_isnm") or cd in seen or not (cd.isdigit() and lo <= int(cd) <= hi):
                 continue
-            out.append({"code": r.get("bstp_cls_code"), "name": r.get("hts_kor_isnm"), "price": _num(r.get("bstp_nmix_prpr")),
+            seen.add(cd)
+            out.append({"code": cd, "name": r.get("hts_kor_isnm"), "price": _num(r.get("bstp_nmix_prpr")),
                         "change": _signed(_num(r.get("bstp_nmix_prdy_vrss")), sign),
                         "rate": _signed(_num(r.get("bstp_nmix_prdy_ctrt")), sign),
                         "volume": _num(r.get("acml_vol")), "amount": _num(r.get("acml_tr_pbmn"))})
         out.sort(key=lambda x: -(x["rate"] if x["rate"] is not None else -999))
         return out
-    return {"rows": _cached(("sector", mk), 30, go)}
+    return {"rows": _cached(("sector", "Q" if kosdaq else "K"), 30, go)}
 
 
 # ---------- 미국 종목 시세정보 (52주·PER·시가총액 등, 2026-12-09 추가) ----------

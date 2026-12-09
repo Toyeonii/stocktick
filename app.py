@@ -1214,6 +1214,28 @@ def fx_debug():
     return jsonify(out)
 
 
+@app.route("/api/sector-debug")
+def sector_debug():
+    """[확인용] 코스닥 업종 목록을 주는 조회 조합 찾기 (FHPUP02140000): 시장구분·업종구분·입력코드를 바꿔 가며 개수와 앞 8개 이름만 요약"""
+    combos = [("1001", "Q", "0"), ("1001", "Q", "1"), ("1001", "Q", "2"), ("1001", "Q", "3"), ("1001", "K", "0"),
+              ("0001", "Q", "0"), ("2001", "Q", "0"), ("2001", "K2", "0"), ("1001", "K2", "0"), ("0001", "K2", "0")]
+    out = {"확인시각": time.strftime("%H:%M:%S")}
+    for iscd, mk, blng in combos:
+        key = f"ISCD={iscd} MRKT={mk} BLNG={blng}"
+        try:
+            st, b = kis_client._kis_get("FHPUP02140000", "/uapi/domestic-stock/v1/quotations/inquire-index-category-price", {
+                "FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": iscd, "FID_COND_SCR_DIV_CODE": "20214",
+                "FID_MRKT_CLS_CODE": mk, "FID_BLNG_CLS_CODE": blng})
+            rows = b.get("output2") if isinstance(b.get("output2"), list) else []
+            o1 = b.get("output1") or {}
+            out[key] = {"rt_cd": b.get("rt_cd"), "msg1": b.get("msg1"), "output1지수": o1.get("hts_kor_isnm") or o1.get("bstp_nmix_prpr"),
+                        "행수": len(rows), "앞8개": [f"{r.get('bstp_cls_code')} {r.get('hts_kor_isnm')}" for r in rows[:8]]}
+        except Exception as e:
+            out[key] = {"error": f"{type(e).__name__}: {e}"}
+        time.sleep(0.3)
+    return jsonify(out)
+
+
 @app.route("/api/fx-min-debug")
 def fx_min_debug():
     """[확인용] 환율을 해외지수 분봉조회(FHKST03030200)로 받을 수 있는지: FX@KRW·FX@JPY를 시장구분 X·N, 시간구분 0·1로 조회

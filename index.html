@@ -3981,7 +3981,12 @@ function dailyRowInner(b, prev) {
       ${ovtmCell(b.time)}
     `;
 }
+// 시간외 값을 받았는데 30일치가 전부 0이면(2026-12-09 삼성전자 실측: KIS가 0만 줌) 열 자체를 숨김 → 값이 오는 종목에서만 보임
+function ovtmEmpty() {
+  return dailyOvtm.code === daily.code && !Object.values(dailyOvtm.map).some(x => x && x.price > 0);
+}
 function ovtmCell(date) {
+  if (ovtmEmpty()) return "";
   const o = dailyOvtm.code === daily.code && dailyOvtm.map[date];
   if (!o || !(o.price > 0)) return "<td>-</td>";
   const c = o.rate > 0 ? "up" : o.rate < 0 ? "down" : "";
@@ -4036,7 +4041,7 @@ function renderDaily(msg) {
   for (let i = bars.length - 1; i >= 1; i--) rows.push(`<tr>${dailyRowInner(bars[i], bars[i - 1].close)}</tr>`);
   body.innerHTML = rows.join("");
   const coinD = daily.code && isCoin(daily.code);
-  $("dailyOvtmTh").hidden = !!coinD || !!(daily.code && isUs(daily.code));
+  $("dailyOvtmTh").hidden = !!coinD || !!(daily.code && isUs(daily.code)) || ovtmEmpty();
   $("dailyCount").textContent = `${rows.length}${coinD ? "일" : "거래일"}`;
   note.textContent = daily.code && isUs(daily.code) ? "미국 현지 거래일 기준 일봉이에요. 전일대비는 전 거래일 종가 기준, 맨 아래로 내리면 이전 시세를 이어서 불러와요."
     : coinD ? "업비트 일봉(매일 09:00 시작) 기준, 전일대비는 전날 종가 기준이에요. 맨 아래로 내리면 이전 시세를 이어서 불러와요."
