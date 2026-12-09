@@ -2529,3 +2529,154 @@ def get_sparks(codes):
             if _spark.get("date") == today:
                 _save_json(_SPARK_FILE, _spark)
     return out
+
+
+# ---------- 휴장일 · 공매도 · 신용잔고 · 시간외 일별 · 순위 · 업종 (2026-12-09 추가) ----------
+# 집 PC 실서버에서 응답 필드를 확인하기 전 구현이라, 모르는 필드는 .get()으로 비워 두고 실패하면 화면이 그 칸만 숨김.
+# 원본 응답 확인: localhost /api/kis-raw-debug?tr=...&path=...&p=KEY=값,KEY=값
+_HOLIDAY_FILE = app_path("holidays.json")
+
+
+def get_holidays():
+    """KRX 휴장일(주말 제외한 평일 휴장) 목록 {"days": ["20261225", ...]}. 하루 한 번만 조회해 파일에 저장 (조회 한도가 낮음)"""
+    today = today_kst()
+    cached = _load_json(_HOLIDAY_FILE, {})
+    if cached.get("fetched") == today and isinstance(cached.get("days"), list):
+        return cached
+    try:
+        status, body = _kis_get("CTCA0903R", "/uapi/domestic-stock/v1/quotations/chk-holiday",
+                                {"BASS_DT": today, "CTX_AREA_NK": "", "CTX_AREA_FK": ""})
+        if status != 200 or str(body.get("rt_cd")) != "0":
+            raise RuntimeError(body.get("msg1") or f"HTTP {status}")
+        days = set()
+        for r in body.get("output") or []:
+            d = r.get("bass_dt")
+            if d and r.get("opnd_yn") == "N" and datetime.strptime(d, "%Y%m%d").weekday() < 5:
+                days.add(d)
+        out = {"fetched": today, "days": sorted(days)}
+        _save_json(_HOLIDAY_FILE, out)
+        return out
+    except Exception as e:
+        print(f"[KIS REST] 휴장일 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return {"fetched": cached.get("fetched"), "days": cached.get("days") or []}
+
+
+_EXTRA_CACHE = {}
+
+
+def _cached(key, ttl, fn):
+    now = time.time()
+    c = _EXTRA_CACHE.get(key)
+    if c and now - c[0] < ttl:
+        return c[1]
+    v = fn()
+    _EXTRA_CACHE[key] = (now, v)
+    return v
+
+
+def _rows_or_raise(status, body, key):
+    if status != 200 or str(body.get("rt_cd")) != "0":
+        raise RuntimeError(body.get("msg1") or f"HTTP {status}")
+    r = body.get(key)
+    return r if isinstance(r, list) else ([r] if r else [])
+
+
+def get_short_sale(code):
+    """공매도 일별추이(FHPST04830000): 최근 약 30일 [{date, close, qty, ratio(%), amount}] 최신순"""
+    def go():
+        end = today_kst()
+        start = (datetime.strptime(end, "%Y%m%d") - timedelta(days=45)).strftime("%Y%m%d")
+        st, b = _kis_get("FHPST04830000", "/uapi/domestic-stock/v1/quotations/daily-short-sale",
+                         {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": start, "FID_INPUT_DATE_2": end})
+        rows = _rows_or_raise(st, b, "output2")
+        return [{"date": r.get("stck_bsop_date"), "close": _num(r.get("stck_clpr")), "qty": _num(r.get("ssts_cntg_qty")),
+                 "ratio": _num(r.get("ssts_vol_rlim")), "amount": _num(r.get("ssts_tr_pbmn"))}
+                for r in rows if r.get("stck_bsop_date")][:30]
+    return {"rows": _cached(("short", code), 600, go)}
+
+
+def get_credit_balance(code):
+    """신용잔고 일별추이(FHPST04760000): [{date, close, loan_qty(융자잔고 주수), loan_rate(융자잔고율 %), stln_qty(대주잔고 주수)}] 최신순"""
+    def go():
+        st, b = _kis_get("FHPST04760000", "/uapi/domestic-stock/v1/quotations/daily-credit-balance",
+                         {"FID_COND_MRKT_DIV_CODE": "J", "FID_COND_SCR_DIV_CODE": "20476", "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": today_kst()})
+        rows = _rows_or_raise(st, b, "output")
+        return [{"date": r.get("deal_date"), "close": _num(r.get("stck_prpr")), "loan_qty": _num(r.get("whol_loan_rmnd_stcn")),
+                 "loan_rate": _num(r.get("whol_loan_rmnd_rate")), "stln_qty": _num(r.get("whol_stln_rmnd_stcn"))}
+                for r in rows if r.get("deal_date")][:30]
+    return {"rows": _cached(("credit", code), 600, go)}
+
+
+def get_overtime_daily(code):
+    """시간외 일자별 주가(FHPST02320000): 시간외 단일가 [{date, price, change, rate, volume}] 최신순"""
+    def go():
+        st, b = _kis_get("FHPST02320000", "/uapi/domestic-stock/v1/quotations/inquire-daily-overtimeprice",
+                         {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code})
+        rows = _rows_or_raise(st, b, "output2")
+        out = []
+        for r in rows:
+            if not r.get("stck_bsop_date"):
+                continue
+            sign = r.get("ovtm_untp_prdy_vrss_sign")
+            out.append({"date": r["stck_bsop_date"], "price": _num(r.get("ovtm_untp_prpr")),
+                        "change": _signed(_num(r.get("ovtm_untp_prdy_vrss")), sign),
+                        "rate": _signed(_num(r.get("ovtm_untp_prdy_ctrt")), sign),
+                        "volume": _num(r.get("ovtm_untp_vol"))})
+        return out[:30]
+    return {"rows": _cached(("ovtm", code), 300, go)}
+
+
+_RANK_MKT = {"all": "0000", "kospi": "0001", "kosdaq": "1001"}
+
+
+def get_rank(kind, market="all"):
+    """순위 [{code, name, price, change, rate, volume, amount, rank}] — kind: up(상승률) / down(하락률) / amount(거래대금)"""
+    iscd = _RANK_MKT.get(market, "0000")
+
+    def go():
+        if kind in ("up", "down"):
+            st, b = _kis_get("FHPST01700000", "/uapi/domestic-stock/v1/ranking/fluctuation", {
+                "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20170", "fid_input_iscd": iscd,
+                "fid_rank_sort_cls_code": "0" if kind == "up" else "1", "fid_input_cnt_1": "0", "fid_prc_cls_code": "0",
+                "fid_input_price_1": "", "fid_input_price_2": "", "fid_vol_cnt": "", "fid_trgt_cls_code": "0",
+                "fid_trgt_exls_cls_code": "0", "fid_div_cls_code": "0", "fid_rsfl_rate1": "", "fid_rsfl_rate2": ""})
+        else:
+            st, b = _kis_get("FHPST01710000", "/uapi/domestic-stock/v1/quotations/volume-rank", {
+                "FID_COND_MRKT_DIV_CODE": "J", "FID_COND_SCR_DIV_CODE": "20171", "FID_INPUT_ISCD": iscd, "FID_DIV_CLS_CODE": "0",
+                "FID_BLNG_CLS_CODE": "3", "FID_TRGT_CLS_CODE": "111111111", "FID_TRGT_EXLS_CLS_CODE": "0000000000",
+                "FID_INPUT_PRICE_1": "", "FID_INPUT_PRICE_2": "", "FID_VOL_CNT": "", "FID_INPUT_DATE_1": ""})
+        rows = _rows_or_raise(st, b, "output")
+        out = []
+        for r in rows[:30]:
+            code = r.get("stck_shrn_iscd") or r.get("mksc_shrn_iscd")
+            if not code:
+                continue
+            sign = r.get("prdy_vrss_sign")
+            out.append({"code": code, "name": r.get("hts_kor_isnm"), "price": _num(r.get("stck_prpr")),
+                        "change": _signed(_num(r.get("prdy_vrss")), sign), "rate": _signed(_num(r.get("prdy_ctrt")), sign),
+                        "volume": _num(r.get("acml_vol")), "amount": _num(r.get("acml_tr_pbmn")), "rank": r.get("data_rank")})
+        return out
+    return {"rows": _cached(("rank", kind, iscd), 20, go)}
+
+
+def get_sectors(market="kospi"):
+    """업종별 시세(FHPUP02140000) [{code, name, price, change, rate, volume, amount}] — 등락률 높은 순"""
+    iscd, mk = ("1001", "Q") if market == "kosdaq" else ("0001", "K")
+
+    def go():
+        st, b = _kis_get("FHPUP02140000", "/uapi/domestic-stock/v1/quotations/inquire-index-category-price", {
+            "FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": iscd, "FID_COND_SCR_DIV_CODE": "20214",
+            "FID_MRKT_CLS_CODE": mk, "FID_BLNG_CLS_CODE": "0"})
+        rows = _rows_or_raise(st, b, "output2")
+        out = []
+        for r in rows:
+            sign = r.get("prdy_vrss_sign")
+            if not r.get("hts_kor_isnm"):
+                continue
+            out.append({"code": r.get("bstp_cls_code"), "name": r.get("hts_kor_isnm"), "price": _num(r.get("bstp_nmix_prpr")),
+                        "change": _signed(_num(r.get("bstp_nmix_prdy_vrss")), sign),
+                        "rate": _signed(_num(r.get("bstp_nmix_prdy_ctrt")), sign),
+                        "volume": _num(r.get("acml_vol")), "amount": _num(r.get("acml_tr_pbmn"))})
+        out.sort(key=lambda x: -(x["rate"] if x["rate"] is not None else -999))
+        return out
+    return {"rows": _cached(("sector", mk), 30, go)}

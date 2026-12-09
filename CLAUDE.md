@@ -51,6 +51,13 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - NXT: 프리 08:00~08:50, 메인 09:00:30~15:20, 애프터 15:30~20:00 (15:30~15:40은 시가 단일가)
 - KRX 애프터마켓 체결은 `H0STCNT0` 채널로 들어옴 (실측 확인)
 
+## 현재 상태 (2026-12-09 오후 추가분: 한국투자증권 새 조회 5종)
+- **실서버 확인 전**(회사 PC는 KIS 막힘, 데모로만 확인): 필드명·파라미터는 KIS 문서 기억 기준이라 집 PC에서 `http://localhost:5000/api/kis-raw-debug?tr=TR아이디&path=/uapi/domestic-stock/v1/quotations/이름&p=KEY=값,KEY=값`(localhost 전용 원본 응답 확인)으로 맞는지 볼 것. 실패하면 해당 칸만 `-`/숨김이라 앱은 계속 동작. 코드는 `kis_client.py` 맨 아래(`get_holidays`·`get_short_sale`·`get_credit_balance`·`get_overtime_daily`·`get_rank`·`get_sectors`), 라우트 `app.py`(`/api/holidays`·`short-sale`·`credit`·`overtime-daily`·`rank`·`sectors`), 데모 `mock_kis.py`.
+- 휴장일 캘린더: `chk-holiday`(CTCA0903R)를 하루 한 번 받아 `holidays.json`에 저장, 화면 `HOLIDAYS`/`isTradeDay()`가 장 상태·카운트다운·개장 날짜·갱신 주기 판정에 씀(예전엔 평일 전부 개장 취급). 못 받으면 빈 목록(평일 기준 유지).
+- 일별 시세 탭에 `시간외` 열(시간외 단일가 종가·등락률, 최근 30거래일만, `loadOvtmDaily`, FHPST02320000). 코인은 열 숨김.
+- 매매동향 표에 `공매도`(거래량 대비 체결 비중 %, FHPST04830000)·`융자잔고율`(%, FHPST04760000) 열(`loadInvExtra`, 최근 30일).
+- `⋯` 메뉴 → `시장 순위 · 업종`(`#rankModal`, `openRank`/`loadRank`): 상승률·하락률(FHPST01700000)·거래대금(FHPST01710000) 순위 + 업종별 등락(FHPUP02140000), 전체/코스피/코스닥, `+ 추가`로 현재 그룹에 담음(전체 시장에서 담으면 시장 표시가 KOSPI로 들어감).
+
 ## 현재 상태 (2026-12-09 갱신)
 - 국내 지수 1일 차트: 상단 시·고·저·종 줄은 마지막 5분 봉이 아니라 당일 요약(`chartState.d1Sum`: 시=첫 봉 시가, 고·저=당일 고·저가, 종=현재가, 거래량=누적, `renderOhlc`가 마지막 봉 자리에 덮어씀, 차트를 짚으면 그 봉 값). 차트 최고·최저 표시도 선·캔들 모두 고가·저가 기준으로 맞춰 상단 고·저와 같은 값(네이버와 일치 확인). 마지막 봉 종가는 상단 현재가에 맞춤. 개장 전엔 전 거래일 선을 회색(`paintDay1`의 `pre`면 `baseSeries` 색을 회색으로, 개장 후 빨강/파랑 복귀). 15:30 마감 봉은 상단 현재가(`idxData[key].price`)에 종가·고·저를 맞춰 상단·최고·전일선이 어긋나지 않게 함(분봉 마지막 값이 공식 종가와 0.3p쯤 달랐음).
 - 미국 지수 상세: 차트 아래 `지수 정보`(`#idxInfo` 재사용, `loadUsIdxInfo`/`renderUsIdxInfo`): 시·고·저(지수 목록 값), 1개월·3개월·1년 변동률과 52주 막대(1년 일봉 `/api/index-history`, 30분 캐시 `usIdxStats`). 차트는 `.detail-body.index-mode:not(.kr-index)…` 규칙으로 낮춰 스크롤 없이 한 화면(`--app-h*.92-495px`). 날짜(조회) 줄을 열어도 차트 높이는 그대로고 박스를 촘촘하게(`.idx-info.us` + `:has(.ctrl-row.dates-open)`).

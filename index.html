@@ -562,6 +562,19 @@
   .hold-actions button { padding: 9px 14px; font-size: 14px; font-weight: 700; color: var(--text); background: var(--raised); border: 0; border-radius: 10px; cursor: pointer; }
   .hold-actions .primary { background: var(--gold); color: #1a1406; }
   .hold-actions button:disabled { opacity: .45; cursor: default; }
+  .rk-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 10px; }
+  .rk-tabs .seg { flex: none; }
+  .rk-list { display: grid; }
+  .rk-row { display: grid; grid-template-columns: 22px 1fr auto auto; gap: 8px; align-items: center; padding: 9px 2px; border-bottom: 1px solid var(--line); }
+  .rk-row:last-child { border-bottom: 0; }
+  .rk-no { font-size: 12px; color: var(--faint); text-align: center; }
+  .rk-nm { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text); font-weight: 600; font-size: 13.5px; }
+  .rk-nm small { display: block; font-size: 11px; color: var(--faint); font-weight: 500; }
+  .rk-px { text-align: right; font-size: 13px; color: var(--text); }
+  .rk-px small { display: block; font-size: 12px; font-weight: 700; }
+  .rk-px .up { color: var(--up); } .rk-px .down { color: var(--down); }
+  .rk-add { border: 1px solid var(--line); background: var(--raised); color: var(--text); border-radius: 8px; padding: 4px 9px; font-size: 12px; cursor: pointer; }
+  .rk-add[disabled] { opacity: .45; cursor: default; }
   .kb-card { width: min(420px, 100%); max-height: calc(100vh - 32px); overflow: auto; }
   .kb-body { font-size: 13px; color: var(--dim); }
   .kb-body .err { color: var(--up); }
@@ -1258,6 +1271,18 @@
   </div>
 </div>
 
+<div class="hold-modal" id="rankModal" hidden>
+  <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="rkTitle">
+    <h3 id="rkTitle">시장 순위 · 업종</h3>
+    <div class="rk-tabs">
+      <div class="seg sm" id="rkKind" role="group" aria-label="순위 종류"><button data-k="up" class="on">상승률</button><button data-k="down">하락률</button><button data-k="amount">거래대금</button><button data-k="sector">업종</button></div>
+      <div class="seg sm" id="rkMkt" role="group" aria-label="시장"><button data-m="all" class="on">전체</button><button data-m="kospi">코스피</button><button data-m="kosdaq">코스닥</button></div>
+    </div>
+    <div id="rkBody" class="kb-body">불러오는 중…</div>
+    <div class="hold-actions"><button id="rkRefresh" type="button">새로고침</button><span class="sp"></span><button id="rkClose" type="button" class="primary">닫기</button></div>
+  </div>
+</div>
+
 <div class="hold-modal" id="cxModal" hidden>
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="cxTitle">
     <h3 id="cxTitle">내 코인</h3>
@@ -1544,7 +1569,7 @@
               <div class="dnav-bar"><button class="dnav" id="invNav" aria-label="오른쪽 열 보기">›</button></div>
               <div class="dscroll" id="invScroll">
                 <table class="dtable">
-                  <thead><tr><th>날짜</th><th>외국인</th><th>보유율</th><th>기관</th><th>개인</th><th title="위에서 고른 기간의 시작일부터 그날까지 더한 값">외국인 누적</th><th title="위에서 고른 기간의 시작일부터 그날까지 더한 값">기관 누적</th></tr></thead>
+                  <thead><tr><th>날짜</th><th>외국인</th><th>보유율</th><th>기관</th><th>개인</th><th title="위에서 고른 기간의 시작일부터 그날까지 더한 값">외국인 누적</th><th title="위에서 고른 기간의 시작일부터 그날까지 더한 값">기관 누적</th><th title="그날 거래량 중 공매도 체결 비중(%). 마우스를 올리면 수량">공매도</th><th title="상장주식수 대비 융자(신용매수) 잔고 비율(%). 마우스를 올리면 잔고 수량">융자잔고율</th></tr></thead>
                   <tbody id="invBody"></tbody>
                 </table>
                 <div class="dmore" id="invMore"></div>
@@ -1562,7 +1587,7 @@
               <div class="dscroll" id="dailyScroll">
                 <table class="dtable">
                   <thead><tr>
-                    <th>날짜</th><th>종가</th><th>전일대비</th><th>시가</th><th>고가</th><th>저가</th><th>거래량</th>
+                    <th>날짜</th><th>종가</th><th>전일대비</th><th>시가</th><th>고가</th><th>저가</th><th>거래량</th><th id="dailyOvtmTh" title="시간외 단일가(16:00~18:00) 종가와 정규장 종가 대비 등락률">시간외</th>
                   </tr></thead>
                   <tbody id="dailyBody"></tbody>
                 </table>
@@ -1843,7 +1868,7 @@ function openGroupMenu(anchor) {
   const g = gstate.groups[gstate.active];
   const m = document.createElement("div");
   m.className = "gmenu"; m.id = "gMenu"; m.dataset.own = "group";
-  m.innerHTML = `<button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
+  m.innerHTML = `<button data-act="rank">시장 순위 · 업종</button><button data-act="style">목록 모양: ${listStyle === "broker" ? "차트형으로" : "증권사식으로"} 바꾸기</button>`
     + (listStyle === "broker" ? `<button data-act="edit">삭제 버튼 ${listEditing ? "숨기기" : "표시하기"}</button>` : "")
     + `<button data-act="rename">'${esc(g.name)}' 이름 바꾸기</button>`
     + `<button data-act="export">관심종목 백업 (파일로 저장)</button><button data-act="import">관심종목 복원 (파일에서 불러오기)</button>`
@@ -1883,6 +1908,7 @@ document.addEventListener("click", e => {
   if (!btn) { if (!e.target.closest("#gMenuBtn, #assetBtn")) closeGroupMenu(); return; }
   const g = gstate.groups[gstate.active];
   closeGroupMenu();
+  if (btn.dataset.act === "rank") { openRank(); return; }
   if (btn.dataset.act === "all") { openAll(); return; }
   if (btn.dataset.act === "kb") { openKb(); return; }
   if (btn.dataset.act === "cx") { openCx(); return; }
@@ -1953,17 +1979,25 @@ function kstDate(offsetMonths = 0) {
 const ymd = s => s.replaceAll("-", "");
 
 // ---------- 장 운영 상태 ----------
+// 휴장일(평일 휴장): 서버가 한국투자증권 휴장일 조회 결과를 하루 한 번 받아 둠. 못 받으면 빈 목록이라 평일은 모두 개장일로 취급
+let HOLIDAYS = new Set();
+const dayKey = d => `${d.getFullYear()}${String(d.getMonth() + 1).padStart(2, "0")}${String(d.getDate()).padStart(2, "0")}`;
+const isTradeDay = (d = getKST()) => d.getDay() >= 1 && d.getDay() <= 5 && !HOLIDAYS.has(dayKey(d));
+async function loadHolidays() {
+  try { const r = await fetch("/api/holidays"); if (r.ok) HOLIDAYS = new Set((await r.json()).days || []); } catch (e) { /* 평일 기준 유지 */ }
+  setTimeout(loadHolidays, 6 * 3600e3);
+}
 function nextOpenText(now) {
   const d = new Date(now);
-  const beforeOpenToday = d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() < 9;
-  if (!beforeOpenToday) { do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); }
+  const beforeOpenToday = isTradeDay(d) && d.getHours() < 9;
+  if (!beforeOpenToday) { do { d.setDate(d.getDate() + 1); } while (!isTradeDay(d)); }
   const days = ["일", "월", "화", "수", "목", "금", "토"];
   return `${d.getMonth() + 1}/${d.getDate()}(${days[d.getDay()]}) 09:00 개장`;
 }
 // KRX 시간 구분: regular 정규장 09:00~15:30 / gap 15:30~16:00 / after 애프터마켓 16:00~20:00 (2026-09-14~, 접속매매, ETF·ETN 제외) / closed
 function krxSession(now = getKST()) {
-  const day = now.getDay(), min = now.getHours() * 60 + now.getMinutes();
-  if (day < 1 || day > 5) return "closed";
+  const min = now.getHours() * 60 + now.getMinutes();
+  if (!isTradeDay(now)) return "closed";
   if (min >= 540 && min < 930) return "regular";
   if (min >= 930 && min < 960) return "gap";
   if (min >= 960 && min < 1200) return "after";
@@ -1985,15 +2019,15 @@ function updateMarketStatus() {
   else if (ses === "gap") html = "<b>정규장 마감</b> 애프터마켓 16:00 시작";
   else if (ses === "after") html = `<b>애프터마켓</b> 마감까지 ${fmtRemain(1200 * 60 - sec)}`;
   else {   // 장 마감: 24시간 안에 열리면 남은 시간, 주말 등 더 멀면 개장 날짜
-    const d = new Date(now), beforeOpenToday = d.getDay() >= 1 && d.getDay() <= 5 && d.getHours() < 9;
-    if (!beforeOpenToday) { do { d.setDate(d.getDate() + 1); } while (d.getDay() === 0 || d.getDay() === 6); }
+    const d = new Date(now), beforeOpenToday = isTradeDay(d) && d.getHours() < 9;
+    if (!beforeOpenToday) { do { d.setDate(d.getDate() + 1); } while (!isTradeDay(d)); }
     d.setHours(9, 0, 0, 0);
     const left = (d - now) / 1000;
     html = left < 86400 ? `<b>장 마감</b> 개장까지 ${fmtRemain(left)}` : `<b>장 마감</b> ${nextOpenText(now)}`;
   }
   const el = $("marketText");
   if (el.innerHTML !== html) el.innerHTML = html;   // 같으면 다시 그리지 않음 (1초마다 불려도 가벼움)
-  el.parentElement.title = "정규장 09:00~15:30 · 애프터마켓 16:00~20:00 (평일, 공휴일은 반영하지 않아요)";
+  el.parentElement.title = "정규장 09:00~15:30 · 애프터마켓 16:00~20:00 (평일, 공휴일은 한국투자증권 휴장일 기준)";
 }
 
 // ---------- 목록 ----------
@@ -2124,7 +2158,7 @@ $("list").addEventListener("keydown", e => {
 //  08:00~09:00 개장 전(동시호가 예상체결가가 있으면 그쪽이 우선) / 09:00~15:20 정규장 / 15:20~15:30 종가 동시호가
 //  15:30~16:00 체결 없음·장후 시간외 종가(종가로만 체결) / 16:00~20:00 애프터마켓(접속매매, ETF·ETN 등 제외) / 20:00~ 마감
 function staleTag(q) {
-  const now = getKST(), wk = now.getDay() >= 1 && now.getDay() <= 5, min = now.getHours() * 60 + now.getMinutes();
+  const now = getKST(), wk = isTradeDay(now), min = now.getHours() * 60 + now.getMinutes();
   const tag = (text, why) => `<span class="tag-close" title="${why}">${text}</span>`;
   if (wk && min >= 540 && min < 920) return tag("지연", "실시간 체결이 아직 서버에 오지 않아서 5초마다 조회한 값이에요. 서버를 막 켰거나, 체결이 드문 종목이거나, 실시간 구독 한도(약 40개)를 넘은 종목일 때 이렇게 보여요");
   if (wk && min >= 920 && min < 930) return tag("동시호가", "장 마감 동시호가(15:20~15:30)에는 체결이 없어요. 마지막 체결가예요");
@@ -2211,7 +2245,7 @@ async function loadSparks(codes) {
 // 오늘 KRX 시세가 있는 시간인지 (평일 09:00 이후). 그 전이나 주말에는 현재가가 전날 종가라 붙이지 않음
 function tradedToday() {
   const now = getKST(), min = now.getHours() * 60 + now.getMinutes();
-  return now.getDay() >= 1 && now.getDay() <= 5 && min >= 540;
+  return isTradeDay(now) && min >= 540;
 }
 // 날짜가 바뀌면 어제 종가가 생기므로 다시 받음
 function refreshSparksIfNewDay() {
@@ -2691,6 +2725,51 @@ $("cxDetPrice").addEventListener("click", () => {
 });
 // ---------- 전체 자산 (KB증권 주식 + 업비트 코인 합산, 읽기 전용) ----------
 // 한국투자증권 펀드·주식계좌는 조회하지 않아 빠져 있음. 한쪽이 실패하거나 키가 없으면 나머지만 합산하고 안내
+// ---------- 시장 순위 · 업종 (한국투자증권 순위·업종 시세) ----------
+let rk = { kind: "up", market: "all" };
+async function openRank() { $("rankModal").hidden = false; loadRank(); }
+async function loadRank() {
+  const body = $("rkBody"), sector = rk.kind === "sector";
+  $("rkMkt").querySelector('[data-m="all"]').hidden = sector;
+  if (sector && rk.market === "all") rk.market = "kospi";
+  $("rkKind").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === rk.kind));
+  $("rkMkt").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.m === rk.market));
+  body.textContent = "불러오는 중…";
+  const mine = ++rankReq;
+  try {
+    const r = await fetch(sector ? `/api/sectors?market=${rk.market}` : `/api/rank?kind=${rk.kind}&market=${rk.market}`);
+    const d = await r.json().catch(() => ({}));
+    if (mine !== rankReq) return;
+    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+    renderRank(d.rows || []);
+  } catch (e) { if (mine === rankReq) body.innerHTML = `<span class="err">${esc(e.message || "불러오지 못했어요.")}</span>`; }
+}
+let rankReq = 0, rankRows = [];
+function renderRank(rows) {
+  rankRows = rows;
+  const body = $("rkBody"), sector = rk.kind === "sector";
+  if (!rows.length) { body.textContent = "데이터가 없어요. (장 시작 전이거나 한국투자증권에서 값을 주지 않는 시간이에요)"; return; }
+  const have = new Set(watchlist.map(w => w.code));
+  body.innerHTML = `<div class="rk-list">` + rows.map((x, i) => {
+    const c = dirOf(x.rate || 0), sub = sector ? `거래대금 ${fmtWon((x.amount || 0) * 1e6)}` : (rk.kind === "amount" ? `거래대금 ${fmtWon(x.amount)}` : `거래량 ${fmtNum(x.volume)}`);
+    return `<div class="rk-row"><span class="rk-no">${i + 1}</span><span class="rk-nm">${esc(x.name)}<small>${esc(sector ? sub : x.code + " · " + sub)}</small></span>`
+      + `<span class="rk-px num">${sector ? Number(x.price).toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : fmtNum(x.price)}<small class="${c}">${fmtRate(x.rate || 0)}</small></span>`
+      + (sector ? "<span></span>" : `<button type="button" class="rk-add" data-i="${i}"${have.has(x.code) ? " disabled" : ""}>${have.has(x.code) ? "추가됨" : "+ 추가"}</button>`) + `</div>`;
+  }).join("") + `</div>`;
+}
+$("rkKind").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; rk.kind = b.dataset.k; loadRank(); });
+$("rkMkt").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; rk.market = b.dataset.m; loadRank(); });
+$("rkRefresh").addEventListener("click", loadRank);
+$("rkBody").addEventListener("click", e => {
+  const b = e.target.closest(".rk-add"); if (!b || b.disabled) return;
+  const x = rankRows[Number(b.dataset.i)]; if (!x) return;
+  addStock({ code: x.code, name: x.name, market: rk.market === "kosdaq" ? "KOSDAQ" : "KOSPI" });
+  b.disabled = true; b.textContent = "추가됨";
+});
+$("rkClose").addEventListener("click", () => { $("rankModal").hidden = true; });
+$("rankModal").addEventListener("click", e => { if (e.target === $("rankModal")) $("rankModal").hidden = true; });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("rankModal").hidden) $("rankModal").hidden = true; });
+
 async function openAll() {
   $("allModal").hidden = false;
   $("allBody").innerHTML = "KB증권·업비트에서 불러오는 중…";
@@ -3710,6 +3789,19 @@ $("igToggle").addEventListener("click", () => {
 });
 $("igLegend").addEventListener("click", e => { const b = e.target.closest("button[data-k]"); if (!b) return; igHidden.has(b.dataset.k) ? igHidden.delete(b.dataset.k) : igHidden.add(b.dataset.k); renderInvGraph(); });
 
+function invExtraCells(date) {
+  const e = invExtra.code === inv.code ? invExtra : { short: {}, credit: {} }, s = e.short[date], c = e.credit[date];
+  return `<td${s ? ` title="공매도 ${fmtNum(s.qty)}주"` : ""}>${s && s.ratio != null ? s.ratio.toFixed(2) + "%" : "-"}</td>`
+    + `<td${c ? ` title="융자잔고 ${fmtNum(c.loan_qty)}주"` : ""}>${c && c.loan_rate != null ? c.loan_rate.toFixed(2) + "%" : "-"}</td>`;
+}
+async function loadInvExtra(code) {
+  if (isCoin(code) || isUs(code)) return;
+  const dt = x => `${x.date.slice(0, 4)}-${x.date.slice(4, 6)}-${x.date.slice(6, 8)}`;
+  const get = async url => { try { const r = await fetch(url); if (!r.ok) return {}; const m = {}; ((await r.json()).rows || []).forEach(x => { if (x.date) m[dt(x)] = x; }); return m; } catch (e) { return {}; } };
+  const [short, credit] = await Promise.all([get(`/api/short-sale?code=${code}`), get(`/api/credit?code=${code}`)]);
+  invExtra = { code, short, credit };
+  if (inv.code === code) renderInvestor();
+}
 function renderInvestor(msg) {
   const body = $("invBody"), sum = $("invSum"), note = $("invNote");
   const rows = inv.rows;
@@ -3739,6 +3831,7 @@ function renderInvestor(msg) {
     <td class="${cls(r.individual)}">${fmtQty(r.individual)}</td>
     <td class="${cls(cumF[i])}">${cumF[i] == null ? "-" : fmtQty(cumF[i])}</td>
     <td class="${cls(cumI[i])}">${cumI[i] == null ? "-" : fmtQty(cumI[i])}</td>
+    ${invExtraCells(r.date)}
   </tr>`).join("");
   renderInvGraph();
   if (recent.length < sumDays && !inv.done && !inv.loading && !inv.limited && curTab === "inv") loadMoreInvestor();   // 고른 기간만큼 모일 때까지 이어서 불러옴
@@ -3769,6 +3862,8 @@ function rearmInvObserver() { const el = $("invMore"); invIO.unobserve(el); invI
 let dailyReq = 0;
 // 지금까지 불러온 일봉 전체(오래된 순). 표에는 전일 종가가 있는 2번째 봉부터 최신순으로 표시
 let daily = { code: null, bars: [], loading: false, done: false, error: null };
+let invExtra = { code: null, short: {}, credit: {} };   // 공매도·신용잔고 일별 (국내 종목, 최근 30거래일): 날짜(YYYY-MM-DD) -> 행
+let dailyOvtm = { code: null, map: {} };   // 시간외 단일가 일별 (국내 종목, 최근 30거래일): 날짜(YYYY-MM-DD) -> {price, rate}
 const DAILY_FIRST_DAYS = 45;   // 처음: 최근 45일(약 30거래일)
 const DAILY_MORE_DAYS = 60;    // 스크롤로 더 불러올 때: 약 40거래일씩
 const p2 = n => String(n).padStart(2, "0");
@@ -3851,7 +3946,25 @@ function dailyRowInner(b, prev) {
       <td class="${c}">${arrow}${fmtNum(Math.abs(diff))}(${fmtRate(rate)})</td>
       <td>${fmtNum(b.open)}</td><td>${fmtNum(b.high)}</td><td>${fmtNum(b.low)}</td>
       <td>${fmtNum(b.volume)}</td>
+      ${ovtmCell(b.time)}
     `;
+}
+function ovtmCell(date) {
+  const o = dailyOvtm.code === daily.code && dailyOvtm.map[date];
+  if (!o || !(o.price > 0)) return "<td>-</td>";
+  const c = o.rate > 0 ? "up" : o.rate < 0 ? "down" : "";
+  return `<td class="${c}">${fmtNum(o.price)}(${fmtRate(o.rate)})</td>`;
+}
+async function loadOvtmDaily(code) {
+  if (isCoin(code) || isUs(code)) return;
+  try {
+    const r = await fetch(`/api/overtime-daily?code=${code}`);
+    if (!r.ok) return;   // 못 받으면 열은 '-'로 둠
+    const map = {};
+    ((await r.json()).rows || []).forEach(x => { map[`${x.date.slice(0, 4)}-${x.date.slice(4, 6)}-${x.date.slice(6, 8)}`] = x; });
+    dailyOvtm = { code, map };
+    if (daily.code === code) renderDaily();
+  } catch (e) { /* 시간외 열만 비움 */ }
 }
 // 오늘 봉은 1분마다 받는 값이라 상단 현재가·차트보다 늦음 -> 실시간 시세가 있으면 그 값으로 덮어서 보여줌
 function dailyBarsLive() {
@@ -3891,6 +4004,7 @@ function renderDaily(msg) {
   for (let i = bars.length - 1; i >= 1; i--) rows.push(`<tr>${dailyRowInner(bars[i], bars[i - 1].close)}</tr>`);
   body.innerHTML = rows.join("");
   const coinD = daily.code && isCoin(daily.code);
+  $("dailyOvtmTh").hidden = !!coinD;
   $("dailyCount").textContent = `${rows.length}${coinD ? "일" : "거래일"}`;
   note.textContent = coinD ? "업비트 일봉(매일 09:00 시작) 기준, 전일대비는 전날 종가 기준이에요. 맨 아래로 내리면 이전 시세를 이어서 불러와요."
     : "전일대비는 전 거래일 종가 기준, 맨 아래로 내리면 이전 시세를 이어서 불러와요.";
@@ -3955,8 +4069,8 @@ if (activeTab !== "book" && activeTab !== "inv" && activeTab !== "daily") active
 let curTab = "chart";   // 지금 보는 탭. 폰은 chart 포함, PC는 chart가 없어서 activeTab과 같음. 종목을 넘겨도 유지
 let tabLoaded = {};   // 현재 종목에서 이미 불러온 탭
 function loadTab(tab, code) {
-  if (tab === "inv") loadInvestor(code);
-  else if (tab === "daily") loadDaily(code);
+  if (tab === "inv") { loadInvestor(code); loadInvExtra(code); }
+  else if (tab === "daily") { loadDaily(code); loadOvtmDaily(code); }
   tabLoaded[tab] = true;
 }
 // 폰: 탭마다 내용 높이가 크게 달라서(불러오는 중 ~200px, 호가 ~600px, 일별 시세 ~1100px) 바꾸는 순간 페이지가 짧아지면
@@ -4300,7 +4414,7 @@ async function loadHistory() {
 
 // 국내 지수 '1일': 당일 분 데이터 선 그래프. 가로축은 09:00~15:30 고정(장중이면 오른쪽이 빈 채로), 전일 종가 점선 기준
 let d1Line = null, d1LineOwner = null, d1Timer = null, d1Type = localStorage.getItem("stocktick_d1_type") === "candle" ? "candle" : "line";
-const krOpenNow = () => { const k = new Date(Date.now() + 9 * 3600e3), m = k.getUTCHours() * 60 + k.getUTCMinutes(), w = k.getUTCDay(); return w >= 1 && w <= 5 && m >= 540 && m <= 940; };
+const krOpenNow = () => { const k = new Date(Date.now() + 9 * 3600e3), m = k.getUTCHours() * 60 + k.getUTCMinutes(), w = k.getUTCDay(); return isTradeDay(getKST()) && m >= 540 && m <= 940; };
 function syncD1Type() { document.querySelectorAll("#d1Type button").forEach(b => b.classList.toggle("on", b.dataset.t === d1Type)); }
 $("d1Type").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b || b.dataset.t === d1Type) return;
@@ -4517,7 +4631,7 @@ let nxtTimer = null, nxtReq = 0, nxtData = null;
 //          애프터마켓 시가 단일가 15:30~15:40(15:40에 첫 체결) / 애프터마켓 15:40~20:00
 function nxtSession() {
   const now = getKST(), day = now.getDay(), min = now.getHours() * 60 + now.getMinutes();
-  const weekday = day >= 1 && day <= 5;
+  const weekday = isTradeDay(now);
   if (weekday && min >= 540 && min < 930) return null;
   if (weekday && min >= 480 && min < 530) return { label: "프리마켓", base: "전일 종가 대비", useChange: false };
   if (weekday && min >= 530 && min < 540) return { label: "프리마켓 종가", base: "전일 종가 대비", useChange: false };
@@ -4574,7 +4688,7 @@ function startNxt(code) {
 // 보이는 시간: 평일 16:00 ~ 다음 날 09:00, 주말 (평일 09:00~16:00은 현재가가 곧 정규장 가격이라 숨김)
 let rcData = null, rcReq = 0;
 function rcWindow() {
-  const now = getKST(), wk = now.getDay() >= 1 && now.getDay() <= 5, min = now.getHours() * 60 + now.getMinutes();
+  const now = getKST(), wk = isTradeDay(now), min = now.getHours() * 60 + now.getMinutes();
   return !(wk && min >= 540 && min < 960);
 }
 function renderRc() {
@@ -4765,7 +4879,7 @@ function stopMem() { clearInterval(memTimer); memTimer = null; memReq++; }
 let expTimer = null, expReq = 0, expData = null;
 function auctionSession() {
   const now = getKST(), day = now.getDay(), min = now.getHours() * 60 + now.getMinutes();
-  if (day < 1 || day > 5) return null;
+  if (!isTradeDay(now)) return null;
   if (min >= 510 && min < 540) return "장 시작 동시호가";
   if (min >= 920 && min < 930) return "장 마감 동시호가";
   return null;
@@ -5168,7 +5282,7 @@ async function loadKrIndices() {
 function krIndexLoop() {
   loadKrIndices();
   const now = getKST(), min = now.getHours() * 60 + now.getMinutes();
-  const open = now.getDay() >= 1 && now.getDay() <= 5 && min >= 540 && min < 930;
+  const open = isTradeDay(now) && min >= 540 && min < 930;
   setTimeout(krIndexLoop, open ? 10000 : 60000);
 }
 krIndexLoop();
@@ -5265,7 +5379,7 @@ function marketLoop() {
   loadMarketInvestor();
   loadProgramTrade();
   const now = getKST(), min = now.getHours() * 60 + now.getMinutes();
-  const open = now.getDay() >= 1 && now.getDay() <= 5 && min >= 540 && min < 960;
+  const open = isTradeDay(now) && min >= 540 && min < 960;
   setTimeout(marketLoop, open ? 60000 : 300000);
 }
 marketLoop();
@@ -5641,6 +5755,7 @@ document.addEventListener("keydown", e => {
 window.addEventListener("resize", () => { if (!$("sizeToast").hidden) showSizeToast(); });
 
 // ---------- 시작 ----------
+loadHolidays();
 updateMarketStatus();
 setInterval(updateMarketStatus, 1000);   // 마감 10분 전부터는 초 단위로 줄어들어서 1초마다
 setInterval(refreshSparksIfNewDay, 30000);

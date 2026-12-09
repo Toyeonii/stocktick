@@ -1229,6 +1229,81 @@ def vix():
         return jsonify({"error": f"VIX 조회 실패: {e}"}), 502
 
 
+@app.route("/api/holidays")
+def holidays():
+    """KRX 휴장일(평일 휴장) 목록. 못 받으면 빈 목록 (화면은 평일 기준으로 계속 동작)"""
+    return jsonify(kis_client.get_holidays())
+
+
+def _extra_by_code(fn, label):
+    code = request.args.get("code", "").strip().upper()
+    if not re.fullmatch(r"[0-9A-Z]{6}", code):
+        return jsonify({"error": "종목코드는 6자리여야 해요."}), 400
+    try:
+        return jsonify(fn(code))
+    except Exception as e:
+        print(f"[KIS REST] {label} 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"{label} 조회 실패: {e}"}), 502
+
+
+@app.route("/api/short-sale")
+def short_sale():
+    return _extra_by_code(kis_client.get_short_sale, "공매도")
+
+
+@app.route("/api/credit")
+def credit():
+    return _extra_by_code(kis_client.get_credit_balance, "신용잔고")
+
+
+@app.route("/api/overtime-daily")
+def overtime_daily():
+    return _extra_by_code(kis_client.get_overtime_daily, "시간외 일별")
+
+
+@app.route("/api/rank")
+def rank():
+    """순위: ?kind=up|down|amount&market=all|kospi|kosdaq"""
+    kind = request.args.get("kind", "up")
+    market = request.args.get("market", "all")
+    if kind not in ("up", "down", "amount") or market not in ("all", "kospi", "kosdaq"):
+        return jsonify({"error": "kind/market 값이 올바르지 않아요."}), 400
+    try:
+        return jsonify(kis_client.get_rank(kind, market))
+    except Exception as e:
+        print(f"[KIS REST] 순위 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"순위 조회 실패: {e}"}), 502
+
+
+@app.route("/api/sectors")
+def sectors():
+    market = "kosdaq" if request.args.get("market") == "kosdaq" else "kospi"
+    try:
+        return jsonify(kis_client.get_sectors(market))
+    except Exception as e:
+        print(f"[KIS REST] 업종 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"업종 조회 실패: {e}"}), 502
+
+
+@app.route("/api/kis-raw-debug")
+def kis_raw_debug():
+    """[확인용] KIS 조회 API 원본 응답: ?tr=FHPST04830000&path=/uapi/domestic-stock/v1/quotations/daily-short-sale&p=KEY=값,KEY=값
+    새 API의 응답 필드가 구현과 맞는지 집 PC에서 확인할 때 씀 (조회 전용, /uapi/domestic-stock/v1/quotations·ranking 경로만 허용)"""
+    tr, path = request.args.get("tr", "").strip(), request.args.get("path", "").strip()
+    if not re.fullmatch(r"[A-Z0-9]{8,14}", tr) or not re.fullmatch(r"/uapi/domestic-stock/v1/(quotations|ranking)/[a-z0-9\-]+", path):
+        return jsonify({"error": "tr(TR ID)과 path(/uapi/domestic-stock/v1/quotations|ranking/이름)를 확인하세요."}), 400
+    params = {}
+    for kv in request.args.get("p", "").split(","):
+        if "=" in kv:
+            k, v = kv.split("=", 1)
+            params[k.strip()] = v.strip()
+    try:
+        status, body = kis_client._kis_get(tr, path, params)
+        return jsonify({"status": status, "body": body})
+    except Exception as e:
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 502
+
+
 @app.route("/api/vix-debug")
 def vix_debug():
     """[확인용] VIX 후보 코드(?code=로 직접 지정 가능)를 해외지수 기간별시세로 조회해 응답 확인"""

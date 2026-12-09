@@ -788,11 +788,103 @@ def get_index_minutes(key):
     return {"name": "코스피" if key == "kospi" else "코스닥", "date": f"{day:%Y-%m-%d}", "prev": prev, "step": 5, "bars": bars}
 
 
+# ---------- 휴장일 · 공매도 · 신용잔고 · 시간외 일별 · 순위 · 업종 (데모) ----------
+def get_holidays():
+    y = today_date().year
+    return {"fetched": _compact(today_date()), "days": [f"{y}1225", f"{y}1231", f"{y + 1}0101"]}
+
+
+def _trading_days(n):
+    d, out = today_date(), []
+    while len(out) < n:
+        if d.weekday() < 5:
+            out.append(d)
+        d -= timedelta(days=1)
+    return out
+
+
+def get_short_sale(code):
+    r = _rng("short", code)
+    base = _prev_close(code)
+    rows = []
+    for d in _trading_days(30):
+        vol = r.randint(20000, 400000)
+        sq = int(vol * r.uniform(0.01, 0.12))
+        rows.append({"date": _compact(d), "close": round(base * r.uniform(0.96, 1.04)), "qty": sq,
+                     "ratio": round(sq / vol * 100, 2), "amount": sq * base})
+    return {"rows": rows}
+
+
+def get_credit_balance(code):
+    r = _rng("credit", code)
+    qty = r.randint(500000, 9000000)
+    base = _prev_close(code)
+    rows = []
+    for d in _trading_days(30):
+        rows.append({"date": _compact(d), "close": round(base * r.uniform(0.96, 1.04)), "loan_qty": qty,
+                     "loan_rate": round(qty / r.randint(40000000, 90000000) * 100, 2), "stln_qty": r.randint(1000, 90000)})
+        qty = max(100000, qty + r.randint(-150000, 150000))
+    return {"rows": rows}
+
+
+def get_overtime_daily(code):
+    r = _rng("ovtm", code)
+    base = _prev_close(code)
+    rows = []
+    for d in _trading_days(30):
+        price = round(base * r.uniform(0.97, 1.03))
+        chg = round(price - base * r.uniform(0.98, 1.02))
+        rows.append({"date": _compact(d), "price": price, "change": chg, "rate": round(chg / max(price - chg, 1) * 100, 2),
+                     "volume": r.randint(2000, 600000)})
+    return {"rows": rows}
+
+
+_RANK_NAMES = [("005930", "삼성전자"), ("000660", "SK하이닉스"), ("042700", "한미반도체"), ("032500", "케이엠더블유"), ("005380", "현대차"),
+               ("329180", "HD현대중공업"), ("009150", "삼성전기"), ("353200", "대덕전자"), ("326030", "SK바이오팜"), ("004020", "현대제철"),
+               ("035420", "NAVER"), ("035720", "카카오"), ("051910", "LG화학"), ("006400", "삼성SDI"), ("207940", "삼성바이오로직스"),
+               ("068270", "셀트리온"), ("105560", "KB금융"), ("055550", "신한지주"), ("012330", "현대모비스"), ("066570", "LG전자")]
+
+
+def get_rank(kind, market="all"):
+    r = _rng("rank", kind, market, str(int(time.time() // 20)))
+    rows = []
+    for i, (code, name) in enumerate(_RANK_NAMES):
+        price = _prev_close(code)
+        rate = round(r.uniform(0.5, 18) * (1 if kind != "down" else -1) if kind != "amount" else r.uniform(-6, 9), 2)
+        vol = r.randint(300000, 40000000)
+        rows.append({"code": code, "name": name, "price": price, "change": round(price * rate / 100), "rate": rate, "volume": vol,
+                     "amount": vol * price, "rank": str(i + 1)})
+    if kind == "up":
+        rows.sort(key=lambda x: -x["rate"])
+    elif kind == "down":
+        rows.sort(key=lambda x: x["rate"])
+    else:
+        rows.sort(key=lambda x: -x["amount"])
+    for i, x in enumerate(rows):
+        x["rank"] = str(i + 1)
+    return {"rows": rows}
+
+
+_SECTORS = ["전기·전자", "화학", "금융", "운수장비", "의약품", "서비스업", "철강·금속", "기계", "유통업", "건설업", "통신업", "음식료품", "전기가스업", "보험", "증권"]
+
+
+def get_sectors(market="kospi"):
+    r = _rng("sector", market, str(int(time.time() // 30)))
+    rows = []
+    for i, n in enumerate(_SECTORS):
+        price = round(r.uniform(500, 9000), 2)
+        rate = round(r.uniform(-2.5, 3.2), 2)
+        rows.append({"code": f"{i + 5:04d}", "name": n, "price": price, "change": round(price * rate / 100, 2), "rate": rate,
+                     "volume": r.randint(2000, 90000), "amount": r.randint(50000, 9000000)})
+    rows.sort(key=lambda x: -x["rate"])
+    return {"rows": rows}
+
+
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
                  "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
-                 "get_index_history", "get_index_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade",
+                 "get_index_history", "get_index_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])
     kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)
