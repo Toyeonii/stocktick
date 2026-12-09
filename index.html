@@ -692,14 +692,15 @@
     .detail-body.m-info:not(.index-mode) [data-panel="inv"] .info-sec { height: 100%; }
     .detail-body.m-info:not(.index-mode) [data-panel="inv"] .dwrap { height: 100%; min-height: 200px; }
     .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dwrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-    .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dscroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dscroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior-x: none; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .detail-body.m-info:not(.index-mode) [data-panel="daily"] .dscroll, .detail-body.m-info:not(.index-mode) .tab-panel:not([hidden]) { overscroll-behavior: none; }
     .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dtable thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); }
     .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dtable thead th:first-child { z-index: 3; }
     /* 호가 탭: 호가창(.book)만 스크롤, 체결강도·총 잔량(.book-sum)은 아래에 고정 */
     .detail-body.m-book .tab-panel[data-panel="book"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
     .detail-body.m-book [data-panel="book"] .info-sec { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     .detail-body.m-book .book { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-    .detail-body.m-book .book { scrollbar-width: none; } .detail-body.m-book .book::-webkit-scrollbar { display: none; }
+    .detail-body.m-book .book { scrollbar-width: none; overscroll-behavior: none; } .detail-body.m-book .book::-webkit-scrollbar { display: none; }
     .detail-body.m-book .book-sum { flex: none; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border-top: 1px solid var(--line); }
     .detail-body.m-book .info-note { display: none; }   /* 안내 문구는 공간이 모자라서 폰 호가 탭에서는 숨김 */
   }
@@ -3946,18 +3947,21 @@ detailScrollEl.addEventListener("scroll", () => {
 // 손가락이 닿은 곳 위쪽의 스크롤 칸 중 그 방향으로 더 움직일 수 있는 칸이 있으면 그대로 두고(안쪽 칸이 끝나면 바깥 칸으로 이어짐), 하나도 없을 때만 막음. 가로로 움직일 땐 건드리지 않음.
 (() => {
   const el = detailScrollEl;
-  let lastY = 0, sx = 0, sy = 0, axis = null;
-  el.addEventListener("touchstart", e => { const t = e.touches[0]; lastY = sy = t.clientY; sx = t.clientX; axis = null; }, { passive: true });
+  let lastX = 0, lastY = 0, sx = 0, sy = 0, axis = null;
+  const canMove = (n, vert, step) => {   // 이 칸이 손가락 방향으로 더 스크롤될 수 있는가
+    const o = getComputedStyle(n)[vert ? "overflowY" : "overflowX"];
+    if (o !== "auto" && o !== "scroll") return false;
+    const size = vert ? n.scrollHeight - n.clientHeight : n.scrollWidth - n.clientWidth, pos = vert ? n.scrollTop : n.scrollLeft;
+    return size > 2 && (step > 0 ? pos > 2 : pos < size - 2);
+  };
+  el.addEventListener("touchstart", e => { const t = e.touches[0]; lastX = sx = t.clientX; lastY = sy = t.clientY; axis = null; }, { passive: true });
   el.addEventListener("touchmove", e => {
     if (isWide() || !el.classList.contains("m-info") || el.classList.contains("index-mode") || e.touches.length !== 1) return;
-    const t = e.touches[0], step = t.clientY - lastY; lastY = t.clientY;
-    if (!axis) { const dx = t.clientX - sx, dy = t.clientY - sy; if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return; axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x"; }
-    if (axis !== "y" || !step) return;
-    for (let n = e.target; n && n !== el; n = n.parentElement) {
-      if (n.nodeType !== 1) continue;
-      const oy = getComputedStyle(n).overflowY;
-      if ((oy === "auto" || oy === "scroll") && n.scrollHeight > n.clientHeight + 2 && (step > 0 ? n.scrollTop > 2 : n.scrollTop < n.scrollHeight - n.clientHeight - 2)) return;
-    }
+    const t = e.touches[0], stepX = t.clientX - lastX, stepY = t.clientY - lastY; lastX = t.clientX; lastY = t.clientY;
+    if (!axis) { const dx = t.clientX - sx, dy = t.clientY - sy; if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return; axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x"; }
+    const vert = axis === "y", step = vert ? stepY : stepX;
+    if (!step) return;
+    for (let n = e.target; n && n !== el; n = n.parentElement) if (n.nodeType === 1 && canMove(n, vert, step)) return;
     if (e.cancelable) e.preventDefault();
   }, { passive: false });
 })();
