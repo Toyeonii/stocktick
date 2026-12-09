@@ -208,7 +208,7 @@
   .fx-extra { display: none; }
   .detail-body.fx-mode .fx-extra { display: block; margin: 10px 0 8px; padding: 10px 14px 2px; background: rgba(255,255,255,.04); border-radius: 12px; flex: 0 0 auto; }
   .fx-table { display: none; }
-  .detail-body.fx-mode .fx-table { display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-bottom: 8px; padding: 0 14px 4px; background: rgba(255,255,255,.04); border-radius: 12px; overscroll-behavior: contain; }
+  .detail-body.fx-mode .fx-table { display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-bottom: 8px; padding: 0 14px 4px; background: rgba(255,255,255,.04); border-radius: 12px; }
   .fx-table table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
   .fx-table th { position: sticky; top: 0; background: #1b2131; color: var(--faint); font-weight: 500; font-size: 11.5px; padding: 8px 0 6px; text-align: right; }
   .fx-table td { padding: 7px 0; text-align: right; border-top: 1px solid var(--line); }
@@ -681,7 +681,7 @@
     .detail-body.m-info:not(.index-mode) .d-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0; }
     .detail-body.m-info:not(.index-mode) .chart-col { margin-bottom: 0; }
     .detail-body.m-info:not(.index-mode) .info-col { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-    .detail-body.m-info:not(.index-mode) .tab-panel:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+    .detail-body.m-info:not(.index-mode) .tab-panel:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
     .detail-body.m-info:not(.index-mode) .dnav-bar { top: 4px; }   /* 화살표 막대: 스크롤 칸 맨 위에 붙음 */
     .detail-body.m-info:not(.index-mode) .tab-panel[data-panel="info"] > .w52 { position: sticky; top: 0; z-index: 2; margin: 0 0 4px; padding: 6px 2px 4px; background: var(--panel); border-bottom: 1px solid var(--line); }
     /* 일별 시세·매매동향: 표 머리글(날짜·종가…)도 고정하고 값만 스크롤 (표 칸 .dscroll이 세로·가로 스크롤을 다 맡음) */
@@ -692,13 +692,13 @@
     .detail-body.m-info:not(.index-mode) [data-panel="inv"] .info-sec { height: 100%; }
     .detail-body.m-info:not(.index-mode) [data-panel="inv"] .dwrap { height: 100%; min-height: 200px; }
     .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dwrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-    .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dscroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; padding-bottom: env(safe-area-inset-bottom, 0px); }
+    .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dscroll { flex: 1 1 auto; min-height: 0; overflow: auto; padding-bottom: env(safe-area-inset-bottom, 0px); }
     .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dtable thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); }
     .detail-body.m-info:not(.index-mode) :is([data-panel="daily"], [data-panel="inv"]) .dtable thead th:first-child { z-index: 3; }
     /* 호가 탭: 호가창(.book)만 스크롤, 체결강도·총 잔량(.book-sum)은 아래에 고정 */
     .detail-body.m-book .tab-panel[data-panel="book"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
     .detail-body.m-book [data-panel="book"] .info-sec { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-    .detail-body.m-book .book { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    .detail-body.m-book .book { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
     .detail-body.m-book .book { scrollbar-width: none; } .detail-body.m-book .book::-webkit-scrollbar { display: none; }
     .detail-body.m-book .book-sum { flex: none; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border-top: 1px solid var(--line); }
     .detail-body.m-book .info-note { display: none; }   /* 안내 문구는 공간이 모자라서 폰 호가 탭에서는 숨김 */
@@ -3942,6 +3942,25 @@ detailScrollEl.addEventListener("scroll", () => {
     if (infoLocked() && Math.abs(detailScrollEl.scrollTop - infoLockAt) > 30) unlockInfo();
   }, 200);
 }, { passive: true });
+// 폰 종목 상세(고정 헤더 + 탭 내용 스크롤): 맨 위에서 아래로 끌거나 맨 아래에서 위로 끌 때 아이폰이 화면 전체를 고무줄처럼 늘렸다 놓는 현상(헤더가 같이 끌려옴, 표가 분리돼 보임)을 막음.
+// 손가락이 닿은 곳 위쪽의 스크롤 칸 중 그 방향으로 더 움직일 수 있는 칸이 있으면 그대로 두고(안쪽 칸이 끝나면 바깥 칸으로 이어짐), 하나도 없을 때만 막음. 가로로 움직일 땐 건드리지 않음.
+(() => {
+  const el = detailScrollEl;
+  let lastY = 0, sx = 0, sy = 0, axis = null;
+  el.addEventListener("touchstart", e => { const t = e.touches[0]; lastY = sy = t.clientY; sx = t.clientX; axis = null; }, { passive: true });
+  el.addEventListener("touchmove", e => {
+    if (isWide() || !el.classList.contains("m-info") || el.classList.contains("index-mode") || e.touches.length !== 1) return;
+    const t = e.touches[0], step = t.clientY - lastY; lastY = t.clientY;
+    if (!axis) { const dx = t.clientX - sx, dy = t.clientY - sy; if (Math.abs(dx) < 6 && Math.abs(dy) < 6) return; axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x"; }
+    if (axis !== "y" || !step) return;
+    for (let n = e.target; n && n !== el; n = n.parentElement) {
+      if (n.nodeType !== 1) continue;
+      const oy = getComputedStyle(n).overflowY;
+      if ((oy === "auto" || oy === "scroll") && n.scrollHeight > n.clientHeight + 2 && (step > 0 ? n.scrollTop > 2 : n.scrollTop < n.scrollHeight - n.clientHeight - 2)) return;
+    }
+    if (e.cancelable) e.preventDefault();
+  }, { passive: false });
+})();
 function showTab(tab, user, noSave) {   // user: 탭 버튼을 직접 누른 경우, noSave: 저장해 둔 PC 탭을 바꾸지 않음 (코인처럼 잠깐 다른 탭을 쓸 때)
   const wide = isWide();
   if ((tab === "chart" || tab === "info") && wide) tab = activeTab;   // PC에는 차트·정보 탭이 없음
