@@ -51,6 +51,10 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 - NXT: 프리 08:00~08:50, 메인 09:00:30~15:20, 애프터 15:30~20:00 (15:30~15:40은 시가 단일가)
 - KRX 애프터마켓 체결은 `H0STCNT0` 채널로 들어옴 (실측 확인)
 
+## 현재 상태 (2026-12-09 저녁: 미국 종목 상세 확장)
+- 미국 종목 상세(`openUsChart`)를 코인 상세와 같은 틀(`coin-mode` + `us-stock`)로 바꿈: 탭은 차트·일별 시세, 차트 아래 `#usLine`(`renderUsLine`)에 시·고·저·거래량 / 52주 막대 / 시가총액·거래대금·PER·EPS·PBR·BPS. 일별 시세는 `/api/us-history` D봉 재사용(시간외 열 숨김). 서버 `/api/us-info`(`kis_client.get_us_info`, 현재가상세 HHDFS76200200, 5분 캐시), 데모 `mock_kis.get_us_info`.
+- **실서버 확인 전**: 필드명(h52p/l52p/perx/pbrx/epsx/bpsx/tomv/shar/tamt)은 기억 기준. 집 PC에서 `curl.exe -s "http://localhost:5000/api/us-info?code=US.NVDA"` 값이 채워지는지, 비면 `/api/us-info-debug?code=US.NVDA`(localhost 전용 원본)로 필드명 확인 후 `get_us_info` 수정. 일별 시세 실데이터·폰 높이도 같이 확인.
+
 ## 현재 상태 (2026-12-09 오후 추가분: 한국투자증권 새 조회 5종)
 - **실서버 확인 전**(회사 PC는 KIS 막힘, 데모로만 확인): 필드명·파라미터는 KIS 문서 기억 기준이라 집 PC에서 `http://localhost:5000/api/kis-raw-debug?tr=TR아이디&path=/uapi/domestic-stock/v1/quotations/이름&p=KEY=값,KEY=값`(localhost 전용 원본 응답 확인)으로 맞는지 볼 것. 실패하면 해당 칸만 `-`/숨김이라 앱은 계속 동작. 코드는 `kis_client.py` 맨 아래(`get_holidays`·`get_short_sale`·`get_credit_balance`·`get_overtime_daily`·`get_rank`·`get_sectors`), 라우트 `app.py`(`/api/holidays`·`short-sale`·`credit`·`overtime-daily`·`rank`·`sectors`), 데모 `mock_kis.py`.
 - 휴장일 캘린더: `chk-holiday`(CTCA0903R)를 하루 한 번 받아 `holidays.json`에 저장, 화면 `HOLIDAYS`/`isTradeDay()`가 장 상태·카운트다운·개장 날짜·갱신 주기 판정에 씀(예전엔 평일 전부 개장 취급). 못 받으면 빈 목록(평일 기준 유지).

@@ -2722,3 +2722,34 @@ def get_sectors(market="kospi"):
         out.sort(key=lambda x: -(x["rate"] if x["rate"] is not None else -999))
         return out
     return {"rows": _cached(("sector", mk), 30, go)}
+
+
+# ---------- 미국 종목 시세정보 (52주·PER·시가총액 등, 2026-12-09 추가) ----------
+# 현재가상세(HHDFS76200200)의 필드명은 KIS 문서 기억 기준(h52p/l52p 52주, perx/pbrx/epsx/bpsx, tomv 시가총액, shar 상장주식수, tamt 거래대금).
+# 집 PC에서 /api/us-info-debug?code=US.NVDA 로 원본을 보고 안 맞으면 고칠 것. 못 구한 값은 None이라 화면이 그 칸만 '-'로 표시
+US_INFO_TTL = 300
+_us_info_cache = {}
+
+
+def get_us_info(symb):
+    now = time.time()
+    c = _us_info_cache.get(symb)
+    if c and now - c[0] < US_INFO_TTL:
+        return c[1]
+    base = US_EXCD_FOUND.get(symb)
+    if not base:
+        get_us_quote(symb)   # 거래소를 아직 모르면 시세를 한 번 받아 알아냄
+        base = US_EXCD_FOUND.get(symb)
+    if not base:
+        return {}
+    status, body = _fetch_overseas_detail_raw(base, symb)
+    o = body.get("output") or {}
+    if body.get("rt_cd") != "0":
+        raise RuntimeError(body.get("msg1") or f"HTTP {status}")
+    data = {"w52_high": _num(o.get("h52p")), "w52_low": _num(o.get("l52p")),
+            "w52_high_date": o.get("h52d") or "", "w52_low_date": o.get("l52d") or "",
+            "per": _num(o.get("perx")), "pbr": _num(o.get("pbrx")), "eps": _num(o.get("epsx")), "bps": _num(o.get("bpsx")),
+            "cap": _num(o.get("tomv")), "shares": _num(o.get("shar")), "amount": _num(o.get("tamt")),
+            "prev_volume": _num(o.get("pvol")), "prev_close": _num(o.get("base"))}
+    _us_info_cache[symb] = (now, data)
+    return data

@@ -485,6 +485,33 @@ def coin_history():
         return jsonify({"error": f"시세 조회 실패: {e}"}), 502
 
 
+@app.route("/api/us-info")
+def us_info():
+    """미국 종목 시세정보: ?code=US.NVDA -> {w52_high, w52_low, per, pbr, eps, bps, cap, shares, amount, ...} (못 구한 값은 null)"""
+    code = request.args.get("code", "").strip().upper()
+    if not re.fullmatch(r"US\.[A-Z]{1,5}", code):
+        return jsonify({"error": "미국 종목 코드가 올바르지 않아요."}), 400
+    try:
+        return jsonify(kis_client.get_us_info(code[3:]))
+    except Exception as e:
+        print(f"[KIS REST] 미국 시세정보 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"시세정보 조회 실패: {e}"}), 502
+
+
+@app.route("/api/us-info-debug")
+def us_info_debug():
+    """[확인용] 미국 현재가상세 원본 응답 (필드명 확인): ?code=US.NVDA&excd=NAS"""
+    code = request.args.get("code", "").strip().upper()
+    excd = request.args.get("excd", "NAS").strip().upper()
+    if not re.fullmatch(r"US\.[A-Z]{1,5}", code):
+        return jsonify({"error": "미국 종목 코드가 올바르지 않아요."}), 400
+    try:
+        status, body = kis_client._fetch_overseas_detail_raw(excd, code[3:])
+        return jsonify({"status": status, "body": body})
+    except Exception as e:
+        return jsonify({"error": f"{type(e).__name__}: {e}"}), 502
+
+
 @app.route("/api/us-history")
 def us_history():
     """미국 종목 기간별 시세: ?code=US.NVDA&start=YYYYMMDD&end=YYYYMMDD&period=D|W|M|Y -> {"bars": [...]}"""

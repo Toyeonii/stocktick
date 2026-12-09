@@ -591,6 +591,16 @@ def get_us_quote(symb, hint=None):
             "volume": int(r.uniform(2e6, 8e7)), "sign": "2" if rate >= 0 else "5", "market": "NAS", "session": "데모"}
 
 
+def get_us_info(symb):
+    r = _rng("usinfo", symb)
+    q = get_us_quote(symb)
+    p = q["price"]
+    return {"w52_high": round(p * r.uniform(1.15, 1.8), 2), "w52_low": round(p * r.uniform(0.45, 0.85), 2),
+            "w52_high_date": "20260312", "w52_low_date": "20250421", "per": round(r.uniform(8, 60), 2), "pbr": round(r.uniform(1, 14), 2),
+            "eps": round(p / r.uniform(10, 50), 2), "bps": round(p / r.uniform(2, 12), 2), "cap": round(p * r.uniform(5e8, 3e9)),
+            "shares": round(r.uniform(5e8, 3e9)), "amount": round(q["volume"] * p), "prev_volume": int(q["volume"] * 0.9), "prev_close": round(p - q["change"], 2)}
+
+
 def get_us_history(symb, start, end, period="D"):
     """데모: 티커마다 고정된 시드의 가상 일봉 (최근 3년)을 만들어 기간·주기에 맞춰 돌려줌"""
     r = _rng("ush", symb)
@@ -900,7 +910,7 @@ def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
                  "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
-                 "get_index_history", "get_index_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors",
+                 "get_index_history", "get_index_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_us_info", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])
     kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)
