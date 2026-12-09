@@ -4120,6 +4120,24 @@ detailScrollEl.addEventListener("scroll", () => {
     if (infoLocked() && Math.abs(detailScrollEl.scrollTop - infoLockAt) > 30) unlockInfo();
   }, 200);
 }, { passive: true });
+// 표 스크롤 방향 잠금: 일별 시세·매매동향·일별 지수 표를 가로로 밀 때는 세로 스크롤을, 세로로 밀 때는 가로 스크롤을 잠가서
+// 손가락이 조금 비뚤어져도 표가 대각선으로 움직이지 않게 함 (처음 5px 넘게 움직인 방향으로 결정, 손가락을 떼면 풀림)
+(function () {
+  ["dailyScroll", "invScroll", "idxDScroll"].forEach(id => {
+    const el = $(id); if (!el) return;
+    let sx = 0, sy = 0, lock = null;
+    const free = () => { lock = null; el.style.overflowX = ""; el.style.overflowY = ""; };
+    el.addEventListener("touchstart", e => { free(); if (e.touches.length !== 1) return; sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+    el.addEventListener("touchmove", e => {
+      if (lock || e.touches.length !== 1) return;
+      const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+      if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return;
+      if (Math.abs(dx) > Math.abs(dy)) { lock = "x"; el.style.overflowY = "hidden"; }
+      else { lock = "y"; el.style.overflowX = "hidden"; }
+    }, { passive: true });
+    ["touchend", "touchcancel"].forEach(t => el.addEventListener(t, free, { passive: true }));
+  });
+})();
 // 폰 종목 상세(고정 헤더 + 탭 내용 스크롤): 맨 위에서 아래로 끌거나 맨 아래에서 위로 끌 때 아이폰이 화면 전체를 고무줄처럼 늘렸다 놓는 현상(헤더가 같이 끌려옴, 표가 분리돼 보임)을 막음.
 // 손가락이 닿은 곳 위쪽의 스크롤 칸 중 그 방향으로 더 움직일 수 있는 칸이 있으면 그대로 두고(안쪽 칸이 끝나면 바깥 칸으로 이어짐), 하나도 없을 때만 막음. 가로로 움직일 땐 건드리지 않음.
 (() => {
