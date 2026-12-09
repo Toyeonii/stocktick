@@ -947,6 +947,19 @@
   #d1Type button { display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; }
   #d1Type button svg { display: block; opacity: .45; transition: opacity .15s; }
   #d1Type button.on svg { opacity: 1; }
+  /* 지수 상세 탭(차트 | 일별 지수) */
+  .idx-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; margin: 0 0 14px; border-radius: 10px; background: var(--raised); }
+  .idx-tabs[hidden], .idx-daily[hidden] { display: none; }
+  .idx-tabs button { background: none; border: none; cursor: pointer; padding: 7px 6px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: var(--dim); }
+  .idx-tabs button[aria-selected="true"] { background: var(--bg); color: var(--text); }
+  .detail-body.idx-d { overflow: hidden; padding-bottom: 0; }
+  .detail-body.idx-d .d-main { display: none; }
+  .detail-body.idx-d .idx-daily { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .idx-daily .dwrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .idx-daily .dscroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: none; padding-bottom: env(safe-area-inset-bottom, 0px); }
+  .idx-daily .dtable thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); }
+  .idx-daily .dtable thead th:first-child { z-index: 3; }
+  .idx-daily .dtable th:last-child, .idx-daily .dtable td:last-child { padding-right: 10px; }
   /* 국내 지수 상세: 차트 아래 시장 현황 (상승·하락 종목 수, 투자자 순매수, 거래량·대금, 52주) */
   .idx-info { margin: 12px 0 4px; padding: 12px 14px 8px; border-radius: 12px; background: rgba(255,255,255,.04); }
   .idx-info h4 { margin: 0 0 2px; font-size: 12.5px; font-weight: 700; color: var(--dim); }
@@ -1378,6 +1391,15 @@
         <b id="nxtPrice"></b><span id="nxtChange"></span><span class="nxt-sub" id="nxtBase"></span>
       </div>
 
+      <div class="idx-tabs" id="idxTabs" role="tablist" hidden>   <!-- 지수 상세: 차트 | 일별 지수 -->
+        <button type="button" role="tab" data-t="chart" aria-selected="true">차트</button>
+        <button type="button" role="tab" data-t="daily" aria-selected="false">일별 지수</button>
+      </div>
+      <div class="idx-daily" id="idxDaily" hidden>
+        <div class="dwrap"><div class="dscroll" id="idxDScroll">
+          <table class="dtable"><thead><tr><th>날짜</th><th>종가</th><th>전일대비</th><th>등락률</th><th>시가</th><th>고가</th><th>저가</th><th>거래량</th></tr></thead><tbody id="idxDBody"></tbody></table>
+        </div></div>
+      </div>
       <div class="d-main">
         <div class="chart-col">
           <div class="ctrl-row">
@@ -3188,7 +3210,41 @@ function setPeriod(p) {   // 기간 단위를 바꾸고 버튼·기간 입력 �
   $("detailBody").classList.toggle("d1", p === "d1");
   fitIdxSoon();
 }
-function normPeriod(coin, kr) {   // 상세를 열 때: 코인만 분·시간봉, 국내 지수는 '1일'로 시작, 나머지는 분·시간봉 대신 일봉으로
+// 지수 상세 탭: 차트 | 일별 지수 (표는 1년치 일봉, 60일이 아니라 1년 전부 스크롤)
+const idxDailyCache = {};   // {키: {t, bars}} 5분 캐시
+let idxDReq = 0;
+function setIdxTab(t) {
+  const on = t === "daily";
+  $("detailBody").classList.toggle("idx-d", on);
+  $("idxDaily").hidden = !on;
+  document.querySelectorAll("#idxTabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.t === t)));
+  if (on && chartState && chartState.kind === "index") loadIdxDaily(chartState.code);
+  if (!on) { fitChartHeight(); fitIdxSoon(); }
+}
+document.querySelectorAll("#idxTabs button").forEach(b => b.addEventListener("click", () => setIdxTab(b.dataset.t)));
+async function loadIdxDaily(key) {
+  const c = idxDailyCache[key], req = ++idxDReq;
+  if (c && Date.now() - c.t < 300000) { renderIdxDaily(key, c.bars); return; }
+  $("idxDBody").innerHTML = `<tr><td colspan="8" class="est">불러오는 중…</td></tr>`;
+  try {
+    const res = await fetch(`/api/index-history?key=${key}&start=${ymd(kstDate(12))}&end=${ymd(kstDate())}&period=D`), data = await res.json();
+    if (req !== idxDReq || !chartState || chartState.code !== key) return;
+    if (!res.ok || !data.bars || !data.bars.length) { $("idxDBody").innerHTML = `<tr><td colspan="8" class="est">${(data && data.error) || "일별 지수를 불러오지 못했어요."}</td></tr>`; return; }
+    idxDailyCache[key] = { t: Date.now(), bars: data.bars };
+    renderIdxDaily(key, data.bars);
+  } catch (e) { console.error("idx daily failed", e); if (req === idxDReq) $("idxDBody").innerHTML = `<tr><td colspan="8" class="est">서버에 연결하지 못했어요.</td></tr>`; }
+}
+function renderIdxDaily(key, bars) {
+  const kr = idxData[key] && idxData[key].kind === "kr", has = bars.some(b => b.volume);
+  const vol = b => !has || !b.volume ? "-" : fmtNum(kr ? b.volume * 1000 : b.volume);   // 국내 지수 봉 거래량은 천주 단위
+  $("idxDBody").innerHTML = bars.map((b, i, a) => {
+    const p = i ? a[i - 1].close : null;
+    const c = p == null ? null : b.close - p, r = p ? c / p * 100 : null, d = c == null ? "" : dirOf(c);
+    return `<tr><td>${yymmdd(String(b.time).replaceAll("-", ""))}</td><td class="${d}">${f2(b.close)}</td><td class="${d}">${c == null ? "-" : `${d === "up" ? "▲" : d === "down" ? "▼" : ""} ${f2(Math.abs(c))}`}</td><td class="${d}">${r == null ? "-" : fmtRate(r)}</td><td>${f2(b.open)}</td><td>${f2(b.high)}</td><td>${f2(b.low)}</td><td>${vol(b)}</td></tr>`;
+  }).reverse().join("");
+}
+function normPeriod(coin, kr) {
+  $("idxTabs").hidden = true; setIdxTab("chart"); $("idxDaily").hidden = true;   // 지수 상세만 openIndexChart에서 다시 보임   // 상세를 열 때: 코인만 분·시간봉, 국내 지수는 '1일'로 시작, 나머지는 분·시간봉 대신 일봉으로
   $("detailBody").classList.toggle("kr-index", !!kr);
   fitChartHeight();   // 종목 상세에서 남은 인라인 높이를 지움(국내 지수는 CSS 높이 사용)
   if (!kr) $("idxInfo").hidden = true;   // 차트 아래 시장 현황은 국내 지수에서만
@@ -3957,7 +4013,7 @@ detailScrollEl.addEventListener("scroll", () => {
   };
   el.addEventListener("touchstart", e => { const t = e.touches[0]; lastX = sx = t.clientX; lastY = sy = t.clientY; axis = null; }, { passive: true });
   el.addEventListener("touchmove", e => {
-    if (isWide() || !el.classList.contains("m-info") || el.classList.contains("index-mode") || e.touches.length !== 1) return;
+    if (isWide() || !(el.classList.contains("idx-d") || (el.classList.contains("m-info") && !el.classList.contains("index-mode"))) || e.touches.length !== 1) return;
     const t = e.touches[0], stepX = t.clientX - lastX, stepY = t.clientY - lastY; lastX = t.clientX; lastY = t.clientY;
     if (!axis) { const dx = t.clientX - sx, dy = t.clientY - sy; if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return; axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x"; }
     const vert = axis === "y", step = vert ? stepY : stepX;
@@ -4912,6 +4968,7 @@ function openIndexChart(key) {
   ensureChart();
   normPeriod(false, i.kind === "kr");
   chartState = { code: key, kind: "index", period: currentPeriod, bars: [], includesToday: false };
+  $("idxTabs").hidden = false;   // 차트 | 일별 지수 탭
   if (i.kind === "us") loadUsIdxInfo(key);   // 미국 지수: 차트 아래 지수 정보(시·고·저, 기간별 변동률, 52주)
   updateDetailNav();
   if (!startInput.value || !endInput.value) { startInput.value = kstDate(3); endInput.value = kstDate(); }
