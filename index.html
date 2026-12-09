@@ -402,6 +402,7 @@
   .d-dock { display: none; }
   @media (max-width: 899px), (max-height: 499px) {
     .detail-body { --dock-h: 52px; padding-bottom: calc(28px + env(safe-area-inset-bottom, 0px)); }   /* 맨 아래(호가 잔량 비율 막대·안내 문구)가 화면 아래 끝에 붙어 잘리지 않게 */
+    .detail-body.index-mode { padding-bottom: 0; }   /* 지수 상세는 한 화면에 맞춰 스크롤이 없어야 함 */
     .d-dock { display: block; position: sticky; top: 0; z-index: 30; height: 0; }
     .d-dock-in {
       position: absolute; left: 0; right: 0; top: 0; height: 52px; box-sizing: border-box;
@@ -1112,7 +1113,7 @@
   @media (max-width: 899px) { .detail-body.kr-index.d1 .chart-col .chart-box { height: clamp(180px, calc(100vh - 574px), 480px); } }
   @media (min-width: 900px) { .detail-body.kr-index .chart-col .chart-box { height: clamp(240px, calc(100vh - 470px), 560px); } }
   /* 미국 지수: 아래 지수 정보(시·고·저, 변동률, 52주)가 스크롤 없이 보이게 차트를 낮춤 */
-  .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(190px, calc(var(--app-h) * .92 - 480px), 420px); min-height: 190px; }
+  .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(190px, calc(var(--app-h) * .92 - 540px), 420px); min-height: 190px; }
   @media (min-width: 900px) { .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(220px, calc(100vh - 600px), 520px); } }
   /* 날짜(조회) 줄을 열어도 차트 높이는 그대로 두고, 대신 아래 지수 정보를 촘촘하게 줄임 */
   .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us { padding: 6px 14px 2px; margin-top: 6px; }
@@ -4015,7 +4016,7 @@ detailScrollEl.addEventListener("scroll", () => {
   el.addEventListener("touchmove", e => {
     if (isWide() || !(el.classList.contains("idx-d") || (el.classList.contains("m-info") && !el.classList.contains("index-mode"))) || e.touches.length !== 1) return;
     const t = e.touches[0], stepX = t.clientX - lastX, stepY = t.clientY - lastY; lastX = t.clientX; lastY = t.clientY;
-    if (!axis) { const dx = t.clientX - sx, dy = t.clientY - sy; if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return; axis = Math.abs(dy) > Math.abs(dx) ? "y" : "x"; }
+    if (!axis) { const dx = t.clientX - sx, dy = t.clientY - sy; if (Math.abs(dx) < 5 && Math.abs(dy) < 5) return; axis = Math.abs(dy) > 2 * Math.abs(dx) ? "y" : "x"; }   // 세로는 확실히 세로일 때만(손가락이 살짝 위아래로 흔들려도 가로 스크롤이 막히지 않게)
     const vert = axis === "y", step = vert ? stepY : stepX;
     if (!step) return;
     for (let n = e.target; n && n !== el; n = n.parentElement) if (n.nodeType === 1 && canMove(n, vert, step)) return;
