@@ -1142,7 +1142,20 @@
     .detail-body.index-mode .d-main { grid-template-columns: minmax(0, 1fr); }
     .detail-body.index-mode .chart-col .chart-box, .detail-body.coin-mode .chart-col .chart-box { height: clamp(320px, 62vh, 680px); }
     .detail-body.fx-mode .chart-col .chart-box { height: clamp(170px, 24vh, 320px); }   /* 환율: 아래 정보가 보이게 낮게 */
-    .info-col { overflow-y: auto; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
+    .info-col { display: flex; flex-direction: column; overflow: hidden; min-height: 0; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
+    /* PC 오른쪽 열: 탭 막대와 각 탭의 위쪽(제목·요약·그래프)은 고정, 표·호가만 안에서 스크롤 */
+    .info-col > .tabs { flex: none; }
+    .info-col .tab-panel:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+    .info-col .tab-panel:is([data-panel="daily"], [data-panel="inv"], [data-panel="book"]):not([hidden]) { display: flex; flex-direction: column; }
+    .info-col [data-panel="daily"] .info-sec { flex: 1 1 auto; min-height: 320px; display: flex; flex-direction: column; }
+    .info-col [data-panel="inv"] .info-sec { flex: 1 1 auto; min-height: 560px; display: flex; flex-direction: column; }
+    .info-col [data-panel="book"] .info-sec { flex: 1 1 auto; min-height: 360px; display: flex; flex-direction: column; }
+    .info-col :is([data-panel="daily"], [data-panel="inv"]) .dwrap { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .info-col :is([data-panel="daily"], [data-panel="inv"]) .dscroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: contain; }
+    .info-col :is([data-panel="daily"], [data-panel="inv"]) .dtable thead th { position: sticky; top: 0; z-index: 2; background: var(--bg); }
+    .info-col :is([data-panel="daily"], [data-panel="inv"]) .dtable thead th:first-child { z-index: 3; }
+    .info-col [data-panel="book"] .book { flex: 1 1 auto; min-height: 0; overflow-y: auto; scrollbar-width: thin; }
+    .info-col [data-panel="book"] .book-sum, .info-col [data-panel="book"] .info-note { flex: none; }   /* 체결강도·총 잔량과 안내 문구는 아래에 고정 */
     .tabs { background: var(--panel); }
     .dtable th:first-child, .dtable td:first-child { background: var(--bg); }
     .kv { grid-template-columns: 1fr; }
