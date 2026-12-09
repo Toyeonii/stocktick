@@ -676,6 +676,17 @@
     .detail-body.m-chart .info-col { display: none; }
     /* display:none 대신 높이만 0: 숨은 동안에도 차트 폭이 유지돼서 다시 열 때 차트가 틀어지지 않음 */
     .detail-body.m-info:not(.index-mode) .chart-col { height: 0; min-height: 0 !important; overflow: hidden; visibility: hidden; padding: 0; margin-bottom: -26px; }
+    /* 호가 탭: 현재가·탭은 고정, 호가창(.book)만 스크롤, 체결강도·총 잔량(.book-sum)은 아래에 고정 */
+    .detail-body.m-book { overflow: hidden; padding-bottom: 0; }
+    .detail-body.m-book .d-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0; }
+    .detail-body.m-book:not(.index-mode) .chart-col { margin-bottom: 0; }
+    .detail-body.m-book .info-col { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .detail-body.m-book .tab-panel[data-panel="book"]:not([hidden]) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .detail-body.m-book [data-panel="book"] .info-sec { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .detail-body.m-book .book { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    .detail-body.m-book .book { scrollbar-width: none; } .detail-body.m-book .book::-webkit-scrollbar { display: none; }
+    .detail-body.m-book .book-sum { flex: none; padding-bottom: calc(6px + env(safe-area-inset-bottom, 0px)); background: var(--panel); border-top: 1px solid var(--line); }
+    .detail-body.m-book .info-note { display: none; }   /* 안내 문구는 공간이 모자라서 폰 호가 탭에서는 숨김 */
   }
   .tabs button[aria-selected="true"] { background: var(--bg); color: var(--text); }
   /* 코인 호가: 가격이 "60,197,000"처럼 길어서 가격 칸을 넓힘 */
@@ -1457,6 +1468,7 @@
           <section class="info-sec">
             <h3>호가<span class="h3-sub" id="bookSub">매도·매수 10단</span></h3>
             <div class="book" id="bookBox"></div>
+            <div class="book-sum" id="bookSum"></div>   <!-- 체결강도·총 잔량 막대: 폰에서는 호가만 스크롤되고 이 줄은 아래에 고정 -->
             <p class="info-note" id="bookNote"></p>
           </section>
           </div>
@@ -3926,6 +3938,7 @@ function showTab(tab, user, noSave) {   // user: 탭 버튼을 직접 누른 경
   if (tab !== "mem") stopMem(); else if (chartState) startMem(chartState.code);   // 거래원은 보고 있을 때만 3초마다 조회
   detailScrollEl.classList.toggle("m-chart", !wide && isChart);
   detailScrollEl.classList.toggle("m-info", !wide && !isChart);
+  detailScrollEl.classList.toggle("m-book", !wide && tab === "book");   // 폰 호가 탭: 위 현재가·탭은 고정, 호가만 스크롤, 체결강도는 아래 고정
   document.querySelectorAll("#infoTabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
   document.querySelectorAll(".tab-panel").forEach(p => { p.hidden = p.dataset.panel !== tab; });
   syncDailyNav();
@@ -4375,7 +4388,7 @@ wideMQ.addEventListener("change", e => {
   placeTabs();
   placeInfoGrid();
   curTab = e.matches ? activeTab : "chart";
-  if (e.matches) detailScrollEl.classList.remove("m-chart", "m-info");
+  if (e.matches) detailScrollEl.classList.remove("m-chart", "m-info", "m-book");
   if (e.matches) {
     detailEl.classList.remove("open");
     document.body.style.overflow = "";
@@ -4518,6 +4531,7 @@ function renderBook() {
   if (!d || !d.available) {
     const q0 = d !== undefined && chartState && lastQuotes[chartState.code];   // 호가가 비어 있어도 시가·고가·저가는 한 줄 띠로
     box.innerHTML = q0 ? bookSideHtml(coin ? q0.price - q0.change : stockInfo && stockInfo.base, q0, true, coin) : "";
+    $("bookSum").innerHTML = "";
     $("bookSub").textContent = "";
     note.textContent = d === undefined ? "호가를 불러오는 중…" : (window.IS_DEMO ? demoNote : (d.msg || "호가 정보가 없어요. 장이 열려 있지 않을 수 있어요."));
     return;
@@ -4542,8 +4556,8 @@ function renderBook() {
   const tickRows = tickData && tickData.available ? tickData.rows.map(r => `<div><span class="t-p ${dir(r.price)}">${pf(r.price)}</span><span class="t-q ${r.side === "buy" ? "up" : r.side === "sell" ? "down" : ""}">${qn(r.qty)}</span></div>`).join("") : "";
   const st = tickData && tickData.available && tickData.strength;   // 최근 체결 중 매수·매도 체결 비율 (서버를 켠 뒤 받은 체결 기준)
   const strHtml = st ? `<div class="bk-str" title="서버가 받은 최근 ${st.n}건 체결 기준 (수량 가중)"><span class="a">매도 ${100 - st.buy}%</span><span class="bar"><i style="width:${st.buy}%"></i></span><span class="b">매수 ${st.buy}%</span><em>${st.n}건</em></div>` : "";
-  box.innerHTML = bookSideHtml(base, q, false, coin) + askRows.join("") + bidRows.join("") + (tickRows ? `<div class="bk-ticks">${tickRows}</div>` : "")
-    + strHtml
+  box.innerHTML = bookSideHtml(base, q, false, coin) + askRows.join("") + bidRows.join("") + (tickRows ? `<div class="bk-ticks">${tickRows}</div>` : "");
+  $("bookSum").innerHTML = strHtml
     + `<div class="bk-total"><span class="a">${qn(ta)}</span><em>총 잔량</em><span class="b">${qn(tb)}</span></div>`
     + `<div class="bk-ratio"><span class="a" style="width:${pa.toFixed(1)}%"></span><span class="b" style="width:${(100 - pa).toFixed(1)}%"></span></div>`;
   const t = typeof d.time === "number" ? `${new Date(d.time).toLocaleTimeString("en-GB", { timeZone: "Asia/Seoul" })} 기준`   // 코인: 밀리초 시각
