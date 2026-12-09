@@ -3385,6 +3385,7 @@ function chartNum(v) {
 }
 function renderOhlc(b) {
   if (!b) { ohlcEl.textContent = ""; return; }
+  if (chartState && chartState.period === "d1" && chartState.d1Sum && b.time === chartState.d1Sum.time) b = { ...b, ...chartState.d1Sum };   // 1일: 마지막 봉 자리는 당일 요약 (상단 시·고·저와 차트 최고·최저를 같은 값으로)
   if (chartState && chartState.fx) { ohlcEl.innerHTML = `<span class="oh-d">${barLabel(b.time)}</span><span class="oh-i">${FX_LABEL[chartState.code]}<b>${chartNum(b.close)}</b></span>`; return; }
   const it = (label, v) => `<span class="oh-i">${label}<b>${v}</b></span>`;
   ohlcEl.innerHTML = `<span class="oh-d">${barLabel(b.time)}</span>${it("시", chartNum(b.open))}${it("고", chartNum(b.high))}${it("저", chartNum(b.low))}${it("종", chartNum(b.close))}${it(chartState && chartState.kind === "index" ? "거래량" : "량", fmtNum(b.volume))}`;
@@ -4274,9 +4275,11 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   const todayStr = kstDate(), pre = data.date !== todayStr, [ty, tmo, tda] = todayStr.split("-").map(Number), tat = (h, m) => Date.UTC(ty, tmo - 1, tda, h, m) / 1000;
   const tailStart = at(12, 30);
   if (pre) { const tail = bars.filter(b => b.time >= tailStart); if (tail.length) bars = tail; }
-  // 마감 봉(15:30)은 상단 현재가(공식 종가)와 맞춤: 분봉 마지막 값이 종가 확정 값과 조금 달라 상단·최고·전일선이 서로 어긋났음(2026-12-09 코스피 5,328.41 vs 5,328.11)
+  // 마지막 봉은 상단 현재가(공식 종가·장중 현재가)에 종가·고·저를 맞춤: 분봉 마지막 값이 상단 값과 조금 달라 상단·최고·전일선·우측 라벨이 서로 어긋났음(2026-12-09 코스피 5,328.41 vs 5,328.11)
   const ip = idxData[chartState.code] && idxData[chartState.code].price, lastB = bars.at(-1);
-  if (ip && lastB && lastB.time === at(15, 30) && lastB.close !== ip) { lastB.close = ip; lastB.high = Math.max(lastB.high, ip); lastB.low = Math.min(lastB.low, ip); }
+  if (ip && lastB && (pre ? lastB.time === at(15, 30) : true) && lastB.close !== ip) { lastB.close = ip; lastB.high = Math.max(lastB.high, ip); lastB.low = Math.min(lastB.low, ip); }
+  // 상단 시·고·저·종 줄(손가락·마우스를 안 올렸을 때)은 마지막 5분 봉이 아니라 당일 요약: 시=첫 봉 시가, 고·저=당일 고·저가, 종=현재가
+  chartState.d1Sum = { time: lastB.time, open: bars[0].open, high: Math.max(...bars.map(b => b.high)), low: Math.min(...bars.map(b => b.low)), close: lastB.close, volume: bars.reduce((a, b) => a + (b.volume || 0), 0) };
   chartState.bars = bars; chartState.includesToday = !pre; chartState.prevClose = pre ? bars.at(-1).close : (data.prev || bars[0].open); chartState.d1Date = data.date; chartState.d1Pre = pre;
   chart.timeScale().applyOptions({ timeVisible: true, secondsVisible: false });
   chart.applyOptions({ handleScroll: false, handleScale: false });
@@ -4307,11 +4310,11 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
     d1LineOwner = baseSeries;
   }
   d1Line = d1LineOwner.createPriceLine({ price: chartState.prevClose, color: "#8a93a8", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: "전일" });
-  // 오늘의 최고·최저 표시: 선은 종가 기준, 캔들은 고가·저가 기준 (같은 값이 여럿이면 가장 이른 봉)
-  const hiB = bars.reduce((m, b) => ((candle ? b.high : b.close) > (candle ? m.high : m.close) ? b : m), bars[0]);
-  const loB = bars.reduce((m, b) => ((candle ? b.low : b.close) < (candle ? m.low : m.close) ? b : m), bars[0]);
+  // 오늘의 최고·최저 표시: 선·캔들 모두 고가·저가 기준(상단 시·고·저 요약과 같은 값, 같은 값이 여럿이면 가장 이른 봉)
+  const hiB = bars.reduce((m, b) => (b.high > m.high ? b : m), bars[0]);
+  const loB = bars.reduce((m, b) => (b.low < m.low ? b : m), bars[0]);
   const mk = (b, pos, label, v) => ({ time: b.time, position: pos, color: "#8f9bb3", shape: "circle", size: 0.6, text: `${label} ${chartNum(v)}` });
-  const marks = hiB.time === loB.time ? [] : [mk(hiB, "aboveBar", "최고", candle ? hiB.high : hiB.close), mk(loB, "belowBar", "최저", candle ? loB.low : loB.close)];
+  const marks = hiB.time === loB.time ? [] : [mk(hiB, "aboveBar", "최고", hiB.high), mk(loB, "belowBar", "최저", loB.low)];
   marks.sort((x, y) => x.time - y.time);
   baseSeries.setMarkers(candle ? [] : marks); candleSeries.setMarkers(candle ? marks : []);
   // 최고·최저가 맨 앞·뒤 봉이면 글자가 잘리므로 그쪽에만 빈 칸을 조금 더 둠
