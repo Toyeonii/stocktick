@@ -676,12 +676,15 @@
     .detail-body.m-chart .info-col { display: none; }
     /* display:none 대신 높이만 0: 숨은 동안에도 차트 폭이 유지돼서 다시 열 때 차트가 틀어지지 않음 */
     .detail-body.m-info:not(.index-mode) .chart-col { height: 0; min-height: 0 !important; overflow: hidden; visibility: hidden; padding: 0; margin-bottom: -26px; }
-    /* 호가 탭: 현재가·탭은 고정, 호가창(.book)만 스크롤, 체결강도·총 잔량(.book-sum)은 아래에 고정 */
-    .detail-body.m-book { overflow: hidden; padding-bottom: 0; }
-    .detail-body.m-book .d-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0; }
-    .detail-body.m-book:not(.index-mode) .chart-col { margin-bottom: 0; }
-    .detail-body.m-book .info-col { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
-    .detail-body.m-book .tab-panel[data-panel="book"]:not([hidden]) { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    /* 폰 정보·호가·거래원·매매동향·일별 시세 탭: 위 현재가·탭은 고정, 탭 내용만 그 아래에서 스크롤 (차트 탭은 남은 높이에 맞춰 스크롤이 없음) */
+    .detail-body.m-info:not(.index-mode), .detail-body.m-chart:not(.index-mode):not(.fx-mode):not(.coin-mode) { overflow: hidden; padding-bottom: 0; }   /* 차트 탭도 헤더가 같이 밀려 올라가지 않게 고정 */
+    .detail-body.m-info:not(.index-mode) .d-main { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; gap: 0; }
+    .detail-body.m-info:not(.index-mode) .chart-col { margin-bottom: 0; }
+    .detail-body.m-info:not(.index-mode) .info-col { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+    .detail-body.m-info:not(.index-mode) .tab-panel:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
+    .detail-body.m-info:not(.index-mode) .dnav-bar { top: 4px; }   /* 화살표 막대: 스크롤 칸 맨 위에 붙음 */
+    /* 호가 탭: 호가창(.book)만 스크롤, 체결강도·총 잔량(.book-sum)은 아래에 고정 */
+    .detail-body.m-book .tab-panel[data-panel="book"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
     .detail-body.m-book [data-panel="book"] .info-sec { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     .detail-body.m-book .book { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
     .detail-body.m-book .book { scrollbar-width: none; } .detail-body.m-book .book::-webkit-scrollbar { display: none; }
@@ -3946,7 +3949,7 @@ function showTab(tab, user, noSave) {   // user: 탭 버튼을 직접 누른 경
   if (tab === "daily") rearmDailyObserver();
   if (tab === "inv") rearmInvObserver();
   if (chartState && !phoneOnly && !tabLoaded[tab]) loadTab(tab, chartState.code);
-  if (user && !wide) detailScrollEl.scrollTop = 0;
+  if (user && !wide) { detailScrollEl.scrollTop = 0; document.querySelectorAll(".tab-panel").forEach(p => { p.scrollTop = 0; }); }
   fitChartHeight();
 }
 // 폰: 탭 바를 현재가 바로 아래(.d-main 위)로, PC: 오른쪽 칸 맨 위로
