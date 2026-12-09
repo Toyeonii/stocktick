@@ -1429,6 +1429,53 @@ INDEX_MIN_CACHE = {}
 INDEX_MIN_TTL = 20
 
 
+def _index_day_bars(rows, day):
+    """업종분봉 응답 행들에서 한 날짜의 봉(오래된 순). 마지막 999999 행(종가 확정)은 15:30으로 처리"""
+    bars = {}
+    for r in rows:
+        if r["stck_bsop_date"] != day:
+            continue
+        h = r["stck_cntg_hour"]
+        hhmm = "1530" if h == "999999" else h[:4]
+        if h != "999999" and hhmm > "1530":
+            continue
+        close = _num(r["bstp_nmix_prpr"])
+        bars[hhmm] = {"t": f"{hhmm[:2]}:{hhmm[2:]}", "d": f"{day[:4]}-{day[4:6]}-{day[6:]}",
+                      "open": _num(r.get("bstp_nmix_oprc")) or close, "high": _num(r.get("bstp_nmix_hgpr")) or close,
+                      "low": _num(r.get("bstp_nmix_lwpr")) or close, "close": close, "volume": _num(r.get("cntg_vol")) or 0}
+    return [bars[k] for k in sorted(bars)]
+
+
+_INDEX_TAIL_FILE = app_path("index_tail.json")
+
+
+def _index_prev_tail(key, best):
+    """차트 왼쪽에 어둡게 붙일 '전 거래일 12:30~15:30' 봉 {"date", "bars"}. 마감된 날(15:30 봉이 있는 날)의 12:30 이후 봉을
+    파일에 저장해 두고 다음 날 씀(장중 응답은 100여 건 제한이라 전 거래일이 거의 안 옴). 응답에 전 거래일이 온전히 있으면 그것도 저장.
+    -> 장 마감 후나 개장 전에 서버가 한 번이라도 1일 차트 데이터를 받아 둬야 다음 날 보임"""
+    day = best["bars"][0]["d"]
+    allv = _load_json(_INDEX_TAIL_FILE, {})
+    store = allv.get(key) or {}
+    changed = False
+
+    def keep(bars):
+        nonlocal changed
+        if bars and bars[-1]["t"] == "15:30":
+            tail = [b for b in bars if b["t"] >= "12:30"]
+            if len(tail) >= 6 and store.get(tail[0]["d"]) != tail:
+                store[tail[0]["d"]] = tail
+                changed = True
+    keep(best["bars"])
+    keep(best.get("prev_day_bars") or [])
+    if changed:
+        for d in sorted(store)[:-4]:
+            del store[d]
+        allv[key] = store
+        _save_json(_INDEX_TAIL_FILE, allv)
+    older = [d for d in sorted(store) if d < day]
+    return {"date": older[-1], "bars": store[older[-1]]} if older else None
+
+
 def get_index_minutes(key):
     """국내 지수(코스피·코스닥) 당일 분 데이터 -> {"name", "date", "prev", "step", "bars": [{t:"HH:MM", d, open, high, low, close, volume}]} (오래된 순)
     업종분봉(FHKUP03500200)은 한 번에 100여 건뿐이라 1분 간격이면 최근 100분만 옴(실측) -> 간격(초)을 300, 600, 60 순으로 시도해
@@ -1453,32 +1500,27 @@ def get_index_minutes(key):
             if best:
                 break
             continue
-        day = max(r["stck_bsop_date"] for r in rows)
-        bars = {}
-        for r in rows:
-            if r["stck_bsop_date"] != day:
-                continue
-            h = r["stck_cntg_hour"]
-            hhmm = "1530" if h == "999999" else h[:4]
-            if h != "999999" and hhmm > "1530":
-                continue
-            close = _num(r["bstp_nmix_prpr"])
-            bars[hhmm] = {"t": f"{hhmm[:2]}:{hhmm[2:]}", "d": f"{day[:4]}-{day[4:6]}-{day[6:]}",
-                          "open": _num(r.get("bstp_nmix_oprc")) or close, "high": _num(r.get("bstp_nmix_hgpr")) or close,
-                          "low": _num(r.get("bstp_nmix_lwpr")) or close, "close": close, "volume": _num(r.get("cntg_vol")) or 0}
-        if not bars:
+        days = sorted({r["stck_bsop_date"] for r in rows})
+        day = days[-1]
+        ordered = _index_day_bars(rows, day)
+        if not ordered:
             continue
-        ordered = [bars[k] for k in sorted(bars)]
+        prev_day = days[-2] if len(days) >= 2 else None
+        prev_ordered = _index_day_bars(rows, prev_day) if prev_day else []
         first = ordered[0]["t"]
         if best is None or first < best["first"]:
             o1 = body.get("output1") if isinstance(body.get("output1"), dict) else {}
-            best = {"first": first, "sec": int(sec), "bars": ordered, "prev": _num(o1.get("prdy_nmix")), "day": day}
+            best = {"first": first, "sec": int(sec), "bars": ordered, "prev": _num(o1.get("prdy_nmix")), "day": day,
+                    "prev_day_bars": prev_ordered}
         if first <= "09:10":
             break
         time.sleep(0.06)
     if not best:
         raise RuntimeError("지수 분 데이터가 없어요.")
     data = {"name": name, "date": best["bars"][0]["d"], "prev": best["prev"], "step": best["sec"] // 60, "bars": best["bars"]}
+    tail = _index_prev_tail(key, best)
+    if tail:
+        data["prev_tail"] = tail
     INDEX_MIN_CACHE[key] = {"data": data, "fetched_at": now}
     return data
 

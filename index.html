@@ -1047,6 +1047,7 @@
   .d1-pre[hidden] { display: none; }
   .d1-pre .d1p-shade { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(255,255,255,.05); border-right: 1px dotted var(--dim); }
   .d1-pre .d1p-msg { position: absolute; top: 0; bottom: 0; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 13px; color: var(--dim); padding: 0 8px; box-sizing: border-box; }
+  .d1-pre .d1p-msg[hidden] { display: none; }
   .chart-msg.err { color: var(--up); }
 
   /* 하단 상태바 (넓은 창에서만): 화면 끝을 구분하고 연결 상태·마지막 갱신·한국 시각을 보여줌 */
@@ -3260,7 +3261,8 @@ function startPolling() {
 const C = { up: "#f04452", down: "#3d8bff", text: "#8c94a7", grid: "#1c2130", border: "#262c3c" };
 const chartBox = $("chartBox"), chartMsg = $("chartMsg"), ohlcEl = $("ohlcInfo");
 const startInput = $("startDate"), endInput = $("endDate");
-let chart = null, candleSeries = null, volSeries = null, areaSeries = null, baseSeries = null;   // baseSeries: 국내 지수 '1일' 분 차트(전일 종가 기준 위 빨강·아래 파랑)   // areaSeries: 환율 차트(선 그래프)용
+let chart = null, candleSeries = null, volSeries = null, areaSeries = null, baseSeries = null, tailSeries = null;   // tailSeries: 1일 차트 왼쪽에 붙는 전 거래일 12:30~15:30(회색 선)
+//   // baseSeries: 국내 지수 '1일' 분 차트(전일 종가 기준 위 빨강·아래 파랑)   // areaSeries: 환율 차트(선 그래프)용
 let chartState = null;   // {code, period, bars, includesToday}
 let historyReq = 0;      // 늦게 도착한 이전 요청 응답 무시용
 let currentPeriod = "D";
@@ -3438,6 +3440,8 @@ function ensureChart() {
       return r;
     },
   });
+  tailSeries = chart.addLineSeries({ color: "#8a93a8", lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, visible: false,
+    priceFormat: { type: "price", precision: 2, minMove: 0.01 } });
   volSeries = chart.addHistogramSeries({ priceScaleId: "vol", priceFormat: { type: "volume" }, lastValueVisible: false, priceLineVisible: false });
   chart.priceScale("vol").applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
   MA_DEFS.forEach(({ n, color }) => {
@@ -4351,6 +4355,7 @@ async function loadHistory() {
   if (!chartState) return;
   if (chartState.period === "d1") return loadDay1();
   baseSeries.applyOptions({ visible: false }); baseSeries.setData([]);   // '1일'에서 돌아온 경우 정리
+  tailSeries.applyOptions({ visible: false }); tailSeries.setData([]);
   baseSeries.setMarkers([]); candleSeries.setMarkers([]);
   d1PreOpenT = null; if (d1PreEl) d1PreEl.hidden = true;
   if (d1Line) { d1LineOwner.removePriceLine(d1Line); d1Line = null; }
@@ -4469,6 +4474,10 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   // 개장 전(받은 데이터가 오늘이 아님): 네이버처럼 전 거래일 12:30~15:30을 왼쪽에 어둡게 깔고, 오늘 09:00~15:30은 빈 칸으로 둠
   const todayStr = kstDate(), pre = data.date !== todayStr, [ty, tmo, tda] = todayStr.split("-").map(Number), tat = (h, m) => Date.UTC(ty, tmo - 1, tda, h, m) / 1000;
   const tailStart = at(12, 30);
+  // 장중에도 네이버처럼 전 거래일 12:30~15:30을 왼쪽에 회색 선으로 붙임(서버가 마감된 날의 봉을 저장해 둔 경우만)
+  const pt = !pre && data.prev_tail && data.prev_tail.bars && data.prev_tail.bars.length ? data.prev_tail : null;
+  const pdate = pt ? pt.date.split("-").map(Number) : null, pat = (h, m) => Date.UTC(pdate[0], pdate[1] - 1, pdate[2], h, m) / 1000;
+  const tailBars = pt ? pt.bars.map(b => { const [h, m] = b.t.split(":").map(Number); return { time: pat(h, m), value: b.close }; }) : [];
   if (pre) { const tail = bars.filter(b => b.time >= tailStart); if (tail.length) bars = tail; }
   // 마지막 봉은 상단 현재가(공식 종가·장중 현재가)에 종가·고·저를 맞춤: 분봉 마지막 값이 상단 값과 조금 달라 상단·최고·전일선·우측 라벨이 서로 어긋났음(2026-12-09 코스피 5,328.41 vs 5,328.11)
   const ip = idxData[chartState.code] && idxData[chartState.code].price, lastB = bars.at(-1);
@@ -4484,8 +4493,11 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   // 09:00~15:30 눈금을 간격대로 깔고, 데이터가 없는 뒤쪽은 빈 칸으로 둠 (선은 중간에 빠진 칸을 앞 값으로 이어 붙임)
   const byTime = new Map(bars.map(b => [b.time, b])), lastT = bars.at(-1).time, grid = [];
   if (pre) for (let t = tailStart; t <= at(15, 30); t += step * 60) grid.push(t);
+  tailBars.forEach(b => grid.push(b.time));
   for (let t = tat(9, 0); t <= tat(15, 30); t += step * 60) grid.push(t);
-  d1PreOpenT = pre ? tat(9, 0) : null;
+  d1PreOpenT = pre || tailBars.length ? tat(9, 0) : null;
+  chartState.d1Tail = tailBars.length > 0;
+  tailSeries.applyOptions({ visible: tailBars.length > 0 }); tailSeries.setData(tailBars);
   if (d1Line) { d1LineOwner.removePriceLine(d1Line); d1Line = null; }
   if (candle) {
     baseSeries.applyOptions({ visible: false }); baseSeries.setData([]);
@@ -4501,7 +4513,7 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
       ? { visible: true, baseValue: { type: "price", price: chartState.prevClose }, topLineColor: "#8a93a8", bottomLineColor: "#8a93a8", topFillColor1: "rgba(138,147,168,.18)", topFillColor2: "rgba(138,147,168,.03)", bottomFillColor1: "rgba(138,147,168,.03)", bottomFillColor2: "rgba(138,147,168,.18)" }
       : { visible: true, baseValue: { type: "price", price: chartState.prevClose }, topLineColor: C.up, bottomLineColor: C.down, topFillColor1: "rgba(240,68,82,.30)", topFillColor2: "rgba(240,68,82,.04)", bottomFillColor1: "rgba(61,139,255,.04)", bottomFillColor2: "rgba(61,139,255,.30)" });
     let carry = bars[0].close;
-    baseSeries.setData(grid.map(t => { if (byTime.has(t)) { carry = byTime.get(t).close; return { time: t, value: carry }; } return t > lastT ? { time: t } : { time: t, value: carry }; }));
+    baseSeries.setData(grid.map(t => { if (byTime.has(t)) { carry = byTime.get(t).close; return { time: t, value: carry }; } return t > lastT || t < tat(9, 0) ? { time: t } : { time: t, value: carry }; }));
     d1LineOwner = baseSeries;
   }
   d1Line = d1LineOwner.createPriceLine({ price: chartState.prevClose, color: "#8a93a8", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: "전일" });
@@ -4541,7 +4553,7 @@ function updateD1Pre() {
     d1PreEl.innerHTML = '<div class="d1p-shade"></div><div class="d1p-msg">KRX 개장 후 정보를 확인할 수 있어요</div>';
     chartBox.appendChild(d1PreEl);
   }
-  const on = d1PreOpenT != null && chartState && chartState.period === "d1" && chartState.d1Pre;
+  const on = d1PreOpenT != null && chartState && chartState.period === "d1" && (chartState.d1Pre || chartState.d1Tail);
   if (!on) { d1PreEl.hidden = true; return; }
   const x = chart.timeScale().timeToCoordinate(d1PreOpenT);
   if (x == null) { d1PreEl.hidden = true; return; }
@@ -4549,6 +4561,7 @@ function updateD1Pre() {
   const w = chartBox.clientWidth, right = w - 64;   // 오른쪽 가격 눈금 폭 정도는 비움
   d1PreEl.querySelector(".d1p-shade").style.width = Math.max(0, x) + "px";
   const m = d1PreEl.querySelector(".d1p-msg");
+  m.hidden = !chartState.d1Pre;   // 개장 후(전일 꼬리만 붙은 경우)엔 안내 문구 없이 어두운 영역과 09:00 점선만
   m.style.left = x + "px"; m.style.width = Math.max(0, right - x) + "px";
 }
 new ResizeObserver(() => requestAnimationFrame(updateD1Pre)).observe(chartBox);

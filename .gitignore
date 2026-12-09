@@ -22,3 +22,5 @@ regular_close.json
 backups/
 asset_history.json
 asset_history_demo.json
+holidays.json
+index_tail.json

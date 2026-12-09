@@ -785,7 +785,23 @@ def get_index_minutes(key):
         hi, lo = max(o, p) * (1 + abs(rnd.gauss(0, 0.0004))), min(o, p) * (1 - abs(rnd.gauss(0, 0.0004)))
         bars.append({"t": f"{m // 60:02d}:{m % 60:02d}", "d": f"{day:%Y-%m-%d}", "open": round(o, 2), "high": round(hi, 2),
                      "low": round(lo, 2), "close": round(p, 2), "volume": rnd.randint(2000, 90000)})
-    return {"name": "코스피" if key == "kospi" else "코스닥", "date": f"{day:%Y-%m-%d}", "prev": prev, "step": 5, "bars": bars}
+    # 전 거래일 12:30~15:30 (차트 왼쪽에 어둡게 붙는 부분): 마지막 종가가 전일 종가(prev)와 같게 만듦
+    pday = day - timedelta(days=1)
+    while pday.weekday() >= 5:
+        pday -= timedelta(days=1)
+    prnd = random.Random(f"itail-{key}-{pday:%Y%m%d}")
+    q, tail = prev * (1 + prnd.uniform(-0.004, 0.004)), []
+    for i in range(0, 181, 5):
+        m = 12 * 60 + 30 + i
+        o = q
+        q *= 1 + prnd.gauss(0, 0.0012)
+        tail.append({"t": f"{m // 60:02d}:{m % 60:02d}", "d": f"{pday:%Y-%m-%d}", "open": o, "high": max(o, q) * 1.0003, "low": min(o, q) * 0.9997, "close": q, "volume": prnd.randint(2000, 90000)})
+    off = prev - tail[-1]["close"]
+    for b in tail:
+        for k in ("open", "high", "low", "close"):
+            b[k] = round(b[k] + off, 2)
+    return {"name": "코스피" if key == "kospi" else "코스닥", "date": f"{day:%Y-%m-%d}", "prev": prev, "step": 5, "bars": bars,
+            "prev_tail": {"date": f"{pday:%Y-%m-%d}", "bars": tail}}
 
 
 # ---------- 휴장일 · 공매도 · 신용잔고 · 시간외 일별 · 순위 · 업종 (데모) ----------
