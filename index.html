@@ -204,7 +204,9 @@
   .stk-sum .ss-row b { font-size: 13px; font-weight: 700; }
   .stk-sum .ss-t { font-size: 11px; color: var(--faint); margin: 10px 0 4px; }
   .stk-sum .up { color: var(--up); } .stk-sum .down { color: var(--down); }
-  .stk-sum .w52 { margin: 0 0 4px; }
+  .stk-sum .w52, .coin-line .w52 { margin: 0 0 4px; }
+  .coin-line .ss-t { font-size: 11px; color: var(--faint); margin: 10px 0 4px; }
+  .coin-line .w52-track { height: 8px; border-radius: 4px; margin: 20px 0 6px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }
   .stk-sum .w52-track { height: 8px; border-radius: 4px; margin: 20px 0 6px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }
   .fx-extra { display: none; }
   .detail-body.fx-mode .fx-extra { display: block; margin: 10px 0 8px; padding: 10px 14px 2px; background: rgba(255,255,255,.04); border-radius: 12px; flex: 0 0 auto; }
@@ -1442,8 +1444,7 @@
           <div class="stk-sum num" id="stkSum" hidden></div>
           <div class="coin-line num" id="coinLine">
             <span>24h 거래대금<b id="cnAmt">-</b></span>
-            <span>52주 최고<b id="cnHi">-</b><i id="cnHiD"></i><b id="cnHiP" class="up"></b></span>
-            <span>52주 최저<b id="cnLo">-</b><i id="cnLoD"></i><b id="cnLoP" class="down"></b></span>
+            <div id="cnW52"></div>
           </div>
           <div class="fx-stats num" id="fxStats"></div>
           <div class="fx-extra num" id="fxExtra"></div>
@@ -5027,13 +5028,12 @@ function renderCoinQuote(q) {
   if (!q || q.price == null) { priceEl.textContent = "-"; ch.className = "pill big flat num"; ch.textContent = "-"; return; }
   priceEl.textContent = fmtCoin(q.price);
   $("cnAmt").textContent = fmtWon(q.amount);
-  const hi = Number(q.high52) || 0, lo = Number(q.low52) || 0;
-  $("cnHi").textContent = hi ? fmtCoin(hi, hi) : "-";
-  $("cnLo").textContent = lo ? fmtCoin(lo, lo) : "-";
-  $("cnHiD").textContent = q.high52_date ? `(${q.high52_date})` : "";
-  $("cnLoD").textContent = q.low52_date ? `(${q.low52_date})` : "";
-  $("cnHiP").textContent = hi ? ` ${fmtRate((q.price / hi - 1) * 100)}` : "";   // 최고가 대비 현재 위치
-  $("cnLoP").textContent = lo ? ` ${fmtRate((q.price / lo - 1) * 100)}` : "";
+  const hi = Number(q.high52) || 0, lo = Number(q.low52) || 0, w = $("cnW52"), dd = v => (v ? String(v).replace(/-/g, "").slice(2).replace(/^(\d\d)(\d\d)(\d\d)$/, "$1.$2.$3") : "");
+  if (hi && lo && hi > lo) {
+    const pct = (q.price - lo) / (hi - lo) * 100;
+    w.innerHTML = `<div class="ss-t">52주 최저 · 최고</div><div class="w52"><div class="w52-track"><span class="w52-now" style="left:${Math.min(92, Math.max(8, pct))}%">${fmtCoin(q.price)}</span></div>`
+      + `<div class="w52-labels"><div><b>${fmtCoin(lo, lo)}</b><small>${dd(q.low52_date)}</small></div><div class="r"><b>${fmtCoin(hi, hi)}</b><small>${dd(q.high52_date)}</small></div></div></div>`;
+  } else w.innerHTML = "";
   const d = dirOf(q.change);
   ch.className = `pill big ${d} num`;
   ch.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${fmtCoin(Math.abs(q.change), q.price)}　${fmtRate(q.rate)}`;
