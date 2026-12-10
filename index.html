@@ -2997,6 +2997,45 @@ setTimeout(prefetchAssets, 6000);
 $("allRefresh").addEventListener("click", () => openAll());
 $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
 
+/* 종목 상세 화면(폰): 윗부분(이름·가격 줄)을 아래로 끌어 내리면 닫기. 차트·표 쪽은 건드리지 않음 */
+(function () {
+  const panel = document.querySelector("#detail .detail-panel");
+  if (!panel) return;
+  let sx = 0, sy = 0, dy = 0, t0 = 0, mode = -1, busy = false;
+  const zone = (el) => el === panel || (el.closest && el.closest(".d-dock, .d-head, .d-quote") && !el.closest("input, select, textarea"));
+  panel.addEventListener("touchstart", (e) => {
+    if (busy || isWide() || e.touches.length !== 1 || !zone(e.target)) { mode = -1; return; }
+    sx = e.touches[0].clientX; sy = e.touches[0].clientY; dy = 0; t0 = Date.now(); mode = 0;
+  }, { passive: true });
+  panel.addEventListener("touchmove", (e) => {
+    if (mode === -1) return;
+    const x = e.touches[0].clientX - sx, y = e.touches[0].clientY - sy;
+    if (mode === 0) {
+      if (Math.abs(x) < 6 && Math.abs(y) < 6) return;
+      if (y > 6 && y > Math.abs(x) * 1.8) { mode = 1; panel.style.animation = "none"; panel.style.transition = "none"; } else { mode = -1; return; }
+    }
+    dy = Math.max(0, y);
+    panel.style.transform = "translateY(" + dy + "px)";
+    e.preventDefault();
+  }, { passive: false });
+  const end = () => {
+    if (mode !== 1) { mode = -1; return; }
+    mode = -1;
+    const fast = dy > 35 && dy / Math.max(1, Date.now() - t0) > 0.6;
+    panel.style.transition = "transform .18s ease";
+    if (dy > 110 || fast) {
+      busy = true;
+      panel.style.transform = "translateY(" + window.innerHeight + "px)";
+      setTimeout(() => { closeChart(); panel.style.transition = ""; panel.style.transform = ""; panel.style.animation = ""; busy = false; }, 180);
+    } else {
+      panel.style.transform = "";
+      setTimeout(() => { panel.style.transition = ""; panel.style.animation = ""; }, 190);
+    }
+  };
+  panel.addEventListener("touchend", end);
+  panel.addEventListener("touchcancel", end);
+})();
+
 /* 팝업 창을 아래로 쓸어 내리면 닫기 (아이폰 시트처럼). 창 안 목록이 맨 위일 때, 세로로 확실히 내릴 때만 */
 (function () {
   const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel" };
