@@ -681,7 +681,7 @@
   .kb-more { margin-top: 6px; border-top: 1px solid var(--line); }
   .kb-more summary { padding: 10px 2px; font-size: 12px; color: var(--faint); cursor: pointer; }
   .kb-q3 { display: grid; gap: 1px; margin-top: 2px; } .kb-q3 i { font-style: normal; display: inline-block; min-width: 84px; opacity: .7; }
-  @keyframes asFade { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  @keyframes asFade { from { opacity: 0; transform: translateX(var(--asd, 0px)); } to { opacity: 1; transform: none; } }
   #allModal:not([hidden]) .hold-card, #kbModal:not([hidden]) .hold-card, #cxModal:not([hidden]) .hold-card { animation: asFade .22s ease; }   /* 탭 이동 시 페이드 */
   .as-tabs { margin: 0 40px 8px 0; }   /* 닫기(✕) 자리를 비움 */
   .as-tabs button { padding: 7px 0; }
@@ -2611,26 +2611,45 @@ function applyKb() {
 }
 $("kbApply").addEventListener("click", applyKb);
 // 내 자산 창 세 개(전체 자산·내 주식·내 코인)는 같은 모양의 탭 바로 서로 오감 (창을 닫고 다음 창을 염)
-function goAsset(k) {
-  closeKbDet(); closeCxDet();
-  ["kbModal", "cxModal", "allModal"].forEach(id => { $(id).hidden = true; });
-  if (k === "kb") openKb(); else if (k === "cx") openCx(); else openAll();
+const AS_ORDER = ["all", "kb", "cx"];
+function goAsset(k, from) {   // from: 지금 보이는 탭 키(있으면 관심종목 그룹 넘기기처럼 어두워지며 밀려난 뒤 반대쪽에서 들어옴)
+  const doIt = () => {
+    closeKbDet(); closeCxDet();
+    ["kbModal", "cxModal", "allModal"].forEach(id => { const m = $(id); m.hidden = true; const c = m.querySelector(".hold-card"); c.style.transition = c.style.transform = c.style.opacity = ""; });
+    if (k === "kb") openKb(); else if (k === "cx") openCx(); else openAll();
+  };
+  const cur = $({ all: "allModal", kb: "kbModal", cx: "cxModal" }[from]);
+  if (!from || !cur || cur.hidden) { document.documentElement.style.setProperty("--asd", "0px"); return doIt(); }
+  const dir = AS_ORDER.indexOf(k) > AS_ORDER.indexOf(from) ? 1 : -1, c = cur.querySelector(".hold-card");
+  document.documentElement.style.setProperty("--asd", `${dir * 80}px`);   // 새 카드는 진행 방향 쪽에서 들어옴
+  c.style.transition = "transform .12s ease-in, opacity .12s ease-in";
+  c.style.transform = `translateX(${-dir * 80}px)`; c.style.opacity = "0";
+  setTimeout(doIt, 120);
 }
 [["allModal", "all"], ["kbModal", "kb"], ["cxModal", "cx"]].forEach(([id, cur]) => {
   const card = $(id).querySelector(".hold-card"), t = document.createElement("div");
   t.className = "rk-kind as-tabs"; t.setAttribute("role", "tablist");
   t.innerHTML = [["all", "전체 자산"], ["kb", "내 주식"], ["cx", "내 코인"]].map(([k, l]) => `<button type="button" data-k="${k}"${k === cur ? ' class="on" aria-selected="true"' : ""}>${l}</button>`).join("");
-  t.addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.k !== cur) goAsset(b.dataset.k); });
+  t.addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.k !== cur) goAsset(b.dataset.k, cur); });
   card.querySelector("h3").after(t);
   // 좌우 쓸기로 탭 이동 (가로로 확실히 움직일 때만, 세로 스크롤은 그대로)
-  const order = ["all", "kb", "cx"]; let sx = 0, sy = 0;
-  card.addEventListener("touchstart", e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
-  card.addEventListener("touchend", e => {
-    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
-    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 2) return;
-    const n = order[order.indexOf(cur) + (dx < 0 ? 1 : -1)];
-    if (n) goAsset(n);
+  let sx = 0, sy = 0, dragging = false;
+  const idx = AS_ORDER.indexOf(cur), snap = () => { card.style.transition = "transform .2s ease-out, opacity .2s ease-out"; card.style.transform = card.style.opacity = ""; };
+  card.addEventListener("touchstart", e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; dragging = false; card.style.transition = "none"; }, { passive: true });
+  card.addEventListener("touchmove", e => {   // 손가락 따라 최대 80px 움직이며 점점 어두워짐 (끝 탭은 거의 안 움직임)
+    const dx = e.touches[0].clientX - sx, dy = e.touches[0].clientY - sy;
+    if (!dragging && (Math.abs(dx) < 8 || Math.abs(dx) < Math.abs(dy) * 2)) return;
+    dragging = true;
+    const edge = !AS_ORDER[idx + (dx < 0 ? 1 : -1)], m = Math.max(-80, Math.min(80, dx * (edge ? 0.2 : 0.6)));
+    card.style.transform = `translateX(${m}px)`; card.style.opacity = String(1 - Math.min(1, Math.abs(dx) / 150) * (edge ? 0.15 : 0.6));
   }, { passive: true });
+  card.addEventListener("touchend", e => {
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy, n = AS_ORDER[idx + (dx < 0 ? 1 : -1)];
+    if (!dragging) return;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 2 || !n) { snap(); return; }
+    goAsset(n, cur);
+  }, { passive: true });
+  card.addEventListener("touchcancel", () => { if (dragging) snap(); }, { passive: true });
 });
 document.querySelectorAll(".hold-card.kb-card").forEach(card => {   // 내 주식·내 자산·순위·내 코인 팝업: 우측 상단 닫기(✕)
   const x = document.createElement("button");
