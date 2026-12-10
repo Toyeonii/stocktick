@@ -2544,16 +2544,17 @@ function kbPlan() {   // 반영하면 어떻게 되는지: 값이 바뀌는 종�
   });
   return { upd, same, add, info };
 }
-async function openKb() {
+async function openKb(keep) {   // keep: 내 자산 탭 이동 — 받아 둔 값을 바로 보여 주고 뒤에서 새로 받음
   kbBack = false;
-  $("kbModal").hidden = false; $("kbApply").hidden = true; kbData = null; kbTab = 0; kbPage = 0;
-  $("kbBody").innerHTML = "KB증권에서 불러오는 중…";
+  const had = keep && kbData;
+  $("kbModal").hidden = false; $("kbApply").hidden = true;
+  if (had) renderKb(); else { kbData = null; kbTab = 0; kbPage = 0; $("kbBody").innerHTML = "KB증권에서 불러오는 중…"; }
   try {
     const r = await fetch("/api/kb-balance?force=1");
     const d = await r.json();
     if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
-    kbData = d; renderKb();
-  } catch (e) { $("kbBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+    kbData = d; if (!$("kbModal").hidden) renderKb();
+  } catch (e) { if (!had) $("kbBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
 function renderKb() {
   const d = kbData, p = kbPlan(), won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`, multi = (d.accounts || []).length > 1;
@@ -2616,7 +2617,7 @@ function goAsset(k, from) {   // from: 지금 보이는 탭 키(있으면 관심
   const doIt = () => {
     closeKbDet(); closeCxDet();
     ["kbModal", "cxModal", "allModal"].forEach(id => { const m = $(id); m.hidden = true; const c = m.querySelector(".hold-card"); c.style.transition = c.style.transform = c.style.opacity = ""; });
-    if (k === "kb") openKb(); else if (k === "cx") openCx(); else openAll();
+    if (k === "kb") openKb(!!from); else if (k === "cx") openCx(!!from); else openAll(!!from);
   };
   const cur = $({ all: "allModal", kb: "kbModal", cx: "cxModal" }[from]);
   if (!from || !cur || cur.hidden) { document.documentElement.style.setProperty("--asd", "0px"); return doIt(); }
@@ -2773,16 +2774,17 @@ function applyCx() {
 }
 $("cxApply").addEventListener("click", applyCx);
 let cxPage = 0;
-async function openCx() {
-  cxBack = false; cxPage = 0;
-  $("cxModal").hidden = false; cxData = null; $("cxApply").hidden = true;
-  $("cxBody").innerHTML = "업비트에서 불러오는 중…";
+async function openCx(keep) {
+  cxBack = false;
+  const had = keep && cxData;
+  $("cxModal").hidden = false; $("cxApply").hidden = true;
+  if (had) renderCx(); else { cxPage = 0; cxData = null; $("cxBody").innerHTML = "업비트에서 불러오는 중…"; }
   try {
     const r = await fetch("/api/upbit-balance?force=1");
     const d = await r.json();
     if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
-    cxData = d; renderCx();
-  } catch (e) { $("cxBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+    cxData = d; if (!$("cxModal").hidden) renderCx();
+  } catch (e) { if (!had) $("cxBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
 function renderCx() {
   const d = cxData, won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`;
@@ -2925,12 +2927,14 @@ $("rkClose").addEventListener("click", () => { $("rankModal").hidden = true; });
 $("rankModal").addEventListener("click", e => { if (e.target === $("rankModal")) $("rankModal").hidden = true; });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("rankModal").hidden) $("rankModal").hidden = true; });
 
-async function openAll() {
+let allCache = null;
+async function openAll(keep) {
   $("allModal").hidden = false;
-  $("allBody").innerHTML = "KB증권·업비트에서 불러오는 중…";
+  if (keep && allCache) renderAll(allCache[0], allCache[1]); else $("allBody").innerHTML = "KB증권·업비트에서 불러오는 중…";
   const get = async url => { const r = await fetch(url), d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`); return d; };
   const [kb, cx] = await Promise.allSettled([get("/api/kb-balance?force=1"), get("/api/upbit-balance?force=1")]);
-  renderAll(kb, cx);
+  allCache = [kb, cx];
+  if (!$("allModal").hidden) renderAll(kb, cx);
   loadAssetTrend(kb, cx);
 }
 // 자산 추이: KB·업비트를 둘 다 불러왔을 때만 오늘 값을 서버에 기록(하루 한 번, 마지막 값). 기록된 날짜가 2일 이상이면 전일·7일·30일 대비와 작은 그래프를 보여줌
@@ -2973,7 +2977,7 @@ function renderAll(kb, cx) {
   $("allBody").innerHTML = (hero + (rows ? `<div class="kb-cards">${rows}</div>` : "") + warn) || `<div class="err">불러온 자산이 없어요</div>`;
   if (src.length) $("allBody").insertAdjacentHTML("beforeend", `<div class="kb-note">한국투자증권(펀드 등)은 포함되지 않아요. 주식은 해외주식과 예수금 포함 총자산이에요.</div>`);
 }
-$("allRefresh").addEventListener("click", openAll);
+$("allRefresh").addEventListener("click", () => openAll());
 $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
 $("allModal").addEventListener("click", e => { if (e.target === $("allModal")) $("allModal").hidden = true; });
 $("cxClose").addEventListener("click", () => { $("cxModal").hidden = true; });
