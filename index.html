@@ -647,25 +647,26 @@
   /* 내 주식·내 코인: 위(요약·정렬·계좌 탭)와 아래(페이지 칩·버튼)는 고정, 종목 10개씩 페이지로 넘김 */
   #kbModal .hold-card, #cxModal .hold-card { position: relative; display: flex; flex-direction: column; overflow: hidden; max-height: calc(var(--app-h, 100vh) - 32px); }
   #kbModal .kb-x, #cxModal .kb-x { position: absolute; float: none; top: 12px; right: 12px; margin: 0; }   /* flex 안에서는 float가 안 먹어서 */
-  #kbModal .kb-x + h3, #cxModal .kb-x + h3 { min-height: 0; margin: 0 40px 8px 0; line-height: 32px; }
+  #kbModal .kb-x + h3, #cxModal .kb-x + h3 { min-height: 0; margin: 0 40px 4px 0; line-height: 32px; }
   #kbModal .kb-body, #cxModal .kb-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .kb-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .kb-fix { flex: none; }
   .kb-scroll.tall { min-height: 470px; }   /* 마지막 페이지가 짧아도 창 높이가 출렁이지 않게 */
-  #kbModal .kb-hero, #cxModal .kb-hero { padding: 10px 12px; }
+  #kbModal .kb-hero, #cxModal .kb-hero { padding: 8px 12px; }
   #kbModal .kb-stats, #cxModal .kb-stats { margin-top: 8px; padding-top: 8px; }
   #kbModal .kb-sortbar, #cxModal .kb-sortbar { margin: 8px 2px 0; padding-bottom: 6px; }
-  #kbModal .kb-it, #cxModal .kb-it { padding: 5px 4px; gap: 10px; }
+  #kbModal .kb-it, #cxModal .kb-it { padding: 6px 4px; gap: 10px; }
   #kbModal .kb-logo, #cxModal .kb-logo { width: 32px; height: 32px; font-size: 14px; }
   #kbModal .kb-it .kb-nm, #cxModal .kb-it .kb-nm { font-size: 14.5px; }
   #kbModal .kb-it .kb-q, #cxModal .kb-it .kb-q { margin-top: 0; font-size: 12px; }
   #kbModal .kb-rt .kb-v, #cxModal .kb-rt .kb-v { font-size: 14.5px; } #kbModal .kb-rt .kb-r, #cxModal .kb-rt .kb-r { margin-top: 0; font-size: 13px; }
-  .kb-tabs2 { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .kb-tabs2 { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
   .kb-tabs2 button { padding: 6px 14px; font-size: 13px; font-weight: 600; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
   .kb-tabs2 button.on { color: var(--gold); border-color: var(--gold); background: rgba(240, 190, 80, .1); font-weight: 700; }
   .kb-tabs2 button small { margin-left: 3px; opacity: .7; }
-  #kbModal .kb-acc-h { margin: 8px 2px 2px; }
-  .pg-row { flex: none; display: flex; gap: 6px; justify-content: center; margin: 8px 0 0; }
+  #kbModal .kb-acc-h { margin: 6px 2px 0; }
+  .pg-row { flex: none; display: flex; gap: 6px; justify-content: center; margin: 4px 0 0; }
+  #kbModal .hold-actions, #cxModal .hold-actions { margin-top: 6px; }
   .pg-row button { padding: 5px 14px; font-size: 12.5px; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
   .pg-row button.on { color: var(--text); font-weight: 700; border-color: var(--dim); }
   .kb-more { margin-top: 6px; border-top: 1px solid var(--line); }
