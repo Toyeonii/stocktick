@@ -3002,7 +3002,7 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
   const panel = document.querySelector("#detail .detail-panel");
   if (!panel) return;
   let sx = 0, sy = 0, dy = 0, t0 = 0, mode = -1, busy = false;
-  const zone = (el) => el === panel || (el.closest && el.closest(".d-dock, .d-head, .d-quote") && !el.closest("input, select, textarea"));
+  const zone = (el) => el === panel || (el.closest && el.closest(".d-dock, .d-head, .d-quote, #stkSum, #usLine, #coinLine, #idxInfo") && !el.closest("input, select, textarea"));
   panel.addEventListener("touchstart", (e) => {
     if (busy || isWide() || e.touches.length !== 1 || !zone(e.target)) { mode = -1; return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; dy = 0; t0 = Date.now(); mode = 0;
