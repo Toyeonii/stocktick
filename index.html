@@ -671,6 +671,9 @@
   .pg-row button.on { color: var(--text); font-weight: 700; border-color: var(--dim); }
   .kb-more { margin-top: 6px; border-top: 1px solid var(--line); }
   .kb-more summary { padding: 10px 2px; font-size: 12px; color: var(--faint); cursor: pointer; }
+  .as-tabs { margin: 0 40px 8px 0; }   /* 닫기(✕) 자리를 비움 */
+  .as-tabs button { padding: 7px 0; }
+  #kbModal h3, #cxModal h3, #allModal h3 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); }   /* 제목 대신 탭 바 (스크린리더용으로만 남김) */
   .kb-cards:has(.kb-it) { gap: 0; }
   .kb-it { display: flex; align-items: center; gap: 12px; padding: 13px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
   .kb-it:last-child { border-bottom: 0; } .kb-it:active { background: var(--raised); }
@@ -1932,16 +1935,6 @@ function switchGroup(i) {
   scheduleServerSave();
 }
 function closeGroupMenu() { document.getElementById("gMenu")?.remove(); }
-function openAssetMenu(anchor) {   // 내 자산: 내 주식(KB증권) / 내 코인(업비트)
-  closeGroupMenu();
-  const m = document.createElement("div");
-  m.className = "gmenu"; m.id = "gMenu"; m.dataset.own = "asset";
-  m.innerHTML = `<button data-act="all">전체 자산 (주식+코인 합산)</button><button data-act="kb">내 주식 (KB증권)</button><button data-act="cx">내 코인 (업비트)</button>`;
-  document.body.appendChild(m);
-  const r = anchor.getBoundingClientRect();
-  m.style.left = Math.max(8, Math.min(r.left, innerWidth - m.offsetWidth - 8)) + "px";
-  m.style.top = (r.bottom + 6) + "px";
-}
 function openGroupMenu(anchor) {
   closeGroupMenu();
   const g = gstate.groups[gstate.active];
@@ -1987,11 +1980,7 @@ $("groups").addEventListener("click", e => {
     document.getElementById("gMenu")?.dataset.own === "set" ? closeGroupMenu() : openSetMenu(e.target);
     return;
   }
-  if (e.target.id === "assetBtn") {
-    e.stopPropagation();
-    document.getElementById("gMenu")?.dataset.own === "asset" ? closeGroupMenu() : openAssetMenu(e.target);   // 다른 메뉴가 열려 있으면 그걸 닫고 이 메뉴를 염
-    return;
-  }
+  if (e.target.id === "assetBtn") { closeGroupMenu(); goAsset("all"); return; }   // 내 자산: 창 하나에 전체 자산 | 내 주식 | 내 코인 탭
   if (e.target.id === "gMenuBtn") {
     e.stopPropagation();
     document.getElementById("gMenu")?.dataset.own === "group" ? closeGroupMenu() : openGroupMenu(e.target);
@@ -2003,9 +1992,6 @@ document.addEventListener("click", e => {
   const g = gstate.groups[gstate.active];
   closeGroupMenu();
   if (btn.dataset.act === "rank") { openRank(); return; }
-  if (btn.dataset.act === "all") { openAll(); return; }
-  if (btn.dataset.act === "kb") { openKb(); return; }
-  if (btn.dataset.act === "cx") { openCx(); return; }
   if (btn.dataset.act === "style") { toggleListStyle(); return; }
   if (btn.dataset.act === "export") { exportWatchlists(); return; }
   if (btn.dataset.act === "import") { $("importFile").click(); return; }
@@ -2610,6 +2596,19 @@ function applyKb() {
   $("kbModal").hidden = true;
 }
 $("kbApply").addEventListener("click", applyKb);
+// 내 자산 창 세 개(전체 자산·내 주식·내 코인)는 같은 모양의 탭 바로 서로 오감 (창을 닫고 다음 창을 염)
+function goAsset(k) {
+  closeKbDet(); closeCxDet();
+  ["kbModal", "cxModal", "allModal"].forEach(id => { $(id).hidden = true; });
+  if (k === "kb") openKb(); else if (k === "cx") openCx(); else openAll();
+}
+[["allModal", "all"], ["kbModal", "kb"], ["cxModal", "cx"]].forEach(([id, cur]) => {
+  const card = $(id).querySelector(".hold-card"), t = document.createElement("div");
+  t.className = "rk-kind as-tabs"; t.setAttribute("role", "tablist");
+  t.innerHTML = [["all", "전체 자산"], ["kb", "내 주식"], ["cx", "내 코인"]].map(([k, l]) => `<button type="button" data-k="${k}"${k === cur ? ' class="on" aria-selected="true"' : ""}>${l}</button>`).join("");
+  t.addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.k !== cur) goAsset(b.dataset.k); });
+  card.querySelector("h3").after(t);
+});
 document.querySelectorAll(".hold-card.kb-card").forEach(card => {   // 내 주식·내 자산·순위·내 코인 팝업: 우측 상단 닫기(✕)
   const x = document.createElement("button");
   x.type = "button"; x.className = "kb-x"; x.textContent = "✕"; x.setAttribute("aria-label", "닫기");
