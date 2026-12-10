@@ -1123,6 +1123,50 @@ def _read_assets():
         return {}
 
 
+def _write_assets(data, vals):
+    """오늘 값으로 기록 (_asset_lock 안에서 호출)"""
+    data[kis_client.today_kst()] = vals
+    for old in sorted(data)[:-ASSET_KEEP_DAYS]:
+        del data[old]
+    tmp = ASSET_FILE + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False, indent=1)
+    os.replace(tmp, ASSET_FILE)
+
+
+AUTO_ASSET_HOUR_MIN = (20, 10)   # 한국시간 20:10 이후(NXT 애프터 마감 뒤)에 하루 한 번 자동 기록
+
+
+def _auto_record_assets():
+    """창을 열지 않은 날에도 추이가 쌓이게, 서버가 하루 한 번(20:10 이후) KB·업비트 합계를 기록. 한쪽이라도 실패하면 기록 안 하고 다음 확인 때 다시 시도.
+    이미 오늘 값이 있으면(창을 열어 기록됨) 건드리지 않음"""
+    from datetime import datetime, timedelta, timezone
+    last_try = 0
+    while True:
+        time.sleep(60)
+        try:
+            now = datetime.now(timezone(timedelta(hours=9)))
+            if (now.hour, now.minute) < AUTO_ASSET_HOUR_MIN or time.time() - last_try < 1200:
+                continue
+            with _asset_lock:
+                if kis_client.today_kst() in _read_assets():
+                    continue
+            if not (kb_client.configured() and upbit_client.configured()):
+                continue
+            last_try = time.time()
+            kb, cx = kb_client.get_balance(force=True), upbit_client.get_balance(force=True)
+            vals = {"total": kb["total"] + cx["total"], "cost": kb["cost"] + cx["cost"], "pnl": kb["pnl"] + cx["pnl"]}
+            if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in vals.values()) or vals["total"] <= 0:
+                continue
+            with _asset_lock:
+                data = _read_assets()
+                if kis_client.today_kst() not in data:
+                    _write_assets(data, vals)
+                    print(f"[자산] 오늘 자산 자동 기록: {vals['total']:,.0f}원", flush=True)
+        except Exception as e:
+            print(f"[자산] 자동 기록 실패: {type(e).__name__}: {e}", flush=True)
+
+
 @app.route("/api/asset-history", methods=["GET", "POST"])
 def asset_history():
     """전체 자산 추이. GET: [{date, total, cost, pnl}] 오래된 순. POST {total,cost,pnl}: 오늘 값으로 기록(하루 한 번, 마지막 값만 남김).
@@ -1139,13 +1183,7 @@ def asset_history():
                 vals[k] = v
             if vals["total"] <= 0:
                 return jsonify({"error": "총자산이 0 이하라 기록하지 않았어요."}), 400
-            data[kis_client.today_kst()] = vals
-            for old in sorted(data)[:-ASSET_KEEP_DAYS]:
-                del data[old]
-            tmp = ASSET_FILE + ".tmp"
-            with open(tmp, "w", encoding="utf-8") as f:
-                json.dump(data, f, ensure_ascii=False, indent=1)
-            os.replace(tmp, ASSET_FILE)
+            _write_assets(data, vals)
         return jsonify({"history": [{"date": d, **v} for d, v in sorted(data.items())]})
 
 
@@ -1702,6 +1740,7 @@ def telegram_test():
 if not MOCK:
     alert_notifier.start(WATCH_FILE, _alert_prices)
     backup.start(WATCH_FILE, app_path("backups"), alert_notifier.file_lock)   # 관심종목 하루 한 번 날짜별 백업 (최근 7개)
+    threading.Thread(target=_auto_record_assets, daemon=True, name="asset-recorder").start()   # 전체 자산 하루 한 번 자동 기록
 
 
 if __name__ == "__main__":
