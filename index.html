@@ -1240,7 +1240,7 @@
     <div class="gbr"></div>
     <button class="gbtn gsort" id="sortBtn" type="button" title="목록 정렬" aria-label="목록 정렬"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="15" y2="12"/><line x1="3" y1="18" x2="9" y2="18"/></svg></button>
     <button class="gbtn gsrc" id="srcBtn" type="button" title="목록 가격 기준: KRX / NXT" aria-label="목록 가격 기준 바꾸기">KRX</button>
-    <button class="gbtn gasset" id="rankBtn" type="button" title="시장 순위 · 업종" aria-label="시장 순위 · 업종">순위</button>
+    <button class="gbtn gasset" id="rankBtn" type="button" title="시장 순위 · 업종" aria-label="시장 순위 · 업종">시장순위</button>
     <button class="gbtn gasset" id="assetBtn" type="button" title="내 자산: 내 주식(KB증권) · 내 코인(업비트)" aria-label="내 자산">내 자산</button>
     <button class="gbtn" id="setBtn" title="설정: 목록 모양 · 백업 · 복원" aria-label="설정">⚙</button>
   </div>
@@ -2168,7 +2168,7 @@ function renderList() {
       </div></div>
       <div class="r-spark-box">
         <div class="r-spark" id="spark-${item.code}" title="최근 1개월 종가"></div>
-        <div class="r-cndl" id="cndl-${item.code}" title="전일 종가를 가운데로, 위로 오른쪽(상승)·아래로 왼쪽(하락). 막대 끝은 국내 ±30%(상·하한가)·코인 ±20%·미국 ±10%예요(넘으면 끝에 붙어 보여요)"></div>
+        <div class="r-cndl" id="cndl-${item.code}" title="전일 종가를 가운데로, 위로 오른쪽(상승)·아래로 왼쪽(하락). 막대 끝은 국내 ±30%(상·하한가)·코인·미국 ±20%예요(넘으면 끝에 붙어 보여요)"></div>
         <div class="r-vol num" id="vol-${item.code}" title="거래량"></div>
       </div>
       <div class="r-quote">
