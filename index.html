@@ -3042,7 +3042,7 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
   Object.keys(CLOSERS).forEach(id => {
     const modal = $(id), card = modal && modal.querySelector(".hold-card");
     if (!card) return;
-    let sx = 0, sy = 0, dy = 0, t0 = 0, mode = 0;   // mode 0 대기, 1 내리는 중, -1 무시
+    let sx = 0, sy = 0, dy = 0, t0 = 0, mode = 0, scrollers = [];   // mode 0 대기, 1 내리는 중, -1 무시
     const blocked = (el) => {   // 손가락이 닿은 곳 위쪽에 이미 스크롤된 칸이 있으면 닫기 아님
       for (; el && el !== card; el = el.parentElement) {
         if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return true;
@@ -3056,10 +3056,22 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
       if (e.touches.length !== 1 || card.dataset.dragClose === "busy") { mode = -1; return; }
       sx = e.touches[0].clientX; sy = e.touches[0].clientY; dy = 0; t0 = Date.now();
       mode = blocked(e.target) ? -1 : 0;
+      scrollers = [];   // 손가락이 닿은 곳 위쪽의 스크롤 칸들 (뒤 화면이 같이 움직이지 않게 판단용)
+      for (let el = e.target; el && el !== modal.parentElement; el = el.parentElement) {
+        const st = getComputedStyle(el);
+        if ((/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 1) || (/(auto|scroll)/.test(st.overflowX) && el.scrollWidth > el.clientWidth + 1)) scrollers.push(el);
+        if (el === card) break;
+      }
     }, { passive: true });
+    const canScroll = (x, y) => scrollers.some(el => {   // 이 방향으로 더 스크롤할 칸이 있나
+      const st = getComputedStyle(el), vy = /(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 1, vx = /(auto|scroll)/.test(st.overflowX) && el.scrollWidth > el.clientWidth + 1;
+      if (Math.abs(y) >= Math.abs(x)) return vy && (y > 0 ? el.scrollTop > 0 : el.scrollTop + el.clientHeight < el.scrollHeight - 1);
+      return vx && (x > 0 ? el.scrollLeft > 0 : el.scrollLeft + el.clientWidth < el.scrollWidth - 1);
+    });
     card.addEventListener("touchmove", (e) => {
-      if (mode === -1) return;
       const x = e.touches[0].clientX - sx, y = e.touches[0].clientY - sy;
+      if (mode !== 1 && e.cancelable && !canScroll(x, y)) e.preventDefault();   // 창 안에서 움직일 데가 없으면 뒤 화면이 따라 움직이지 않게 막음
+      if (mode === -1) return;
       if (mode === 0) {
         if (Math.abs(x) < 6 && Math.abs(y) < 6) return;
         if (y > 6 && y > Math.abs(x) * 1.8) { mode = 1; card.style.transition = "none"; } else { mode = -1; return; }
@@ -3088,6 +3100,7 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
     };
     card.addEventListener("touchend", end);
     card.addEventListener("touchcancel", end);
+    modal.addEventListener("touchmove", (e) => { if (e.target === modal && e.cancelable) e.preventDefault(); }, { passive: false });   // 어두운 배경을 쓸어도 뒤 화면이 안 움직임
   });
 })();
 $("allModal").addEventListener("click", e => { if (e.target === $("allModal")) $("allModal").hidden = true; });
