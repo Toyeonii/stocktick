@@ -644,6 +644,32 @@
   .kb-card2 .kb-l { margin-top: 3px; font-size: 12px; color: var(--dim); }
   .kb-card2 .kb-c { margin-top: 6px; padding: 5px 8px; border-radius: 8px; font-size: 12px; color: var(--gold); background: var(--bg); }
   .kb-card2 .up { color: var(--up); } .kb-card2 .down { color: var(--down); }
+  /* 내 주식·내 코인: 위(요약·정렬·계좌 탭)와 아래(페이지 칩·버튼)는 고정, 종목 10개씩 페이지로 넘김 */
+  #kbModal .hold-card, #cxModal .hold-card { position: relative; display: flex; flex-direction: column; overflow: hidden; max-height: calc(var(--app-h, 100vh) - 32px); }
+  #kbModal .kb-x, #cxModal .kb-x { position: absolute; float: none; top: 12px; right: 12px; margin: 0; }   /* flex 안에서는 float가 안 먹어서 */
+  #kbModal .kb-x + h3, #cxModal .kb-x + h3 { min-height: 0; margin: 0 40px 8px 0; line-height: 32px; }
+  #kbModal .kb-body, #cxModal .kb-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  .kb-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .kb-fix { flex: none; }
+  .kb-scroll.tall { min-height: 470px; }   /* 마지막 페이지가 짧아도 창 높이가 출렁이지 않게 */
+  #kbModal .kb-hero, #cxModal .kb-hero { padding: 10px 12px; }
+  #kbModal .kb-stats, #cxModal .kb-stats { margin-top: 8px; padding-top: 8px; }
+  #kbModal .kb-sortbar, #cxModal .kb-sortbar { margin: 8px 2px 0; padding-bottom: 6px; }
+  #kbModal .kb-it, #cxModal .kb-it { padding: 5px 4px; gap: 10px; }
+  #kbModal .kb-logo, #cxModal .kb-logo { width: 32px; height: 32px; font-size: 14px; }
+  #kbModal .kb-it .kb-nm, #cxModal .kb-it .kb-nm { font-size: 14.5px; }
+  #kbModal .kb-it .kb-q, #cxModal .kb-it .kb-q { margin-top: 0; font-size: 12px; }
+  #kbModal .kb-rt .kb-v, #cxModal .kb-rt .kb-v { font-size: 14.5px; } #kbModal .kb-rt .kb-r, #cxModal .kb-rt .kb-r { margin-top: 0; font-size: 13px; }
+  .kb-tabs2 { display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap; }
+  .kb-tabs2 button { padding: 6px 14px; font-size: 13px; font-weight: 600; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+  .kb-tabs2 button.on { color: var(--gold); border-color: var(--gold); background: rgba(240, 190, 80, .1); font-weight: 700; }
+  .kb-tabs2 button small { margin-left: 3px; opacity: .7; }
+  #kbModal .kb-acc-h { margin: 8px 2px 2px; }
+  .pg-row { flex: none; display: flex; gap: 6px; justify-content: center; margin: 8px 0 0; }
+  .pg-row button { padding: 5px 14px; font-size: 12.5px; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+  .pg-row button.on { color: var(--text); font-weight: 700; border-color: var(--dim); }
+  .kb-more { margin-top: 6px; border-top: 1px solid var(--line); }
+  .kb-more summary { padding: 10px 2px; font-size: 12px; color: var(--faint); cursor: pointer; }
   .kb-cards:has(.kb-it) { gap: 0; }
   .kb-it { display: flex; align-items: center; gap: 12px; padding: 13px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
   .kb-it:last-child { border-bottom: 0; } .kb-it:active { background: var(--raised); }
@@ -2492,7 +2518,12 @@ $("holdModal").addEventListener("click", e => { if (e.target === $("holdModal"))
 $("holdModal").addEventListener("keydown", e => { if (e.key === "Enter") saveHold(); else if (e.key === "Escape") closeHold(); });
 
 // ---------- KB증권 계좌 불러오기 (읽기 전용: 총자산·보유종목 수량·평단) ----------
-let kbData = null, kbRows = [];
+let kbData = null, kbRows = [], kbTab = 0, kbPage = 0;
+const KB_PER = 10;   // 한 페이지에 보이는 종목 수
+function pagerHtml(n, page) {   // 1~10 / 11~20 … 페이지 칩 (한 페이지뿐이면 없음)
+  const pages = Math.ceil(n / KB_PER);
+  return pages <= 1 ? "" : `<div class="pg-row">${Array.from({ length: pages }, (_, p) => `<button type="button" data-p="${p}"${p === page ? ' class="on"' : ""}>${p * KB_PER + 1}~${Math.min(n, (p + 1) * KB_PER)}</button>`).join("")}</div>`;
+}
 const KB_SORTS = [["val", "평가금액", h => h.val], ["rate", "수익률", h => h.rate], ["pnl", "손익금액", h => h.pnl], ["name", "종목명", h => h.name]];
 let kbSort = (() => { try { const v = JSON.parse(localStorage.getItem("stocktick_kb_sort")); if (v && KB_SORTS.some(o => o[0] === v.key)) return { key: v.key, dir: v.dir === "asc" ? "asc" : "desc" }; } catch (e) { /* 저장값이 없거나 깨졌으면 기본값 */ } return { key: "val", dir: "desc" }; })();
 function sortKb(list) {   // 내 주식 종목 정렬 (기본: 평가금액 내림차순)
@@ -2516,7 +2547,7 @@ function kbPlan() {   // 반영하면 어떻게 되는지: 값이 바뀌는 종�
 }
 async function openKb() {
   kbBack = false;
-  $("kbModal").hidden = false; $("kbApply").hidden = true; kbData = null;
+  $("kbModal").hidden = false; $("kbApply").hidden = true; kbData = null; kbTab = 0; kbPage = 0;
   $("kbBody").innerHTML = "KB증권에서 불러오는 중…";
   try {
     const r = await fetch("/api/kb-balance?force=1");
@@ -2541,35 +2572,28 @@ function renderKb() {
       <div class="kb-lt"><div class="kb-nm">${esc(h.name)}${f && badge[f.st] ? badge[f.st] : ""}</div><div class="kb-q">${fmtNum(h.qty)}주</div></div>
       <div class="kb-rt"><div class="kb-v">${won(h.val)}</div><div class="kb-r ${c}">${kbSort.key === "pnl" ? signed(h.pnl, fmtKrw) + "원" : pct(h.rate)}</div></div></div>`;
   };
-  let list;
-  if (multi) {   // 계좌별로 나눠서: 계좌 이름 + 그 계좌 총자산·손익, 아래에 그 계좌의 종목 카드
-    list = d.accounts.map(a => `<div class="kb-acc-h"><b>${esc(a.name)}</b><span class="num">${won(a.total)} · <i class="${pnlCls(a.pnl)}">${signed(a.pnl, fmtKrw)}원 (${pct(a.rate)})</i></span></div>
-      <div class="kb-cards">${sortKb([...a.holdings]).map(h => card(h, null, a.name)).join("") || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>`).join("");
-  } else {
-    list = `<div class="kb-cards">${sortKb([...d.holdings]).map(h => card(h, p.info.get(h.code))).join("") || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>`;
-  }
-  let prev = "";
-  if (multi && (p.upd.length || p.add.length)) {   // 관심종목은 종목당 한 칸이라, 반영할 때는 계좌를 합산한 값이 들어감
-    const lines = [...p.upd, ...p.add].map(h => {
-      const f = p.info.get(h.code), avg = Math.round(h.avg * 100) / 100, who = h.accs.map(a => esc(a.name)).join("+");
-      return f.st === "new" ? `<div><b>${esc(h.name)}</b> 새로 담기 · ${fmtNum(h.qty)}주 · ${fmtNum(avg)}원 <small>(${who})</small></div>`
-        : `<div><b>${esc(h.name)}</b> ${f.q0 ? fmtNum(f.q0) + "주" : "없음"}${f.a0 ? " · " + fmtNum(f.a0) + "원" : ""} → ${fmtNum(h.qty)}주 · ${fmtNum(avg)}원 <small>(${who}${h.accs.length > 1 ? " 합산" : ""})</small></div>`;
-    }).join("");
-    prev = `<div class="kb-prev"><div class="lb">관심종목에 반영될 내용 (계좌를 합친 값)</div>${lines}</div>`;
-  }
-  const parts = [];
-  if (p.upd.length) parts.push(`${p.upd.length}종목 수량·평단 갱신`);
-  if (p.add.length) parts.push(`${p.add.length}종목 '${KB_GROUP}' 그룹에 새로 담기`);
-  const note = d.others ? `국내 주식이 아닌 ${d.others}건(해외·기타 상품)은 총자산에만 포함돼요. ` : "";
+  if (kbTab >= (multi ? d.accounts.length : 1)) kbTab = 0;
+  const all = sortKb([...(multi ? d.accounts[kbTab].holdings : d.holdings)]);
+  if (kbPage * KB_PER >= all.length) kbPage = 0;
+  const accName = multi ? d.accounts[kbTab].name : "";
+  const tabs = multi ? `<div class="kb-tabs2" id="kbTabs">${d.accounts.map((a, i) => `<button type="button" data-t="${i}"${i === kbTab ? ' class="on"' : ""}>${esc(a.name)}<small>${a.holdings.length}</small></button>`).join("")}</div>` : "";
+  const a0 = multi ? d.accounts[kbTab] : null;
+  const accH = multi ? `<div class="kb-acc-h"><b>${esc(a0.name)}</b><span class="num">${won(a0.total)} · <i class="${pnlCls(a0.pnl)}">${signed(a0.pnl, fmtKrw)}원 (${pct(a0.rate)})</i></span></div>` : "";
+  const list = `<div class="kb-cards">${all.slice(kbPage * KB_PER, (kbPage + 1) * KB_PER).map(h => card(h, multi ? null : p.info.get(h.code), accName)).join("") || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>`;
   const sortBar = `<div class="kb-sortbar"><button type="button" id="kbSortBtn" class="kb-sortbtn">${KB_SORTS.find(o => o[0] === kbSort.key)[1]} <span>${kbSort.dir === "desc" ? "▾" : "▴"}</span></button><span class="num">보유 ${d.holdings.length}종목${multi ? "" : ` · ${p.same.length}개 동일`}</span></div>`;
-  $("kbBody").innerHTML = warn + hero + sortBar + list + prev + `<div class="kb-note">${note}${parts.length ? "반영하면: " + parts.join(", ") + "." : "관심종목 값이 이미 모두 같아요."}</div>`;
+  $("kbBody").innerHTML = `<div class="kb-fix">${warn}${hero}${sortBar}${tabs}</div><div class="kb-scroll${all.length > KB_PER ? " tall" : ""}">${accH}${list}</div>${pagerHtml(all.length, kbPage)}`;
   const can = p.upd.length || p.add.length;   // 반영할 게 없으면 버튼을 숨기지 않고 흐리게 보여줌
   $("kbApply").hidden = false; $("kbApply").disabled = !can; $("kbApply").textContent = can ? "관심종목에 반영" : "반영할 것 없음";
 }
 function applyKb() {
   if (!kbData) return;
   const p = kbPlan();
-  if (!confirm(`KB증권 보유 기준으로 관심종목을 바꿀까요?\n· 수량·평단 갱신 ${p.upd.length}종목\n· '${KB_GROUP}' 그룹에 새로 담기 ${p.add.length}종목\n(KB 잔고에 없는 종목의 보유 정보는 건드리지 않아요)`)) return;
+  const lines = [...p.upd, ...p.add].slice(0, 12).map(h => {
+    const f = p.info.get(h.code), avg = Math.round(h.avg * 100) / 100;
+    return f.st === "new" ? `  · ${h.name}: 새로 담기 ${fmtNum(h.qty)}주 · ${fmtNum(avg)}원` : `  · ${h.name}: ${f.q0 ? fmtNum(f.q0) + "주" : "없음"}${f.a0 ? " · " + fmtNum(f.a0) + "원" : ""} → ${fmtNum(h.qty)}주 · ${fmtNum(avg)}원`;
+  });
+  const more = p.upd.length + p.add.length - lines.length;
+  if (!confirm(`KB증권 보유 기준으로 관심종목을 바꿀까요?\n· 수량·평단 갱신 ${p.upd.length}종목\n· '${KB_GROUP}' 그룹에 새로 담기 ${p.add.length}종목\n${lines.join("\n")}${more > 0 ? `\n  … 외 ${more}종목` : ""}\n(여러 계좌는 합친 값이 들어가요. KB 잔고에 없는 종목의 보유 정보는 건드리지 않아요${kbData.others ? `. 해외·기타 ${kbData.others}건은 총자산에만 포함` : ""})`)) return;
   const byCode = new Map(kbData.holdings.map(h => [h.code, h]));
   gstate.groups.forEach(g => g.items.forEach(it => {
     const h = byCode.get(it.code);
@@ -2646,6 +2670,10 @@ function openKbSort() {
 }
 const closeKbSort = () => { $("kbSortSheet").hidden = true; };
 $("kbBody").addEventListener("click", e => { if (e.target.closest("#kbSortBtn")) openKbSort(); });
+$("kbBody").addEventListener("click", e => {
+  const t = e.target.closest("#kbTabs button"), p = e.target.closest(".pg-row button");
+  if (t) { kbTab = Number(t.dataset.t); kbPage = 0; renderKb(); } else if (p) { kbPage = Number(p.dataset.p); renderKb(); }
+});
 $("kbSortCancel").addEventListener("click", closeKbSort);
 $("kbSortSheet").addEventListener("click", e => {
   if (e.target.id === "kbSortSheet") { closeKbSort(); return; }
@@ -2653,7 +2681,7 @@ $("kbSortSheet").addEventListener("click", e => {
   const k = b.dataset.k;
   kbSort = kbSort.key === k ? { key: k, dir: kbSort.dir === "desc" ? "asc" : "desc" } : { key: k, dir: k === "name" ? "asc" : "desc" };   // 종목명은 가나다순부터
   try { localStorage.setItem("stocktick_kb_sort", JSON.stringify(kbSort)); } catch (err) { /* 저장이 막혀도 이번 화면에서는 동작 */ }
-  closeKbSort();
+  closeKbSort(); kbPage = 0;
   if (kbData) { const sc = document.querySelector("#kbModal .kb-card"), top = sc.scrollTop; renderKb(); sc.scrollTop = top; }
 });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("kbSortSheet").hidden) closeKbSort(); });
@@ -2688,7 +2716,7 @@ function cxPlan() {   // 반영하면: 값이 바뀌는 코인 / 같은 코인 /
 function applyCx() {
   if (!cxData) return;
   const p = cxPlan();
-  if (!confirm(`업비트 보유 기준으로 관심종목을 바꿀까요?\n· 수량·평단 갱신 ${p.upd.length}코인\n· '${COIN_GROUP}' 그룹에 새로 담기 ${p.add.length}코인\n(업비트 잔고에 없는 코인의 보유 정보는 건드리지 않아요)`)) return;
+  if (!confirm(`업비트 보유 기준으로 관심종목을 바꿀까요?\n· 수량·평단 갱신 ${p.upd.length}코인\n· '${COIN_GROUP}' 그룹에 새로 담기 ${p.add.length}코인\n(업비트 잔고에 없는 코인의 보유 정보는 건드리지 않아요${cxData.others ? `. 원화 마켓이 없는 ${cxData.others}건은 평가 제외` : ""}. 평단이 없는 코인(에어드랍 등)은 손익 계산에서 제외돼요)`)) return;
   const byCode = new Map(cxData.holdings.map(h => [h.code, h]));
   const setHold = (it, h) => { it.qty = r8(h.qty); if (h.avg > 0) it.avg = r4(h.avg); else delete it.avg; };
   gstate.groups.forEach(g => g.items.forEach(it => { const h = byCode.get(it.code); if (h) setHold(it, h); }));
@@ -2702,8 +2730,9 @@ function applyCx() {
   $("cxModal").hidden = true;
 }
 $("cxApply").addEventListener("click", applyCx);
+let cxPage = 0;
 async function openCx() {
-  cxBack = false;
+  cxBack = false; cxPage = 0;
   $("cxModal").hidden = false; cxData = null; $("cxApply").hidden = true;
   $("cxBody").innerHTML = "업비트에서 불러오는 중…";
   try {
@@ -2719,14 +2748,13 @@ function renderCx() {
   const hero = `<div class="kb-hero num"><div class="kb-top"><span class="lb">코인 평가금액</span><span class="rt"><b>${won(d.coin_val)}</b><span class="${pnlCls(d.pnl)}">${signed(d.pnl, fmtKrw)}원 (${pct(d.rate)})</span></span></div>
     <div class="kb-stats"><div><span class="lb">총자산 (원화 포함)</span><b>${fmtKrw(d.total)}</b></div>
       <div><span class="lb">매입금액</span><b>${fmtKrw(d.cost)}</b></div><div><span class="lb">보유 원화</span><b>${fmtKrw(d.cash)}</b></div></div></div>`;
-  const rows = d.holdings.map((h, i) => `<div class="kb-it num" data-i="${i}"><span class="kb-logo">${esc(h.name.slice(0, 1))}</span>
+  if (cxPage * KB_PER >= d.holdings.length) cxPage = 0;
+  const rows = d.holdings.map((h, i) => i < cxPage * KB_PER || i >= (cxPage + 1) * KB_PER ? "" : `<div class="kb-it num" data-i="${i}"><span class="kb-logo">${esc(h.name.slice(0, 1))}</span>
       <div class="kb-lt"><div class="kb-nm">${esc(h.name)}${listed(h.code) ? "" : `<span class="kb-badge new">+ 담기</span>`}</div><div class="kb-q">${fmtHoldQty(h.qty)} ${esc(h.sym)}</div></div>
       <div class="kb-rt"><div class="kb-v">${won(h.val)}</div><div class="kb-r ${pnlCls(h.pnl)}">${h.avg > 0 ? pct(h.rate) : "평단 없음"}</div></div></div>`).join("");
-  const note = (d.others ? `원화 마켓이 없는 코인 ${d.others}건은 평가에서 빠졌어요. ` : "") + "평단이 없는 코인(에어드랍 등)은 손익 계산에서 제외돼요. 코인을 누르면 상세가 뜨고, 상세의 현재가 버튼은 차트·호가로 가요 (관심종목에 없으면 현재 그룹에 담아요).";
-  const p = cxPlan(), parts = [];
-  if (p.upd.length) parts.push(`${p.upd.length}코인 수량·평단 갱신`);
-  if (p.add.length) parts.push(`${p.add.length}코인 '${COIN_GROUP}' 그룹에 새로 담기`);
-  $("cxBody").innerHTML = hero + `<div class="kb-sortbar"><span class="num">보유 ${d.holdings.length}종목 · 평가금액순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>보유 코인이 없어요</div>"}</div><div class="kb-note">${note} ${parts.length ? "반영하면: " + parts.join(", ") + "." : "관심종목 값이 이미 모두 같아요."}</div>`;
+  const p = cxPlan();
+  $("cxBody").innerHTML = `<div class="kb-fix">${hero}<div class="kb-sortbar"><span class="num">보유 ${d.holdings.length}종목 · 평가금액순</span></div></div>`
+    + `<div class="kb-scroll${d.holdings.length > KB_PER ? " tall" : ""}"><div class="kb-cards">${rows || "<div class='kb-card2'>보유 코인이 없어요</div>"}</div></div>${pagerHtml(d.holdings.length, cxPage)}`;
   const can = p.upd.length || p.add.length;
   $("cxApply").hidden = !d.holdings.length; $("cxApply").disabled = !can; $("cxApply").textContent = can ? "관심종목에 반영" : "반영할 것 없음";
 }
@@ -2784,7 +2812,10 @@ async function openCxDet(i) {
   }
 }
 const closeCxDet = () => { $("cxDet").hidden = true; };
-$("cxBody").addEventListener("click", e => { const it = e.target.closest(".kb-it[data-i]"); if (it) openCxDet(Number(it.dataset.i)); });
+$("cxBody").addEventListener("click", e => {
+  const it = e.target.closest(".kb-it[data-i]"), p = e.target.closest(".pg-row button");
+  if (it) openCxDet(Number(it.dataset.i)); else if (p) { cxPage = Number(p.dataset.p); renderCx(); }
+});
 $("cxDetOk").addEventListener("click", closeCxDet);
 $("cxDet").addEventListener("click", e => { if (e.target === $("cxDet")) closeCxDet(); });
 $("cxDetPrice").addEventListener("click", () => {
