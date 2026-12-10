@@ -651,7 +651,7 @@
   #kbModal .kb-body, #cxModal .kb-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .kb-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .kb-fix { flex: none; }
-  .kb-scroll.tall { min-height: 470px; }   /* 마지막 페이지가 짧아도 창 높이가 출렁이지 않게 */
+  .kb-scroll.tall { flex: 1 1 470px; }   /* 마지막 페이지가 짧아도 창 높이가 출렁이지 않게(기본 크기만 고정, 화면이 모자라면 줄어들어 스크롤) */
   #kbModal .kb-hero, #cxModal .kb-hero { padding: 8px 12px; }
   #kbModal .kb-stats, #cxModal .kb-stats { margin-top: 8px; padding-top: 8px; }
   #kbModal .kb-sortbar, #cxModal .kb-sortbar { margin: 8px 2px 0; padding-bottom: 6px; }
@@ -664,7 +664,16 @@
   .kb-tabs2 button { padding: 6px 14px; font-size: 13px; font-weight: 600; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
   .kb-tabs2 button.on { color: var(--gold); border-color: var(--gold); background: rgba(240, 190, 80, .1); font-weight: 700; }
   .kb-tabs2 button small { margin-left: 3px; opacity: .7; }
-  #kbModal .kb-acc-h { margin: 6px 2px 0; }
+  .kb-acc { margin: 6px 2px 0; border-bottom: 2px solid var(--gold); color: var(--text); }
+  .kb-acc-top { display: flex; align-items: center; gap: 8px; width: 100%; padding: 4px 0 6px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+  .kb-acc-top > b { font-size: 15px; }
+  .kb-acc-top > span { margin-left: auto; font-size: 14px; font-weight: 700; }
+  .kb-acc-top > span i { margin-left: 6px; font-style: normal; font-size: 13px; } .kb-acc-top i.up { color: var(--up); } .kb-acc-top i.down { color: var(--down); }
+  .kb-acc-top em { font-style: normal; font-size: 12px; color: var(--dim); }
+  .kb-acc-grid { display: none; grid-template-columns: 1fr 1fr; gap: 4px 18px; padding: 2px 2px 8px; font-size: 12.5px; }
+  .kb-acc.open .kb-acc-grid { display: grid; }
+  .kb-acc-grid div { display: flex; justify-content: space-between; gap: 8px; } .kb-acc-grid span { color: var(--dim); }
+  .kb-acc-grid b { font-weight: 700; color: var(--text); } .kb-acc-grid b.up { color: var(--up); } .kb-acc-grid b.down { color: var(--down); }
   .pg-row { flex: none; display: flex; gap: 6px; justify-content: center; margin: 4px 0 0; }
   #kbModal .hold-actions, #cxModal .hold-actions { margin-top: 6px; }
   .pg-row button { padding: 5px 14px; font-size: 12.5px; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
@@ -2505,7 +2514,7 @@ $("holdModal").addEventListener("click", e => { if (e.target === $("holdModal"))
 $("holdModal").addEventListener("keydown", e => { if (e.key === "Enter") saveHold(); else if (e.key === "Escape") closeHold(); });
 
 // ---------- KB증권 계좌 불러오기 (읽기 전용: 총자산·보유종목 수량·평단) ----------
-let kbData = null, kbRows = [], kbTab = 0, kbPage = 0;
+let kbData = null, kbRows = [], kbTab = 0, kbPage = 0, kbAccOpen = false;
 const KB_PER = 10;   // 한 페이지에 보이는 종목 수
 function pagerHtml(n, page) {   // 1~10 / 11~20 … 페이지 칩 (한 페이지뿐이면 없음)
   const pages = Math.ceil(n / KB_PER);
@@ -2565,10 +2574,12 @@ function renderKb() {
   const accName = multi ? d.accounts[kbTab].name : "";
   const tabs = multi ? `<div class="kb-tabs2" id="kbTabs">${d.accounts.map((a, i) => `<button type="button" data-t="${i}"${i === kbTab ? ' class="on"' : ""}>${esc(a.name)}<small>${a.holdings.length}</small></button>`).join("")}</div>` : "";
   const a0 = multi ? d.accounts[kbTab] : null;
-  const accH = multi ? `<div class="kb-acc-h"><b>${esc(a0.name)}</b><span class="num">${won(a0.total)} · <i class="${pnlCls(a0.pnl)}">${signed(a0.pnl, fmtKrw)}원 (${pct(a0.rate)})</i></span></div>` : "";
+  const kv = (k, v, c) => `<div><span>${k}</span><b${c ? ` class="${c}"` : ""}>${v}</b></div>`;
+  const accH = multi ? `<div class="kb-acc${kbAccOpen ? " open" : ""}" id="kbAcc"><button type="button" class="kb-acc-top"><b>${esc(a0.name)}</b><span class="num">${fmtKrw(a0.total)}<i class="${pnlCls(a0.pnl)}">${pct(a0.rate)}</i></span><em>${kbAccOpen ? "▴" : "▾"}</em></button>`
+    + `<div class="kb-acc-grid num">${kv("총평가손익", signed(a0.pnl, fmtKrw), pnlCls(a0.pnl))}${kv("총평가금액", fmtKrw(a0.stock_val))}${kv("D+2예수금", fmtKrw(a0.cash_d2))}${kv("총매입금액", fmtKrw(a0.cost))}</div></div>` : "";
   const list = `<div class="kb-cards">${all.slice(kbPage * KB_PER, (kbPage + 1) * KB_PER).map(h => card(h, multi ? null : p.info.get(h.code), accName)).join("") || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>`;
   const sortBar = `<div class="kb-sortbar"><button type="button" id="kbSortBtn" class="kb-sortbtn">${KB_SORTS.find(o => o[0] === kbSort.key)[1]} <span>${kbSort.dir === "desc" ? "▾" : "▴"}</span></button><span class="num">보유 ${d.holdings.length}종목${multi ? "" : ` · ${p.same.length}개 동일`}</span></div>`;
-  $("kbBody").innerHTML = `<div class="kb-fix">${warn}${hero}${sortBar}${tabs}</div><div class="kb-scroll${all.length > KB_PER ? " tall" : ""}">${accH}${list}</div>${pagerHtml(all.length, kbPage)}`;
+  $("kbBody").innerHTML = `<div class="kb-fix">${warn}${hero}${sortBar}${tabs}${accH}</div><div class="kb-scroll${all.length > KB_PER ? " tall" : ""}">${list}</div>${pagerHtml(all.length, kbPage)}`;
   const can = p.upd.length || p.add.length;   // 반영할 게 없으면 버튼을 숨기지 않고 흐리게 보여줌
   $("kbApply").hidden = false; $("kbApply").disabled = !can; $("kbApply").textContent = can ? "관심종목에 반영" : "반영할 것 없음";
 }
@@ -2672,7 +2683,7 @@ const closeKbSort = () => { $("kbSortSheet").hidden = true; };
 $("kbBody").addEventListener("click", e => { if (e.target.closest("#kbSortBtn")) openKbSort(); });
 $("kbBody").addEventListener("click", e => {
   const t = e.target.closest("#kbTabs button"), p = e.target.closest(".pg-row button");
-  if (t) { kbTab = Number(t.dataset.t); kbPage = 0; renderKb(); } else if (p) { kbPage = Number(p.dataset.p); renderKb(); }
+  if (e.target.closest(".kb-acc-top")) { kbAccOpen = !kbAccOpen; renderKb(); } else if (t) { kbTab = Number(t.dataset.t); kbPage = 0; renderKb(); } else if (p) { kbPage = Number(p.dataset.p); renderKb(); }
 });
 $("kbSortCancel").addEventListener("click", closeKbSort);
 $("kbSortSheet").addEventListener("click", e => {
