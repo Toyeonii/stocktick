@@ -2996,6 +2996,61 @@ async function prefetchAssets() {
 setTimeout(prefetchAssets, 6000);
 $("allRefresh").addEventListener("click", () => openAll());
 $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
+
+/* 팝업 창을 아래로 쓸어 내리면 닫기 (아이폰 시트처럼). 창 안 목록이 맨 위일 때, 세로로 확실히 내릴 때만 */
+(function () {
+  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel" };
+  Object.keys(CLOSERS).forEach(id => {
+    const modal = $(id), card = modal && modal.querySelector(".hold-card");
+    if (!card) return;
+    let sx = 0, sy = 0, dy = 0, t0 = 0, mode = 0;   // mode 0 대기, 1 내리는 중, -1 무시
+    const blocked = (el) => {   // 손가락이 닿은 곳 위쪽에 이미 스크롤된 칸이 있으면 닫기 아님
+      for (; el && el !== card; el = el.parentElement) {
+        if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return true;
+        const st = getComputedStyle(el);
+        if (/(auto|scroll)/.test(st.overflowY) && el.scrollHeight > el.clientHeight + 1 && el.scrollTop > 0) return true;
+        if (/(auto|scroll)/.test(st.overflowX) && el.scrollWidth > el.clientWidth + 1) return true;
+      }
+      return card.scrollTop > 0;
+    };
+    card.addEventListener("touchstart", (e) => {
+      if (e.touches.length !== 1 || card.dataset.dragClose === "busy") { mode = -1; return; }
+      sx = e.touches[0].clientX; sy = e.touches[0].clientY; dy = 0; t0 = Date.now();
+      mode = blocked(e.target) ? -1 : 0;
+    }, { passive: true });
+    card.addEventListener("touchmove", (e) => {
+      if (mode === -1) return;
+      const x = e.touches[0].clientX - sx, y = e.touches[0].clientY - sy;
+      if (mode === 0) {
+        if (Math.abs(x) < 6 && Math.abs(y) < 6) return;
+        if (y > 6 && y > Math.abs(x) * 1.8) { mode = 1; card.style.transition = "none"; } else { mode = -1; return; }
+      }
+      dy = Math.max(0, y);
+      card.style.transform = "translateY(" + dy + "px)";
+      card.style.opacity = String(Math.max(.35, 1 - dy / 420));
+      e.preventDefault();
+    }, { passive: false });
+    const end = () => {
+      if (mode !== 1) { mode = 0; return; }
+      mode = 0;
+      const fast = dy > 35 && dy / Math.max(1, Date.now() - t0) > 0.6;
+      card.style.transition = "transform .18s ease, opacity .18s ease";
+      if (dy > 110 || fast) {
+        card.dataset.dragClose = "busy";
+        card.style.transform = "translateY(" + (window.innerHeight) + "px)"; card.style.opacity = "0";
+        setTimeout(() => {
+          const b = $(CLOSERS[id]); if (b) b.click();
+          card.style.transition = ""; card.style.transform = ""; card.style.opacity = ""; delete card.dataset.dragClose;
+        }, 180);
+      } else {
+        card.style.transform = ""; card.style.opacity = "";
+        setTimeout(() => { card.style.transition = ""; }, 190);
+      }
+    };
+    card.addEventListener("touchend", end);
+    card.addEventListener("touchcancel", end);
+  });
+})();
 $("allModal").addEventListener("click", e => { if (e.target === $("allModal")) $("allModal").hidden = true; });
 $("cxClose").addEventListener("click", () => { $("cxModal").hidden = true; });
 $("cxModal").addEventListener("click", e => { if (e.target === $("cxModal")) $("cxModal").hidden = true; });
