@@ -680,6 +680,7 @@
   .pg-row button.on { color: var(--text); font-weight: 700; border-color: var(--dim); }
   .kb-more { margin-top: 6px; border-top: 1px solid var(--line); }
   .kb-more summary { padding: 10px 2px; font-size: 12px; color: var(--faint); cursor: pointer; }
+  .kb-q3 { display: grid; gap: 1px; margin-top: 2px; } .kb-q3 i { font-style: normal; display: inline-block; min-width: 84px; opacity: .7; }
   .as-tabs { margin: 0 40px 8px 0; }   /* 닫기(✕) 자리를 비움 */
   .as-tabs button { padding: 7px 0; }
   #kbModal h3, #cxModal h3, #allModal h3 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); }   /* 제목 대신 탭 바 (스크린리더용으로만 남김) */
@@ -2619,6 +2620,15 @@ function goAsset(k) {
   t.innerHTML = [["all", "전체 자산"], ["kb", "내 주식"], ["cx", "내 코인"]].map(([k, l]) => `<button type="button" data-k="${k}"${k === cur ? ' class="on" aria-selected="true"' : ""}>${l}</button>`).join("");
   t.addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.k !== cur) goAsset(b.dataset.k); });
   card.querySelector("h3").after(t);
+  // 좌우 쓸기로 탭 이동 (가로로 확실히 움직일 때만, 세로 스크롤은 그대로)
+  const order = ["all", "kb", "cx"]; let sx = 0, sy = 0;
+  card.addEventListener("touchstart", e => { sx = e.touches[0].clientX; sy = e.touches[0].clientY; }, { passive: true });
+  card.addEventListener("touchend", e => {
+    const dx = e.changedTouches[0].clientX - sx, dy = e.changedTouches[0].clientY - sy;
+    if (Math.abs(dx) < 60 || Math.abs(dx) < Math.abs(dy) * 2) return;
+    const n = order[order.indexOf(cur) + (dx < 0 ? 1 : -1)];
+    if (n) goAsset(n);
+  }, { passive: true });
 });
 document.querySelectorAll(".hold-card.kb-card").forEach(card => {   // 내 주식·내 자산·순위·내 코인 팝업: 우측 상단 닫기(✕)
   const x = document.createElement("button");
@@ -2936,7 +2946,7 @@ function renderAll(kb, cx) {
   const total = src.reduce((a, x) => a + x.total, 0), cost = src.reduce((a, x) => a + x.cost, 0), pnl = src.reduce((a, x) => a + x.pnl, 0);
   const hero = src.length ? `<div class="kb-hero num"><div class="kb-top"><span class="lb">전체 자산</span><span class="rt"><b>${won(total)}</b><span class="${pnlCls(pnl)}">${signed(pnl, fmtKrw)}원 (${cost > 0 ? pct(pnl / cost * 100) : "-"})</span></span></div>
     <div class="kb-stats"><div><span class="lb">매입금액</span><b>${fmtKrw(cost)}</b></div><div><span class="lb">평가손익</span><b class="${pnlCls(pnl)}">${signed(pnl, fmtKrw)}</b></div></div></div>` : "";
-  const rows = src.map(x => `<div class="kb-it num"><div class="kb-lt"><div class="kb-nm">${x.name}</div><div class="kb-q">${total > 0 ? (x.total / total * 100).toFixed(1) : "0.0"}% · 평가 ${fmtKrw(x.val)} · ${x.cashLb} ${fmtKrw(x.cash)}</div></div>
+  const rows = src.map(x => `<div class="kb-it num"><div class="kb-lt"><div class="kb-nm">${x.name}</div><div class="kb-q kb-q3"><div><i>비중</i>${total > 0 ? (x.total / total * 100).toFixed(1) : "0.0"}%</div><div><i>평가</i>${fmtKrw(x.val)}</div><div><i>${x.cashLb}</i>${fmtKrw(x.cash)}</div></div></div>
       <div class="kb-rt"><div class="kb-v">${won(x.total)}</div><div class="kb-r ${pnlCls(x.pnl)}">${x.cost > 0 ? pct(x.pnl / x.cost * 100) : "-"}</div></div></div>`).join("");
   const warn = errs.length ? `<div class="kb-warn">${errs.join("<br>")}<br>조회에 실패한 쪽은 합계에서 빠져 있어요.</div>` : "";
   $("allBody").innerHTML = (hero + (rows ? `<div class="kb-cards">${rows}</div>` : "") + warn) || `<div class="err">불러온 자산이 없어요</div>`;
