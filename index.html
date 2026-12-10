@@ -2934,6 +2934,8 @@ async function openAll(keep) {
   const get = async url => { const r = await fetch(url), d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`); return d; };
   const [kb, cx] = await Promise.allSettled([get("/api/kb-balance?force=1"), get("/api/upbit-balance?force=1")]);
   allCache = [kb, cx];
+  if (kb.status === "fulfilled") kbData = kb.value;   // 내 주식·내 코인 탭도 처음부터 바로 보이게 같은 값을 넣어 둠
+  if (cx.status === "fulfilled") cxData = cx.value;
   if (!$("allModal").hidden) renderAll(kb, cx);
   loadAssetTrend(kb, cx);
 }
