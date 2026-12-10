@@ -2369,7 +2369,7 @@ const fmtKrw = n => Math.round(Math.abs(n)).toLocaleString("en-US");
 function candleSvg(d) {
   const W = 84, H = 26, T = 15, y0 = (H - T) / 2, mid = W / 2, half = mid - 3, base = d.price - d.change;   // 세로는 CSS 높이(26px)와 1:1
   if (!(base > 0)) return "";
-  const R = d.code && d.code.startsWith("US.") ? 0.10 : d.code && d.code.startsWith("CR.") ? 0.20 : 0.30;   // 막대 끝 눈금: 미국 ±10%, 코인 ±20%, 국내 ±30%(상·하한가)
+  const R = d.code && d.code.startsWith("US.") ? 0.20 : d.code && d.code.startsWith("CR.") ? 0.20 : 0.30;   // 막대 끝 눈금: 미국·코인 ±20%(미국은 상·하한가가 없어 ±10%는 상한가처럼 보였음), 국내 ±30%(상·하한가)
   const X = v => Math.max(2, Math.min(W - 2, mid + ((v / base - 1) / R) * half)).toFixed(1);
   const col = d.change > 0 ? "var(--up)" : d.change < 0 ? "var(--down)" : "var(--dim)";
   let s = `<svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><rect x="0" y="${y0}" width="${W}" height="${T}" style="fill:rgba(140,150,175,.24)"/>`;   // 회색 바탕 막대
