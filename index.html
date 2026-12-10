@@ -2575,7 +2575,7 @@ function renderKb() {
   const tabs = multi ? `<div class="kb-tabs2" id="kbTabs">${d.accounts.map((a, i) => `<button type="button" data-t="${i}"${i === kbTab ? ' class="on"' : ""}>${esc(a.name)}<small>${a.holdings.length}</small></button>`).join("")}</div>` : "";
   const a0 = multi ? d.accounts[kbTab] : null;
   const kv = (k, v, c) => `<div><span>${k}</span><b${c ? ` class="${c}"` : ""}>${v}</b></div>`;
-  const accH = multi ? `<div class="kb-acc${kbAccOpen ? " open" : ""}" id="kbAcc"><button type="button" class="kb-acc-top"><b>${esc(a0.name)}</b><span class="num">${fmtKrw(a0.total)}<i class="${pnlCls(a0.pnl)}">${pct(a0.rate)}</i></span><em>${kbAccOpen ? "▴" : "▾"}</em></button>`
+  const accH = multi ? `<div class="kb-acc${kbAccOpen ? " open" : ""}" id="kbAcc"><button type="button" class="kb-acc-top"><b>추정자산</b><span class="num">${fmtKrw(a0.total)}<i class="${pnlCls(a0.pnl)}">${pct(a0.rate)}</i></span><em>${kbAccOpen ? "▴" : "▾"}</em></button>`
     + `<div class="kb-acc-grid num">${kv("총평가손익", signed(a0.pnl, fmtKrw), pnlCls(a0.pnl))}${kv("총평가금액", fmtKrw(a0.stock_val))}${kv("D+2예수금", fmtKrw(a0.cash_d2))}${kv("총매입금액", fmtKrw(a0.cost))}</div></div>` : "";
   const list = `<div class="kb-cards">${all.slice(kbPage * KB_PER, (kbPage + 1) * KB_PER).map(h => card(h, multi ? null : p.info.get(h.code), accName)).join("") || "<div class='kb-card2'>보유 종목이 없어요</div>"}</div>`;
   const sortBar = `<div class="kb-sortbar"><button type="button" id="kbSortBtn" class="kb-sortbtn">${KB_SORTS.find(o => o[0] === kbSort.key)[1]} <span>${kbSort.dir === "desc" ? "▾" : "▴"}</span></button><span class="num">보유 ${d.holdings.length}종목${multi ? "" : ` · ${p.same.length}개 동일`}</span></div>`;
