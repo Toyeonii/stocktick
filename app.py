@@ -1422,6 +1422,24 @@ def kis_raw_debug():
         return jsonify({"error": f"{type(e).__name__}: {e}"}), 502
 
 
+@app.route("/api/futures-debug")
+def futures_debug():
+    """[확인용] 나스닥100 선물(NQ)이 KIS 해외선물 현재가(HHDFC55010000)로 조회되는지 확인. ?code=NQZ26,NQH27 로 후보 직접 지정
+    조회 전용. 계좌·시세 신청이 없으면 rt_cd가 0이 아니고 msg1에 사유가 나옴"""
+    codes = [c.strip().upper() for c in request.args.get("code", "NQZ26,NQH27,NQM27").split(",") if c.strip()][:6]
+    out = {}
+    for code in codes:
+        if not re.fullmatch(r"[A-Z0-9]{2,10}", code):
+            out[code] = {"error": "코드 형식이 올바르지 않아요"}
+            continue
+        try:
+            status, body = kis_client._kis_get("HHDFC55010000", "/uapi/overseas-futureoption/v1/quotations/inquire-price", {"SRS_CD": code})
+            out[code] = {"http": status, "rt_cd": body.get("rt_cd"), "msg_cd": body.get("msg_cd"), "msg1": body.get("msg1"), "output1": body.get("output1")}
+        except Exception as e:
+            out[code] = {"error": f"{type(e).__name__}: {e}"}
+    return jsonify(out)
+
+
 @app.route("/api/vix-debug")
 def vix_debug():
     """[확인용] VIX 후보 코드(?code=로 직접 지정 가능)를 해외지수 기간별시세로 조회해 응답 확인"""
