@@ -591,7 +591,8 @@
   .rk-kind button { font-size: 13px; }
   .sc-box { margin-top: 2px; } .sc-box .rk-mkt { margin-bottom: 8px; }
   .sc-lb { margin: 2px 2px 5px; font-size: 11.5px; font-weight: 700; color: var(--faint); }
-  .sc-desc { margin: 7px 2px 10px; padding: 8px 10px; font-size: 12px; line-height: 1.5; color: var(--dim); background: var(--raised); border-radius: 10px; }
+  .sc-pre-btn { display: block; width: 100%; margin: 0 0 8px; padding: 8px 12px; text-align: left; font-size: 13px; font-weight: 600; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; } .sc-pre-btn.on { color: var(--gold); border-color: var(--gold); }
+  .sc-desc { margin: 0 2px 8px; padding: 8px 10px; font-size: 12px; line-height: 1.5; color: var(--dim); background: var(--raised); border-radius: 10px; }
   .sc-box .rk-mkt { margin-bottom: 8px; }
   .sc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
   .sc-grid label { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--dim); }
@@ -2986,7 +2987,7 @@ function loadScreen() {
   $("rkMkt").hidden = true; $("rkTheme").hidden = true; $("rkPager").hidden = true;
   const box = $("rkScreen"); box.hidden = false;
   if (!box.firstChild) {
-    box.innerHTML = `<div class="sc-lb">빠른 선택</div><div class="rk-mkt" id="scPre" role="group" aria-label="빠른 선택">${SC_PRESETS.map(([k, l]) => `<button type="button" data-p="${k}">${l}</button>`).join("")}<button type="button" data-p="">초기화</button></div><div class="sc-desc" id="scDesc" hidden></div>`
+    box.innerHTML = `<button type="button" class="sc-pre-btn" id="scPreBtn" aria-expanded="false"></button><div class="rk-mkt" id="scPre" role="group" aria-label="빠른 선택" hidden>${SC_PRESETS.map(([k, l]) => `<button type="button" data-p="${k}">${l}</button>`).join("")}<button type="button" data-p="">초기화</button></div>`
       + `<div class="sc-lb">검색 범위</div><div class="rk-mkt" id="scUni" role="group" aria-label="검색 범위">${SC_UNI.map(([k, l]) => `<button type="button" data-u="${k}">${l}</button>`).join("")}</div>`
       + `<div class="sc-grid">${SC_COND.map(([k, l]) => `<label>${l}<input id="sc_${k}" type="text" inputmode="decimal" autocomplete="off"></label>`).join("")}</div>`
       + `<button type="button" class="sc-go" id="scGo">검색</button>`;
@@ -2997,8 +2998,9 @@ function loadScreen() {
       const b = e.target.closest("button"); if (!b) return;
       const p = SC_PRESETS.find(x => x[0] === b.dataset.p);
       SC_COND.forEach(([k]) => { $("sc_" + k).value = p && p[2][k] !== undefined ? p[2][k] : ""; });
-      sc.pre = p ? p[0] : ""; markPre(); if (p) runScreen();
+      sc.pre = p ? p[0] : ""; markPre(); $("scPre").hidden = true; $("scPreBtn").setAttribute("aria-expanded", "false"); markPre(); if (p) runScreen();   // 고르면 접음
     });
+    $("scPreBtn").addEventListener("click", () => { const o = $("scPre").hidden; $("scPre").hidden = !o; $("scPreBtn").setAttribute("aria-expanded", String(o)); markPre(); });
     box.addEventListener("input", e => { if (e.target.tagName === "INPUT") { sc.pre = ""; markPre(); } });   // 직접 고치면 프리셋 표시는 해제
     box.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.tagName === "INPUT") runScreen(); });
   }
@@ -3007,8 +3009,10 @@ function loadScreen() {
 }
 function markPre() {
   $("scPre").querySelectorAll("button").forEach(b => b.classList.toggle("on", !!sc.pre && b.dataset.p === sc.pre));
-  const p = SC_PRESETS.find(x => x[0] === sc.pre), d = $("scDesc");
-  d.hidden = !p; d.textContent = p ? p[3] : "";
+  const p = SC_PRESETS.find(x => x[0] === sc.pre);
+  $("scPreBtn").textContent = `빠른 선택${p ? " · " + p[1] : ""} ${$("scPre").hidden ? "▾" : "▴"}`;
+  $("scPreBtn").classList.toggle("on", !!p);
+  const d = $("rkBody").querySelector(".sc-desc"); if (d) { if (p) d.textContent = p[3]; else d.remove(); }   // 설명은 결과 위에(고정 공간 안 차지)
 }
 function markUni() { $("scUni").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.u === sc.uni)); }
 async function scCodes(uni) {
@@ -3094,7 +3098,8 @@ async function runScreen() {
 function renderScreen(rows, note) {
   rankRows = rows;
   const have = new Set(watchlist.map(w => w.code));
-  $("rkBody").innerHTML = `<div class="rk-avg"><span>${esc(note)}</span></div>` + (rows.length ? `<div class="rk-list">` + rows.map((x, i) => {
+  const pp = SC_PRESETS.find(x => x[0] === sc.pre);
+  $("rkBody").innerHTML = (pp ? `<div class="sc-desc">${esc(pp[3])}</div>` : "") + `<div class="rk-avg"><span>${esc(note)}</span></div>` + (rows.length ? `<div class="rk-list">` + rows.map((x, i) => {
     const has = typeof x.price === "number";
     return `<div class="rk-row"><span class="rk-no">${i + 1}</span><span class="rk-nm">${esc(x.name)}<small>${esc(x.code + (x.tags.length ? " · " + x.tags.join(" · ") : ""))}</small></span>`
       + `<span class="rk-px num">${has ? fmtNum(x.price) : "-"}<small class="${has ? dirOf(x.rate || 0) : ""}">${has ? fmtRate(x.rate || 0) : ""}</small></span>`
