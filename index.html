@@ -2900,12 +2900,12 @@ async function loadRank() {
 }
 let rankReq = 0, rankRows = [], themeList = null;
 // 테마별 대표종목(themes.json, 종목 분류용): 종목 목록은 서버 파일에서, 시세는 /api/quotes로 한 번에 받아 순위와 같은 모양으로 보여줌
-async function loadTheme() {
+async function loadTheme(quiet) {
   const body = $("rkBody"), chips = $("rkTheme");
   $("rkKind").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === rk.kind));
   $("rkMkt").hidden = true; chips.hidden = false; $("rkPager").hidden = true;
   const mine = ++rankReq;
-  body.textContent = "불러오는 중…";
+  if (!quiet) body.textContent = "불러오는 중…";   // 자동 갱신(quiet)일 땐 목록을 비우지 않고 값만 바꿈
   try {
     if (!themeList) {
       const r = await fetch("/api/themes"), d = await r.json().catch(() => ({}));
@@ -2922,8 +2922,9 @@ async function loadTheme() {
     const by = Object.fromEntries(q.map(x => [x.code, x]));
     const rows = th.stocks.map(s => { const x = by[s.code] || {}; return { code: s.code, name: s.name, market: s.market, price: x.price, rate: x.rate, volume: x.volume, amount: x.amount }; });
     renderTheme(rows);
-  } catch (e) { if (mine === rankReq) body.innerHTML = `<span class="err">${esc(e.message || "불러오지 못했어요.")}</span>`; }
+  } catch (e) { if (mine === rankReq && !quiet) body.innerHTML = `<span class="err">${esc(e.message || "불러오지 못했어요.")}</span>`; }
 }
+setInterval(() => { if (!$("rankModal").hidden && rk.kind === "theme" && !document.hidden) loadTheme(true); }, 10000);   // 테마 창을 열어 둔 동안 10초마다 시세 갱신
 function renderTheme(rows) {
   rankRows = rows;
   const have = new Set(watchlist.map(w => w.code)), got = rows.filter(x => typeof x.rate === "number");
