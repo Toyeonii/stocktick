@@ -2284,6 +2284,7 @@ $("list").addEventListener("keydown", e => {
 function staleTag(q) {
   const now = getKST(), wk = isTradeDay(now), min = now.getHours() * 60 + now.getMinutes();
   const tag = (text, why) => `<span class="tag-close" title="${why}">${text}</span>`;
+  if (wk && min >= 540 && min < 920 && q && q.subbed) return tag("체결 없음", "실시간 구독은 정상이고 아직 체결이 없어요. 거래가 드문 종목이라 체결이 생기면 실시간 값으로 바뀌어요 (지금 가격은 5초마다 조회한 값)");
   if (wk && min >= 540 && min < 920) return tag("지연", "실시간 체결이 아직 서버에 오지 않아서 5초마다 조회한 값이에요. 서버를 막 켰거나, 체결이 드문 종목이거나, 실시간 구독 한도(약 40개)를 넘은 종목일 때 이렇게 보여요");
   if (wk && min >= 920 && min < 930) return tag("동시호가", "장 마감 동시호가(15:20~15:30)에는 체결이 없어요. 마지막 체결가예요");
   if (wk && min >= 930 && min < 960) return tag("종가", "정규장 종가예요. KRX는 16:00 애프터마켓 전까지 새 가격이 생기지 않아요 (15:40~16:00 시간외 종가는 이 종가로만 거래)");

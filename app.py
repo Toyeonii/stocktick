@@ -415,7 +415,8 @@ def quotes():
         name = next((s["name"] for s in STOCK_LIST if s["code"] == code), None)
         q = ticks.get(code) or rest.get(code)
         if q:
-            out.append({**q, "name": name, "noAfter": code in NO_AFTER})
+            out.append({**q, "name": name, "noAfter": code in NO_AFTER,
+                        "subbed": code not in ticks and code in getattr(kis_client, "_subscribed_codes", ())})   # 실시간 구독은 됐는데 오늘 체결이 아직 없는 종목
             continue
         out.append({
             "code": code, "name": name, "price": None, "change": None,
