@@ -590,6 +590,9 @@
   .rk-mkt button[hidden] { display: none; } .rk-mkt[hidden] { display: none; }
   .rk-kind button { font-size: 13px; }
   .sc-box { margin-top: 2px; } .sc-box .rk-mkt { margin-bottom: 8px; }
+  .sc-lb { margin: 2px 2px 5px; font-size: 11.5px; font-weight: 700; color: var(--faint); }
+  .sc-desc { margin: 7px 2px 10px; padding: 8px 10px; font-size: 12px; line-height: 1.5; color: var(--dim); background: var(--raised); border-radius: 10px; }
+  .sc-box .rk-mkt { margin-bottom: 8px; }
   .sc-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px 12px; }
   .sc-grid label { display: flex; align-items: center; justify-content: space-between; gap: 6px; font-size: 12px; color: var(--dim); }
   .sc-grid input { width: 62px; padding: 5px 6px; text-align: right; font-size: 13px; color: var(--text); background: var(--raised); border: 1px solid var(--line); border-radius: 8px; }
@@ -2966,24 +2969,46 @@ function renderTheme(rows) {
 }
 // 조건 검색(스크리너): 범위 안의 종목을 시세(/api/quotes)·종목 정보(/api/info)·투자자 매매동향(/api/investor)으로 걸러 나열만 함 (추천 아님)
 const SC_COND = [["per", "PER ≤"], ["pbr", "PBR ≤"], ["cap", "시총 ≥(억)"], ["pos", "52주 위치 ≤(%)"], ["rate", "등락률 ≥(%)"], ["frgn", "외국인 연속매수(일)"], ["inst", "기관 연속매수(일)"]];
+const SC_PRESETS = [   // 초보자용 묶음: 누르면 조건 칸이 채워지고 바로 검색. 설명은 "그런 종목"이라는 뜻만 풀어 줌 (싸다·사라는 뜻이 아님)
+  ["value", "저평가", { per: 10, pbr: 1 }, "PER 10 이하·PBR 1 이하: 번 돈(PER)이나 순자산(PBR)에 비해 주가가 낮은 편이에요. 업종마다 기준이 달라서 '싸다'는 뜻은 아니에요."],
+  ["low", "52주 저점권", { pos: 20 }, "최근 1년 가격 범위에서 아래쪽 20% 안에 있는 종목이에요. 싼 데는 이유가 있을 수 있어요."],
+  ["frgn", "외국인 매수", { frgn: 3 }, "외국인이 3거래일 연속 순매수(산 양이 판 양보다 많음)한 종목이에요."],
+  ["inst", "기관 매수", { inst: 3 }, "기관이 3거래일 연속 순매수한 종목이에요."],
+  ["hot", "오늘 강세", { rate: 3 }, "오늘 3% 이상 오른 종목이에요."],
+  ["big", "대형주", { cap: 100000 }, "시가총액 10조 원 이상인 큰 회사예요."],
+  ["mid", "중대형 가치", { per: 15, pbr: 1.5, cap: 10000 }, "시가총액 1조 원 이상이면서 PER 15 이하, PBR 1.5 이하인 종목이에요."],
+];
 const SC_UNI = [["watch", "관심종목"], ["theme", "테마 전체"], ["amount", "거래대금 상위"], ["hold", "내 주식"]];
-let sc = { uni: "watch", cond: {}, last: null }, scReq = 0, scInfo = {}, scInv = {};
+let sc = { uni: "watch", cond: {}, pre: "", last: null }, scReq = 0, scInfo = {}, scInv = {};
 try { Object.assign(sc, JSON.parse(localStorage.getItem("stocktick_screen") || "{}"), { last: null }); } catch (e) { /* 저장값 없음 */ }
 function loadScreen() {
   $("rkKind").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === "screen"));
   $("rkMkt").hidden = true; $("rkTheme").hidden = true; $("rkPager").hidden = true;
   const box = $("rkScreen"); box.hidden = false;
   if (!box.firstChild) {
-    box.innerHTML = `<div class="rk-mkt" id="scUni" role="group" aria-label="검색 범위">${SC_UNI.map(([k, l]) => `<button type="button" data-u="${k}">${l}</button>`).join("")}</div>`
+    box.innerHTML = `<div class="sc-lb">빠른 선택</div><div class="rk-mkt" id="scPre" role="group" aria-label="빠른 선택">${SC_PRESETS.map(([k, l]) => `<button type="button" data-p="${k}">${l}</button>`).join("")}<button type="button" data-p="">초기화</button></div><div class="sc-desc" id="scDesc" hidden></div>`
+      + `<div class="sc-lb">검색 범위</div><div class="rk-mkt" id="scUni" role="group" aria-label="검색 범위">${SC_UNI.map(([k, l]) => `<button type="button" data-u="${k}">${l}</button>`).join("")}</div>`
       + `<div class="sc-grid">${SC_COND.map(([k, l]) => `<label>${l}<input id="sc_${k}" type="text" inputmode="decimal" autocomplete="off"></label>`).join("")}</div>`
       + `<button type="button" class="sc-go" id="scGo">검색</button>`;
     SC_COND.forEach(([k]) => { $("sc_" + k).value = sc.cond[k] ?? ""; });
     $("scUni").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; sc.uni = b.dataset.u; markUni(); });
     $("scGo").addEventListener("click", runScreen);
+    $("scPre").addEventListener("click", e => {   // 프리셋: 조건 칸을 그 값으로 바꾸고 바로 검색
+      const b = e.target.closest("button"); if (!b) return;
+      const p = SC_PRESETS.find(x => x[0] === b.dataset.p);
+      SC_COND.forEach(([k]) => { $("sc_" + k).value = p && p[2][k] !== undefined ? p[2][k] : ""; });
+      sc.pre = p ? p[0] : ""; markPre(); if (p) runScreen();
+    });
+    box.addEventListener("input", e => { if (e.target.tagName === "INPUT") { sc.pre = ""; markPre(); } });   // 직접 고치면 프리셋 표시는 해제
     box.addEventListener("keydown", e => { if (e.key === "Enter" && e.target.tagName === "INPUT") runScreen(); });
   }
-  markUni();
+  markUni(); markPre();
   if (sc.last) renderScreen(sc.last.rows, sc.last.note); else $("rkBody").innerHTML = `<div class="sc-hint">범위를 고르고 조건을 넣은 뒤 검색을 누르세요. 비워 둔 조건은 무시해요. 조건에 맞는 종목을 나열할 뿐 추천이 아니에요.<br>PER·PBR·52주는 한국투자증권 값, 연속매수는 최근 거래일부터 이어서 센 일수예요.</div>`;
+}
+function markPre() {
+  $("scPre").querySelectorAll("button").forEach(b => b.classList.toggle("on", !!sc.pre && b.dataset.p === sc.pre));
+  const p = SC_PRESETS.find(x => x[0] === sc.pre), d = $("scDesc");
+  d.hidden = !p; d.textContent = p ? p[3] : "";
 }
 function markUni() { $("scUni").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.u === sc.uni)); }
 async function scCodes(uni) {
@@ -3001,7 +3026,7 @@ async function runScreen() {
   const mine = ++scReq, body = $("rkBody"), go = $("scGo"), cond = {};
   SC_COND.forEach(([k]) => { const v = parseFloat(String($("sc_" + k).value).replace(/,/g, "")); if (Number.isFinite(v)) cond[k] = v; });
   sc.cond = Object.fromEntries(SC_COND.map(([k]) => [k, $("sc_" + k).value]));
-  try { localStorage.setItem("stocktick_screen", JSON.stringify({ uni: sc.uni, cond: sc.cond })); } catch (e) { /* 저장 못 해도 동작 */ }
+  try { localStorage.setItem("stocktick_screen", JSON.stringify({ uni: sc.uni, cond: sc.cond, pre: sc.pre })); } catch (e) { /* 저장 못 해도 동작 */ }
   const alive = () => mine === scReq && !$("rankModal").hidden && rk.kind === "screen";
   go.disabled = true;
   try {
