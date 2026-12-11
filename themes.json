@@ -336,6 +336,62 @@
      "market": "KOSPI"
     }
    ]
+  },
+  {
+   "id": "security",
+   "name": "보안",
+   "stocks": [
+    {
+     "code": "053800",
+     "name": "안랩",
+     "market": "KOSDAQ"
+    },
+    {
+     "code": "430690",
+     "name": "한싹",
+     "market": "KOSDAQ"
+    },
+    {
+     "code": "150900",
+     "name": "파수AI",
+     "market": "KOSDAQ"
+    },
+    {
+     "code": "042510",
+     "name": "라온시큐어",
+     "market": "KOSDAQ"
+    },
+    {
+     "code": "067920",
+     "name": "이글루",
+     "market": "KOSDAQ"
+    },
+    {
+     "code": "263860",
+     "name": "지니언스",
+     "market": "KOSDAQ"
+    },
+    {
+     "code": "136540",
+     "name": "윈스테크넷",
+     "market": "KOSDAQ"
+    },
+    {
+     "code": "203650",
+     "name": "드림시큐리티",
+     "market": "KOSDAQ"
+    },
+    {
+     "code": "192250",
+     "name": "케이사인",
+     "market": "KOSDAQ"
+    },
+    {
+     "code": "411080",
+     "name": "샌즈랩",
+     "market": "KOSDAQ"
+    }
+   ]
   }
  ]
 }
