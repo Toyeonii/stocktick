@@ -1390,6 +1390,18 @@ def sectors():
         return jsonify({"error": f"업종 조회 실패: {e}"}), 502
 
 
+@app.route("/api/themes")
+def themes():
+    """테마별 대표종목(종목 분류용): themes.json을 그대로 내려줌. 시세는 화면이 /api/quotes로 따로 받음"""
+    try:
+        with open(res_path("themes.json"), encoding="utf-8") as f:
+            data = json.load(f)
+    except Exception as e:
+        print(f"[테마] themes.json 읽기 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": "테마 목록(themes.json)을 읽지 못했어요."}), 500
+    return jsonify({"themes": data.get("themes", [])})
+
+
 @app.route("/api/kis-raw-debug")
 def kis_raw_debug():
     """[확인용] KIS 조회 API 원본 응답: ?tr=FHPST04830000&path=/uapi/domestic-stock/v1/quotations/daily-short-sale&p=KEY=값,KEY=값

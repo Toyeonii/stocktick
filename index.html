@@ -587,7 +587,8 @@
   .rk-mkt { display: flex; gap: 6px; flex-wrap: wrap; }
   .rk-mkt button { padding: 5px 13px; font-size: 12.5px; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
   .rk-mkt button.on { color: var(--gold); border-color: var(--gold); background: rgba(240, 190, 80, .1); font-weight: 700; }
-  .rk-mkt button[hidden] { display: none; }
+  .rk-mkt button[hidden] { display: none; } .rk-mkt[hidden] { display: none; }
+  .rk-avg { display: flex; justify-content: space-between; align-items: baseline; padding: 4px 2px 8px; font-size: 13px; color: var(--dim); } .rk-avg b { font-size: 16px; }
   .rk-pager { display: flex; gap: 6px; justify-content: center; margin: 10px 0 2px; }
   .rk-pager[hidden] { display: none; }
   .rk-pager button { padding: 5px 14px; font-size: 12.5px; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
@@ -1366,8 +1367,9 @@
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="rkTitle">
     <h3 id="rkTitle">시장 순위 · 업종</h3>
     <div class="rk-tabs">
-      <div class="rk-kind" id="rkKind" role="group" aria-label="순위 종류"><button data-k="up" class="on">상승률</button><button data-k="down">하락률</button><button data-k="amount">거래대금</button><button data-k="sector">업종</button></div>
+      <div class="rk-kind" id="rkKind" role="group" aria-label="순위 종류"><button data-k="up" class="on">상승률</button><button data-k="down">하락률</button><button data-k="amount">거래대금</button><button data-k="sector">업종</button><button data-k="theme">테마</button></div>
       <div class="rk-mkt" id="rkMkt" role="group" aria-label="시장"><button data-m="all" class="on">전체</button><button data-m="kospi">코스피</button><button data-m="kosdaq">코스닥</button><button data-m="coin">코인</button></div>
+      <div class="rk-mkt" id="rkTheme" role="group" aria-label="테마" hidden></div>
     </div>
     <div id="rkBody" class="kb-body">불러오는 중…</div>
     <div class="rk-pager" id="rkPager" hidden></div>
@@ -2874,10 +2876,12 @@ $("cxDetPrice").addEventListener("click", () => {
 // ---------- 전체 자산 (KB증권 주식 + 업비트 코인 합산, 읽기 전용) ----------
 // 한국투자증권 펀드·주식계좌는 조회하지 않아 빠져 있음. 한쪽이 실패하거나 키가 없으면 나머지만 합산하고 안내
 // ---------- 시장 순위 · 업종 (한국투자증권 순위·업종 시세) ----------
-let rk = { kind: "up", market: "all", page: 0 };
+let rk = { kind: "up", market: "all", page: 0, theme: "" };
 const RK_PER = 10;   // 한 페이지에 보이는 종목 수 (폰에서 스크롤 없이 한 화면에 들어오는 수)
 async function openRank() { $("rankModal").hidden = false; loadRank(); }
 async function loadRank() {
+  if (rk.kind === "theme") return loadTheme();
+  $("rkMkt").hidden = false; $("rkTheme").hidden = true;
   const body = $("rkBody"), sector = rk.kind === "sector";
   $("rkMkt").querySelector('[data-m="all"]').hidden = sector;
   $("rkMkt").querySelector('[data-m="coin"]').hidden = sector;   // 업종은 국내 주식만
@@ -2894,7 +2898,45 @@ async function loadRank() {
     renderRank(d.rows || []);
   } catch (e) { if (mine === rankReq) body.innerHTML = `<span class="err">${esc(e.message || "불러오지 못했어요.")}</span>`; }
 }
-let rankReq = 0, rankRows = [];
+let rankReq = 0, rankRows = [], themeList = null;
+// 테마별 대표종목(themes.json, 종목 분류용): 종목 목록은 서버 파일에서, 시세는 /api/quotes로 한 번에 받아 순위와 같은 모양으로 보여줌
+async function loadTheme() {
+  const body = $("rkBody"), chips = $("rkTheme");
+  $("rkKind").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === rk.kind));
+  $("rkMkt").hidden = true; chips.hidden = false; $("rkPager").hidden = true;
+  const mine = ++rankReq;
+  body.textContent = "불러오는 중…";
+  try {
+    if (!themeList) {
+      const r = await fetch("/api/themes"), d = await r.json().catch(() => ({}));
+      if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+      themeList = d.themes || [];
+    }
+    if (!themeList.length) { body.textContent = "등록된 테마가 없어요."; return; }
+    if (!themeList.some(t => t.id === rk.theme)) rk.theme = themeList[0].id;
+    chips.innerHTML = themeList.map(t => `<button type="button" data-t="${esc(t.id)}"${t.id === rk.theme ? ' class="on"' : ""}>${esc(t.name)}</button>`).join("");
+    const th = themeList.find(t => t.id === rk.theme);
+    const r = await fetch("/api/quotes?codes=" + th.stocks.map(s => s.code).join(",")), q = await r.json().catch(() => []);
+    if (mine !== rankReq) return;
+    if (!r.ok || !Array.isArray(q)) throw new Error(`HTTP ${r.status}`);
+    const by = Object.fromEntries(q.map(x => [x.code, x]));
+    const rows = th.stocks.map(s => { const x = by[s.code] || {}; return { code: s.code, name: s.name, market: s.market, price: x.price, rate: x.rate, volume: x.volume, amount: x.amount }; });
+    renderTheme(rows);
+  } catch (e) { if (mine === rankReq) body.innerHTML = `<span class="err">${esc(e.message || "불러오지 못했어요.")}</span>`; }
+}
+function renderTheme(rows) {
+  rankRows = rows;
+  const have = new Set(watchlist.map(w => w.code)), got = rows.filter(x => typeof x.rate === "number");
+  const avg = got.length ? got.reduce((a, x) => a + x.rate, 0) / got.length : null;
+  $("rkBody").innerHTML = `<div class="rk-avg"><span>테마 평균 등락률 (${got.length}/${rows.length}종목)</span><b class="num ${avg === null ? "" : dirOf(avg)}">${avg === null ? "-" : fmtRate(avg)}</b></div><div class="rk-list">`
+    + rows.map((x, i) => {
+      const has = typeof x.price === "number";
+      return `<div class="rk-row"><span class="rk-no">${i + 1}</span><span class="rk-nm">${esc(x.name)}<small>${esc(x.code)}${has && x.volume ? " · 거래량 " + fmtNum(x.volume) : ""}</small></span>`
+        + `<span class="rk-px num">${has ? fmtNum(x.price) : "-"}<small class="${has ? dirOf(x.rate || 0) : ""}">${has ? fmtRate(x.rate || 0) : ""}</small></span>`
+        + `<button type="button" class="rk-add" data-i="${i}"${have.has(x.code) ? " disabled" : ""}>${have.has(x.code) ? "추가됨" : "+ 추가"}</button></div>`;
+    }).join("") + `</div>`;
+}
+$("rkTheme").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; rk.theme = b.dataset.t; loadTheme(); });
 function renderRank(rows) {
   rankRows = rows;
   const body = $("rkBody"), sector = rk.kind === "sector";
@@ -2920,7 +2962,7 @@ $("rkRefresh").addEventListener("click", loadRank);
 $("rkBody").addEventListener("click", e => {
   const b = e.target.closest(".rk-add"); if (!b || b.disabled) return;
   const x = rankRows[Number(b.dataset.i)]; if (!x) return;
-  addStock({ code: x.code, name: x.name, market: rk.market === "coin" ? "코인" : rk.market === "kosdaq" ? "KOSDAQ" : "KOSPI" });
+  addStock({ code: x.code, name: x.name, market: rk.kind === "theme" ? x.market : rk.market === "coin" ? "코인" : rk.market === "kosdaq" ? "KOSDAQ" : "KOSPI" });
   b.disabled = true; b.textContent = "추가됨";
 });
 $("rkClose").addEventListener("click", () => { $("rankModal").hidden = true; });

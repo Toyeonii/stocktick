@@ -20,6 +20,7 @@ echo [2/4] Building StockTick.exe (takes about 1 minute)...
   --add-data "manifest.json;." ^
   --add-data "sw.js;." ^
   --add-data "stock_list.json;." ^
+  --add-data "themes.json;." ^
   --add-data "static;static" ^
   app.py
 if errorlevel 1 goto :fail
