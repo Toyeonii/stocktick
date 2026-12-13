@@ -1425,7 +1425,7 @@ def kis_raw_debug():
 @app.route("/api/futures-debug")
 def futures_debug():
     """[확인용] 나스닥100 선물(NQ)이 KIS 해외선물 현재가(HHDFC55010000)로 조회되는지 확인. ?code=NQZ26,NQH27 로 후보 직접 지정
-    조회 전용. 계좌·시세 신청이 없으면 rt_cd가 0이 아니고 msg1에 사유가 나옴"""
+    조회 전용. 응답이 JSON이 아니어도 HTTP 상태·본문 앞부분을 그대로 보여 줌 (계좌·시세 신청이 없으면 rt_cd/msg1에 사유)"""
     codes = [c.strip().upper() for c in request.args.get("code", "NQZ26,NQH27,NQM27").split(",") if c.strip()][:6]
     out = {}
     for code in codes:
@@ -1433,8 +1433,15 @@ def futures_debug():
             out[code] = {"error": "코드 형식이 올바르지 않아요"}
             continue
         try:
-            status, body = kis_client._kis_get("HHDFC55010000", "/uapi/overseas-futureoption/v1/quotations/inquire-price", {"SRS_CD": code})
-            out[code] = {"http": status, "rt_cd": body.get("rt_cd"), "msg_cd": body.get("msg_cd"), "msg1": body.get("msg1"), "output1": body.get("output1")}
+            headers = {"authorization": f"Bearer {kis_client._get_access_token()}", "appkey": kis_client.APP_KEY,
+                       "appsecret": kis_client.APP_SECRET, "tr_id": "HHDFC55010000", "custtype": "P"}
+            r = kis_client._rest_session.get(f"{kis_client.REST_BASE}/uapi/overseas-futureoption/v1/quotations/inquire-price",
+                                             headers=headers, params={"SRS_CD": code}, timeout=kis_client.REST_TIMEOUT)
+            try:
+                b = r.json()
+                out[code] = {"http": r.status_code, "rt_cd": b.get("rt_cd"), "msg_cd": b.get("msg_cd"), "msg1": b.get("msg1"), "output1": b.get("output1")}
+            except ValueError:
+                out[code] = {"http": r.status_code, "content_type": r.headers.get("content-type"), "본문": r.text[:400]}
         except Exception as e:
             out[code] = {"error": f"{type(e).__name__}: {e}"}
     return jsonify(out)
