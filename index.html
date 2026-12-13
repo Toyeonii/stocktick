@@ -630,6 +630,9 @@
   .kb-chip.up { color: var(--up); } .kb-chip.down { color: var(--down); }
   .kb-stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); }
   .kb-stats .lb { display: block; font-size: 11px; }
+  .kb-trend .kb-stats { grid-template-columns: 1fr; gap: 6px; }   /* 자산 추이: 전일·7일·30일 대비를 한 줄씩(3열이면 폰에서 겹침) */
+  .kb-trend .kb-stats > div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .kb-trend .kb-stats .lb, .kb-trend .kb-stats b { display: inline; margin: 0; }
   .kb-stats b { display: block; margin-top: 2px; font-size: 13px; white-space: nowrap; }
   .kb-acc-h { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; margin: 16px 2px 6px; padding-bottom: 5px; border-bottom: 2px solid var(--gold); color: var(--text); font-size: 13px; }
   .kb-acc-h b { font-size: 15px; }
