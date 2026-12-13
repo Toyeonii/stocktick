@@ -111,5 +111,24 @@ class KbMergeTest(unittest.TestCase):
         self.assertEqual(by["005380"]["qty"], 5)   # 한 계좌에만 있는 종목은 그대로
 
 
+class NqFuturesParseTest(unittest.TestCase):
+    def _j(self, **meta):
+        m = {"regularMarketPrice": 26427.5, "chartPreviousClose": 26322.5, "regularMarketTime": 1000}
+        m.update(meta)
+        return {"chart": {"result": [{"meta": m}]}}
+
+    def test_change_rate_delay(self):
+        import futures_client
+        d = futures_client.parse_chart(self._j(), 1611)
+        self.assertEqual(d["change"], 105.0)
+        self.assertEqual(d["rate"], 0.4)
+        self.assertEqual(d["delay"], 611)
+
+    def test_missing_value_raises(self):
+        import futures_client
+        with self.assertRaises(ValueError):
+            futures_client.parse_chart(self._j(regularMarketPrice=None), 2000)
+
+
 if __name__ == "__main__":
     unittest.main()

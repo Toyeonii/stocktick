@@ -636,6 +636,13 @@ def get_fx_jpy():
     return {"price": round(price, 2), "change": round(price - prev, 2), "rate": round((price - prev) / prev * 100, 2), "jpy": w.price, "date": krw["date"]}
 
 
+def get_nq_futures():
+    w = _walk("NQF", lambda: _Walk("NQF", 26400.0, lambda v: 1.0, anchor_rng=0.01, sigma=0.0003, clamp=0.03))
+    change = round(w.price - w.base, 2)
+    return {"price": round(w.price, 2), "change": change, "rate": round(change / w.base * 100, 2), "prev": round(w.base, 2),
+            "time": int(time.time()) - 600, "delay": 600, "source": "mock"}
+
+
 def get_vix():
     w = _walk("VIX", lambda: _Walk("VIX", 16.8, lambda v: 0.01, anchor_rng=0.08, sigma=0.0003, clamp=0.3))
     change = round(w.price - w.base, 2)

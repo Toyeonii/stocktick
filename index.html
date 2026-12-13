@@ -1312,6 +1312,12 @@
       <div class="qrow"><span class="pr" id="vixPrice">-</span><span class="rt" id="vixChg">-</span></div>
     </div>
     </div>
+    <div class="qfx-row">
+    <div class="ucell qqq num" id="nqCell" hidden title="나스닥100 선물(CME NQ) 참고 시세. 야후 파이낸스 값이라 약 10분 늦어요. 미국 장 개장 전 분위기를 볼 때 참고하세요 (종가 예측이 아니에요)">
+      <div class="nm">나스닥100 선물 <b>NQ</b> <span class="ses" id="nqSes"></span></div>
+      <div class="qrow"><span class="pr" id="nqPrice">-</span><span class="rt" id="nqChg">-</span></div>
+    </div>
+    </div>
     <div class="qfx-row fxpair">
     <div class="ucell qqq num" id="fxCell" hidden title="원/달러 환율 (한국투자증권 제공 '원/달러(KMB)')">
       <div class="nm">원/달러 <b>USD</b></div>
@@ -6156,6 +6162,24 @@ async function loadVix() {
 }
 loadVix();
 setInterval(loadVix, 60000);
+// 나스닥100 선물(NQ): 야후 값(약 10분 지연). 선물이 거의 24시간 거래라 한국 낮·개장 전 미국 분위기를 먼저 보여 줌. 안 되면 칸 숨김
+async function loadNq() {
+  try {
+    const r = await fetch("/api/nq-futures");
+    if (!r.ok) { $("nqCell").hidden = true; return; }
+    const q = await r.json(), d = dirOf(q.rate || 0);
+    $("nqPrice").textContent = f2(q.price);
+    const ch = $("nqChg");
+    ch.className = `rt ${d}`;
+    ch.textContent = `${d === "up" ? "▲" : d === "down" ? "▼" : ""}${Math.abs(q.change).toFixed(2)}(${fmtRate(q.rate)})`;
+    const min = Math.round((q.delay || 0) / 60);
+    $("nqSes").textContent = min >= 60 ? "마감" : min >= 2 ? `${min}분 지연` : "";   // 1시간 넘게 멈췄으면 휴장(주말·점검)
+    $("nqCell").hidden = false;
+    $("usIdx").hidden = false;
+  } catch (e) { $("nqCell").hidden = true; }
+}
+loadNq();
+setInterval(loadNq, 60000);
 // ---------- 환율 차트 (원/달러·원/100엔 칸을 누르면): 네이버처럼 선 그래프, 선택 기간의 최고·최저 표시 ----------
 const FX_LABEL = { usd: "원/달러", jpy: "원/100엔" };
 let fxData = { usd: null, jpy: null };   // 마지막으로 받은 환율 시세 {price, change, rate}

@@ -1333,6 +1333,18 @@ def vix():
         return jsonify({"error": f"VIX 조회 실패: {e}"}), 502
 
 
+@app.route("/api/nq-futures")
+def nq_futures():
+    """나스닥100 선물 참고 시세(야후, 약 10분 지연). 안 되면 502 (화면은 칸을 숨김). 데모는 가짜 값"""
+    try:
+        if MOCK:
+            return jsonify(mock_kis.get_nq_futures())
+        import futures_client
+        return jsonify(futures_client.get_nq())
+    except Exception as e:
+        return jsonify({"error": f"선물 시세 조회 실패: {e}"}), 502
+
+
 @app.route("/api/holidays")
 def holidays():
     """KRX 휴장일(평일 휴장) 목록. 못 받으면 빈 목록 (화면은 평일 기준으로 계속 동작)"""
