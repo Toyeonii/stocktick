@@ -1226,6 +1226,12 @@
     .detail-body.coin-mode.us-stock .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 150px; }
     .detail-body.coin-mode.us-stock .chart-col .us-line { flex: none; margin: 8px 0 0; padding: 8px 12px 6px; }
     .detail-body.coin-mode.us-stock .us-line .ss-kv { grid-template-columns: repeat(3, 1fr); }
+    /* PC 국내 주식 상세도 폰 방식: 시세정보·투자정보는 오른쪽 '정보' 탭으로 옮기고, 차트 아래에는 시·고·저·거래량·52주·투자자 순매수 요약(#stkSum)만 고정 */
+    .detail-body:not(.index-mode):not(.coin-mode):not(.fx-mode) .t-info { display: block; }
+    .detail-body:not(.index-mode):not(.coin-mode):not(.fx-mode) .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 150px; }
+    .detail-body:not(.index-mode):not(.coin-mode):not(.fx-mode) .chart-col .stk-sum:not([hidden]) { display: block; flex: none; margin: 8px 0 0; padding: 8px 12px 6px; background: rgba(255,255,255,.04); border-radius: 12px; }
+    .info-col .tab-panel[data-panel="info"] .info-grid { margin-top: 4px; grid-template-columns: 1fr; gap: 14px; }
+    .detail-body:not(.index-mode):not(.coin-mode):not(.fx-mode) .chart-col .stk-sum .ss-t { margin: 6px 0 3px; }
     .info-col { display: flex; flex-direction: column; overflow: hidden; min-height: 0; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
     /* PC 오른쪽 열: 탭 막대와 각 탭의 위쪽(제목·요약·그래프)은 고정, 표·호가만 안에서 스크롤 */
     .info-col > .tabs { flex: none; }
@@ -1814,6 +1820,8 @@ let pollTimer = null;
 const $ = id => document.getElementById(id);
 const wideMQ = window.matchMedia("(min-width: 900px) and (min-height: 500px)");
 const isWide = () => wideMQ.matches;
+const wide2MQ = window.matchMedia("(min-width: 1180px) and (min-height: 500px)");   // PC 2열 배치(오른쪽에 탭 열이 있는 폭)
+const isWide2 = () => wide2MQ.matches;
 const detailEl = $("detail");
 
 function save() {
@@ -4669,7 +4677,7 @@ const syncInvNav = makeHScroll($("invScroll"), $("invNav"));
 // ---------- 정보 탭 ----------
 const TAB_KEY = "stocktick_info_tab";
 let activeTab = localStorage.getItem(TAB_KEY);   // PC 2열에서 보는 정보 탭 (book/inv/daily)
-if (activeTab !== "book" && activeTab !== "inv" && activeTab !== "daily") activeTab = "inv";   // 예전 '시세·투자정보' 탭 저장값 정리
+if (activeTab !== "book" && activeTab !== "inv" && activeTab !== "daily" && activeTab !== "info") activeTab = "inv";   // 예전 '시세·투자정보' 탭 저장값 정리
 let curTab = "chart";   // 지금 보는 탭. 폰은 chart 포함, PC는 chart가 없어서 activeTab과 같음. 종목을 넘겨도 유지
 let tabLoaded = {};   // 현재 종목에서 이미 불러온 탭
 function loadTab(tab, code) {
@@ -4765,9 +4773,10 @@ detailScrollEl.addEventListener("scroll", () => {
   }, { passive: false });
 })();
 function showTab(tab, user, noSave) {   // user: 탭 버튼을 직접 누른 경우, noSave: 저장해 둔 PC 탭을 바꾸지 않음 (코인처럼 잠깐 다른 탭을 쓸 때)
-  const wide = isWide();
-  if ((tab === "chart" || tab === "info") && wide) tab = activeTab;   // PC에는 차트·정보 탭이 없음
-  const isChart = tab === "chart", phoneOnly = isChart || tab === "info";
+  const wide = isWide(), wide2 = isWide2();
+  if (wide && (tab === "chart" || (tab === "info" && !wide2))) tab = activeTab;   // PC에는 차트 탭이 없고, 정보 탭은 2열 폭(1180px~)에서만 있음
+  if (wide && tab === "info" && !wide2) tab = "inv";
+  const isChart = tab === "chart", phoneOnly = isChart || (tab === "info" && !wide2);
   if (user) unlockInfo(); else lockInfoHeight();   // 직접 바꿀 때는 높이를 고정하지 않음 (탭마다 새 화면으로 시작)
   curTab = tab;
   if (!phoneOnly && !noSave) { activeTab = tab; localStorage.setItem(TAB_KEY, tab); }   // PC에서 쓰는 마지막 탭만 저장
@@ -4796,7 +4805,7 @@ function placeTabs() {
 function placeInfoGrid() {
   const g = document.querySelector(".info-grid"), panel = document.querySelector('.tab-panel[data-panel="info"]');
   if (!g || !panel) return;
-  if (isWide()) { const cc = document.querySelector(".chart-col"); if (g.parentElement !== cc) cc.appendChild(g); }
+  if (isWide() && !isWide2()) { const cc = document.querySelector(".chart-col"); if (g.parentElement !== cc) cc.appendChild(g); }   // 중간 폭: 차트 아래 / 폰·PC 2열: '정보' 탭 안
   else if (g.parentElement !== panel) panel.appendChild(g);
   // 52주 최저·최고 막대: 폰 정보 탭에서는 탭 맨 위로 옮겨 스크롤해도 고정(sticky), PC는 시세정보 안(제목 아래)으로 되돌림
   const w = $("w52Block"), sec = g.querySelector(".info-sec");
@@ -4817,7 +4826,7 @@ function fitChartHeight() {
 // 폰 차트 탭의 차트 아래 요약: 시·고·저·거래량, 52주 막대, 투자자 순매수(최근 거래일)
 function renderStkSum() {
   const box = $("stkSum");
-  const ok = !isWide() && chartState && !chartState.us && !chartState.coin && chartState.kind !== "index" && !chartState.fx;
+  const ok = (!isWide() || isWide2()) && chartState && !chartState.us && !chartState.coin && chartState.kind !== "index" && !chartState.fx;
   const q = ok && lastQuotes[chartState.code];
   if (!q || q.price == null) { if (!box.hidden) { box.hidden = true; fitChartHeight(); } return; }
   const base = q.price - (q.change || 0), c = v => (v == null ? "" : dirOf(v - base)), n = v => (v == null ? "-" : fmtNum(v));
@@ -4864,14 +4873,14 @@ function startInfo(code) {
   daily = { code: null, bars: [], loading: false, done: false, error: null };
   renderDaily("일별 시세를 불러오는 중…");
   showTab(curTab);
-  if (!isWide() && curTab !== "inv") loadInvestor(code);   // 폰 차트 탭 아래 투자자 순매수 요약용
+  if ((!isWide() || isWide2()) && curTab !== "inv") loadInvestor(code);   // 폰 차트 탭 아래 투자자 순매수 요약용
   clearInterval(infoTimer);
   // 1분마다: 종목 정보 + 지금 보고 있는 탭만 갱신
   infoTimer = setInterval(() => {
     if (!chartState) return;
     loadInfo(chartState.code);
     loadTab(curTab, chartState.code);
-    if (!isWide() && curTab !== "inv") loadInvestor(chartState.code);
+    if ((!isWide() || isWide2()) && curTab !== "inv") loadInvestor(chartState.code);
   }, 60000);
 }
 
@@ -5239,6 +5248,7 @@ document.addEventListener("keydown", e => {
 });
 
 // 창 크기가 바뀌어 2단 <-> 시트 모드가 전환될 때
+wide2MQ.addEventListener("change", () => { placeInfoGrid(); if (chartState) showTab(curTab); renderStkSum(); });
 wideMQ.addEventListener("change", e => {
   placeTabs();
   placeInfoGrid();
