@@ -1218,6 +1218,10 @@
     .detail-body.index-mode .d-main { grid-template-columns: minmax(0, 1fr); }
     .detail-body.index-mode .chart-col .chart-box, .detail-body.coin-mode .chart-col .chart-box { height: clamp(320px, 62vh, 680px); }
     .detail-body.fx-mode .chart-col .chart-box { height: clamp(170px, 24vh, 320px); }   /* 환율: 아래 정보가 보이게 낮게 */
+    /* PC 코인 상세: 폰처럼 스크롤 없이 한 화면 — 차트가 남는 높이만 쓰고, 아래 24h 거래대금·김치프리미엄·52주 막대는 항상 보이게 */
+    .detail-body.coin-mode:not(.us-stock) .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 150px; }
+    .detail-body.coin-mode:not(.us-stock) .chart-col .coin-line { flex: none; margin: 8px 0 0; padding: 8px 12px 6px; display: grid; grid-template-columns: auto 1fr; column-gap: 18px; align-items: baseline; }
+    .detail-body.coin-mode:not(.us-stock) .coin-line #cnW52 { grid-column: 1 / -1; }
     .info-col { display: flex; flex-direction: column; overflow: hidden; min-height: 0; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
     /* PC 오른쪽 열: 탭 막대와 각 탭의 위쪽(제목·요약·그래프)은 고정, 표·호가만 안에서 스크롤 */
     .info-col > .tabs { flex: none; }
