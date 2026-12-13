@@ -1222,6 +1222,10 @@
     .detail-body.coin-mode:not(.us-stock) .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 150px; }
     .detail-body.coin-mode:not(.us-stock) .chart-col .coin-line { flex: none; margin: 8px 0 0; padding: 8px 12px 6px; display: grid; grid-template-columns: auto 1fr; column-gap: 18px; align-items: baseline; }
     .detail-body.coin-mode:not(.us-stock) .coin-line #cnW52 { grid-column: 1 / -1; }
+    /* PC 미국 종목 상세도 같은 방식: 차트가 남는 높이를 쓰고, 아래 시세 요약(시·고·저·거래량, 52주 막대, 시총·PER 등)은 항상 보이게 */
+    .detail-body.coin-mode.us-stock .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 150px; }
+    .detail-body.coin-mode.us-stock .chart-col .us-line { flex: none; margin: 8px 0 0; padding: 8px 12px 6px; }
+    .detail-body.coin-mode.us-stock .us-line .ss-kv { grid-template-columns: repeat(3, 1fr); }
     .info-col { display: flex; flex-direction: column; overflow: hidden; min-height: 0; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
     /* PC 오른쪽 열: 탭 막대와 각 탭의 위쪽(제목·요약·그래프)은 고정, 표·호가만 안에서 스크롤 */
     .info-col > .tabs { flex: none; }
