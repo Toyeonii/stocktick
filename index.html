@@ -222,25 +222,25 @@
   .stk-sum .ss-row b { font-size: 13px; font-weight: 700; }
   .stk-sum .ss-t { font-size: 11px; color: var(--faint); margin: 10px 0 4px; }
   .stk-sum .up { color: var(--up); } .stk-sum .down { color: var(--down); }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 12px; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .lo, :is(.stk-sum, .us-line, .coin-line) .ss-52 .hi { display: flex; flex-direction: column; gap: 1px; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .hi { text-align: right; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 b { font-size: 12.5px; font-weight: 700; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 small, .stk-sum .ss-inv small { font-size: 10.5px; color: var(--faint); }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 small { color: var(--dim); }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .now { grid-column: 2; grid-row: 2; align-self: center; position: relative; height: 0; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .now span { position: absolute; bottom: 9px; white-space: nowrap; font-size: 11.5px; font-weight: 800; color: var(--text); }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .now span.up { color: var(--up); } :is(.stk-sum, .us-line, .coin-line) .ss-52 .now span.down { color: var(--down); }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .lo { grid-column: 1; grid-row: 2; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .w52-track { grid-column: 2; grid-row: 2; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .hi { grid-column: 3; grid-row: 2; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .px { display: flex; align-items: baseline; gap: 5px; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .hi .px { justify-content: flex-end; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 em { font-style: normal; font-size: 10.5px; font-weight: 700; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 em.up { color: var(--up); } :is(.stk-sum, .us-line, .coin-line) .ss-52 em.down { color: var(--down); }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .w52-track i.up { background: var(--up); } :is(.stk-sum, .us-line, .coin-line) .ss-52 .w52-track i.down { background: var(--down); }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .w52-track { position: relative; height: 6px; margin: 0; }
-  :is(.stk-sum, .us-line, .coin-line) .ss-52 .w52-track i { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--panel); transform: translate(-50%, -50%); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 12px; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .lo, :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .hi { display: flex; flex-direction: column; gap: 1px; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .hi { text-align: right; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 b { font-size: 12.5px; font-weight: 700; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 small, .stk-sum .ss-inv small { font-size: 10.5px; color: var(--faint); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 small { color: var(--dim); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .now { grid-column: 2; grid-row: 2; align-self: center; position: relative; height: 0; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .now span { position: absolute; bottom: 9px; white-space: nowrap; font-size: 11.5px; font-weight: 800; color: var(--text); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .now span.up { color: var(--up); } :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .now span.down { color: var(--down); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .lo { grid-column: 1; grid-row: 2; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .w52-track { grid-column: 2; grid-row: 2; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .hi { grid-column: 3; grid-row: 2; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .px { display: flex; align-items: baseline; gap: 5px; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .hi .px { justify-content: flex-end; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 em { font-style: normal; font-size: 10.5px; font-weight: 700; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 em.up { color: var(--up); } :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 em.down { color: var(--down); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .w52-track i.up { background: var(--up); } :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .w52-track i.down { background: var(--down); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .w52-track { position: relative; height: 6px; margin: 0; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .ss-52 .w52-track i { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--panel); transform: translate(-50%, -50%); }
   .stk-sum .ss-inv { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; margin-top: 8px; font-size: 11.5px; color: var(--dim); }
   .stk-sum .ss-inv b { font-size: 12.5px; font-weight: 700; margin-left: 3px; }
   .stk-sum .ss-row + .ss-52, .us-line .ss-row + .ss-52 { margin-top: 18px; }
@@ -1126,6 +1126,9 @@
   .idx-info .mkt-row > :nth-child(3), .idx-info .mkt-row.two > :nth-child(2) { text-align: right; }
   .idx-info .w52-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }   /* 바탕과 같은 색이라 안 보이던 막대 */
   .idx-info .w52 { margin: 4px 0 6px; }
+  .idx-info.idx-info .ss-52 { margin-top: 12px; }
+  .idx-info.idx-info .ss-52 .w52-track { margin: 0 !important; height: 6px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }
+  .idx-info .ss-52 b { font-size: 13px; }
   @media (min-width: 900px) { .idx-info .ii-body { display: grid; grid-template-columns: 1fr 1fr; gap: 0 36px; } }   /* PC: 왼쪽 종목 수·순매수, 오른쪽 거래·52주 (높이를 줄여 한 화면에) */
   .idx-info .w52-title { margin-top: 12px; font-size: 11.5px; color: var(--faint); }
   /* 일·주·월·년에서 날짜 줄이 열려 아래가 모자라면 단계별로 줄임 (fitIdxInfo): 1 간격, 2 글자, 3 제목 줄 숨김, 4 프로그램 줄 숨김, 5 52주 제목 숨김 (52주 날짜는 항상 보임) */
@@ -5687,10 +5690,9 @@ function renderUsIdxInfo(key) {
   if (yr.length > 1 && now != null) {
     let hi = yr[0], lo = yr[0];
     yr.forEach(b => { if (b.high > hi.high) hi = b; if (b.low < lo.low) lo = b; });
-    const mn = Math.min(lo.low, now), mx = Math.max(hi.high, now), pct = mx > mn ? (now - mn) / (mx - mn) * 100 : 50;
+    const mn = Math.min(lo.low, now), mx = Math.max(hi.high, now);
     const dt = b => yymmdd(String(b.time).replaceAll("-", ""));
-    w52 = `<div class="w52-title">52주 최저 · 최고</div><div class="w52"><div class="w52-track"><span class="w52-now" style="left:${Math.min(92, Math.max(8, pct))}%">${f2(now)}</span></div>
-      <div class="w52-labels"><div><b>${f2(mn)}</b><small>${mn === lo.low ? dt(lo) : ""}</small></div><div class="r"><b>${f2(mx)}</b><small>${mx === hi.high ? dt(hi) : ""}</small></div></div></div>`;
+    w52 = `<div class="w52">${w52Html(now, mn, mx, f2, mn === lo.low ? dt(lo) : "", mx === hi.high ? dt(hi) : "", dirOf(i.change || 0))}</div>`;
   }
   const dd = i.date ? `(${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))} 기준)` : "";
   box.classList.remove("fit1", "fit2", "fit3", "fit4", "fit5", "fit6"); box.classList.add("us");
@@ -5709,11 +5711,9 @@ function renderIdxInfo(key) {   // 국내 지수 상세: 차트 아래 시장 �
   const row = (cls, cells) => `<div class="mkt-row ${cls}">${cells}</div>`;
   let w52 = "";
   if (d.year_high && d.year_low && i.price) {
-    const pct = d.year_high > d.year_low ? (i.price - d.year_low) / (d.year_high - d.year_low) * 100 : 50;
-    w52 = `<div class="w52-title">52주 최저 · 최고</div><div class="w52"><div class="w52-track"><span class="w52-now" style="left:${Math.min(92, Math.max(8, pct))}%">${f2(i.price)}</span></div>
-      <div class="w52-labels"><div><b>${f2(d.year_low)}</b><small>${yymmdd(d.year_low_date)}</small></div><div class="r"><b>${f2(d.year_high)}</b><small>${yymmdd(d.year_high_date)}</small></div></div></div>`;
+    w52 = `<div class="w52">${w52Html(i.price, d.year_low, d.year_high, f2, yymmdd(d.year_low_date), yymmdd(d.year_high_date), dirOf(i.change || 0))}</div>`;
   }
-  box.innerHTML = `<h4>시장 현황 <small>${hasI && mktInv.time ? `(${mktInv.time})` : ""}</small></h4>`
+  box.innerHTML = `<h4>시장 현황 <small>${hasI && mktInv.time ? `(${mktInv.time} 기준)` : ""}</small></h4>`
     + `<div class="ii-body"><div class="ii-a">` + row("", hasB ? mktCell("상승", `<span class="up">${fmtNum(d.up)}<small>(${fmtNum(d.upper || 0)})</small></span>`) + mktCell("보합", `<span class="flat">${fmtNum(d.flat)}</span>`)
         + mktCell("하락", `<span class="down">${fmtNum(d.down)}<small>(${fmtNum(d.lower || 0)})</small></span>`) : mktCell("상승", "-") + mktCell("보합", "-") + mktCell("하락", "-"))
     + row("", mktCell("외국인", hasI ? eokText(inv.foreign) : "-") + mktCell("기관", hasI ? eokText(inv.inst) : "-") + mktCell("개인", hasI ? eokText(inv.person) : "-"))
