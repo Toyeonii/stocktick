@@ -5,6 +5,7 @@ GitHub: Toyeonii/stocktick (main에 직접 push). 소유자 이용주, 소통은
 
 ## 환경
 - 집 PC `C:\stocktick`: 실서버(KIS 키 있음). 폰은 Tailscale `http://100.68.30.55:5000`으로 접속 (집 PC 서버가 켜져 있어야 함).
+- 집 안 다른 PC는 Tailscale 없이 접속 가능: 서버 PC에서 `ipconfig`로 IPv4(보통 192.168.x.x) 확인 → 다른 PC 브라우저에서 `http://그IP:5000` (실서버는 `0.0.0.0`으로 열려 있음, 데모는 127.0.0.1이라 불가). 같은 공유기 연결·서버 켜짐 필요, 안 열리면 서버 PC 방화벽(5000, 개인 네트워크 허용)·PIN(`/login`) 확인, 공유기 IP 변동 시 고정 권장. 확인 전(문서화만).
 - 회사 PC: KIS는 막혀서 시세는 데모만 (`StockTick데모.bat`, 가상 시세). KB 서버는 접속됨 → KB 잔고는 회사에서도 실제 호출로 확인 가능.
 - `.env`는 git에 안 올라가므로 PC마다 따로 둔다 (KIS_*, KB_*, UPBIT_*, STOCKTICK_PIN 등, 전체 목록은 `.env.example`). 집 PC `.env`에 KB·업비트 키가 있어야 해당 기능이 동작(KB 두 번째 계좌 키는 `_2` 이름으로).
 - 데모 모드: `STOCKTICK_MOCK=1`, 시세는 `mock_kis.py`. 서버 쪽 변경은 `kis_client.py`와 `mock_kis.py`를 같이 맞출 것.
