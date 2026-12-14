@@ -178,8 +178,10 @@
   .us-line .ss-t { font-size: 11px; color: var(--faint); margin: 10px 0 4px; }
   .us-line .w52 { margin: 0 0 4px; }
   .us-line .w52-track { height: 8px; border-radius: 4px; margin: 34px 0 8px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }
-  .us-line .ss-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 2px 14px; margin-top: 8px; }
-  .us-line .ss-kv div { display: flex; justify-content: space-between; gap: 6px; padding: 2px 0; }
+  .us-line .ss-kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 8px; margin-top: 8px; }
+  .us-line .ss-kv div { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 2px 0; text-align: center; }
+  .us-line .ss-kv span { font-size: 10.5px; color: var(--faint); }
+  .us-line .ss-kv b { font-size: 12.5px; }
   .us-line .ss-kv b { font-weight: 700; color: var(--text); }
   .coin-line b { font-weight: 700; color: var(--text); margin-left: 4px; }
   .coin-line b.up { color: var(--up); } .coin-line b.down { color: var(--down); }
@@ -220,16 +222,17 @@
   .stk-sum .ss-row b { font-size: 13px; font-weight: 700; }
   .stk-sum .ss-t { font-size: 11px; color: var(--faint); margin: 10px 0 4px; }
   .stk-sum .up { color: var(--up); } .stk-sum .down { color: var(--down); }
-  .stk-sum .ss-52 { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 12px; }
-  .stk-sum .ss-52 .lo, .stk-sum .ss-52 .hi { display: flex; flex-direction: column; gap: 1px; }
-  .stk-sum .ss-52 .hi { text-align: right; }
-  .stk-sum .ss-52 b { font-size: 12.5px; font-weight: 700; }
-  .stk-sum .ss-52 small, .stk-sum .ss-inv small { font-size: 10.5px; color: var(--faint); }
-  .stk-sum .ss-52 .w52-track { position: relative; height: 6px; margin: 0; }
-  .stk-sum .ss-52 .w52-track i { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--panel); transform: translate(-50%, -50%); }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 12px; }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 .lo, :is(.stk-sum, .us-line, .coin-line) .ss-52 .hi { display: flex; flex-direction: column; gap: 1px; }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 .hi { text-align: right; }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 b { font-size: 12.5px; font-weight: 700; }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 small, .stk-sum .ss-inv small { font-size: 10.5px; color: var(--faint); }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 .w52-track { position: relative; height: 6px; margin: 0; }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 .w52-track i { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--panel); transform: translate(-50%, -50%); }
   .stk-sum .ss-inv { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; margin-top: 8px; font-size: 11.5px; color: var(--dim); }
   .stk-sum .ss-inv b { font-size: 12.5px; font-weight: 700; margin-left: 3px; }
-  .stk-sum .ss-row + .ss-52 { margin-top: 10px; }
+  .stk-sum .ss-row + .ss-52, .us-line .ss-row + .ss-52 { margin-top: 10px; }
+  .coin-line #cnW52 { margin-top: 2px; }
   @media (max-width: 899px), (max-height: 499px) {   /* 폰: 순매수는 한 줄에 안 들어가서 3칸(이름 위·값 아래)으로 */
     .stk-sum .ss-inv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; text-align: center; margin-top: 10px; }
     .stk-sum .ss-inv small { grid-column: 1 / -1; text-align: left; margin-bottom: 4px; }
@@ -1244,7 +1247,6 @@
     /* PC 미국 종목 상세도 같은 방식: 차트가 남는 높이를 쓰고, 아래 시세 요약(시·고·저·거래량, 52주 막대, 시총·PER 등)은 항상 보이게 */
     .detail-body.coin-mode.us-stock .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 150px; }
     .detail-body.coin-mode.us-stock .chart-col .us-line { flex: none; margin: 8px 0 0; padding: 8px 12px 6px; }
-    .detail-body.coin-mode.us-stock .us-line .ss-kv { grid-template-columns: repeat(3, 1fr); }
     /* PC 국내 주식 상세도 폰 방식: 시세정보·투자정보는 오른쪽 '정보' 탭으로 옮기고, 차트 아래에는 시·고·저·거래량·52주·투자자 순매수 요약(#stkSum)만 고정 */
     .detail-body:not(.index-mode):not(.coin-mode):not(.fx-mode) .t-info { display: block; }
     .detail-body:not(.index-mode):not(.coin-mode):not(.fx-mode) .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 150px; }
@@ -5843,14 +5845,16 @@ function renderUsLine(q) {
   const base = q.price - (q.change || 0), c = v => (v == null ? "" : dirOf(v - base)), px = v => (v == null ? "-" : fmt2(v));
   const i = usInfo.code === chartState.code ? usInfo.data : null;
   // 거래량은 거래대금과 같은 기준(현재가상세)을 우선 — 시세의 거래량은 주간거래 등 일부 시간대만이라 거래대금과 안 맞았음(2026-12-09 실측)
-  let s = `<div class="ss-row"><div><span>시가</span><b class="${c(q.open)}">${px(q.open)}</b></div><div><span>고가</span><b class="${c(q.high)}">${px(q.high)}</b></div>`
+  let s = "";
+  // 시가·고가·저가·거래량: PC는 차트 위 시·고·저·종·량 줄과 중복이라 뺌 (폰은 십자선을 댈 때만 보이므로 유지)
+  if (!isWide()) s += `<div class="ss-row"><div><span>시가</span><b class="${c(q.open)}">${px(q.open)}</b></div><div><span>고가</span><b class="${c(q.high)}">${px(q.high)}</b></div>`
     + `<div><span>저가</span><b class="${c(q.low)}">${px(q.low)}</b></div><div><span>거래량</span><b>${fmtUsVol(i && i.volume != null ? i.volume : q.volume)}</b></div></div>`;
   const dd = v => (v ? String(v).replace(/-/g, "").slice(2).replace(/^(\d\d)(\d\d)(\d\d)$/, "$1.$2.$3") : "");
   if (i && i.w52_high && i.w52_low && i.w52_high > i.w52_low) {
     const pct = (q.price - i.w52_low) / (i.w52_high - i.w52_low) * 100;
-    s += `<div class="ss-t">52주 최저 · 최고</div><div class="w52"><div class="w52-track"><span class="cn-now${pct > 60 ? " r" : ""}" style="left:${Math.min(100, Math.max(0, pct))}%">${fmtUsd(q.price)}</span>`
-      + `<span class="cn-arrow" style="left:${Math.min(100, Math.max(0, pct))}%;border-top-color:${arrowColor(pct)}"></span></div>`
-      + `<div class="w52-labels"><div><b>${fmtUsd(i.w52_low)}</b><small>${dd(i.w52_low_date)}</small></div><div class="r"><b>${fmtUsd(i.w52_high)}</b><small>${dd(i.w52_high_date)}</small></div></div></div>`;
+    s += `<div class="ss-52"><div class="lo"><b>${fmtUsd(i.w52_low)}</b><small>52주 최저 ${dd(i.w52_low_date)}</small></div>`
+      + `<div class="w52-track"><i style="left:${Math.min(97, Math.max(3, pct))}%"></i></div>`
+      + `<div class="hi"><b>${fmtUsd(i.w52_high)}</b><small>52주 최고 ${dd(i.w52_high_date)}</small></div></div>`;
   }
   if (i) {
     const kv = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
@@ -5894,8 +5898,9 @@ function renderCoinQuote(q) {
   const hi = Number(q.high52) || 0, lo = Number(q.low52) || 0, w = $("cnW52"), dd = v => (v ? String(v).replace(/-/g, "").slice(2).replace(/^(\d\d)(\d\d)(\d\d)$/, "$1.$2.$3") : "");
   if (hi && lo && hi > lo) {
     const pct = (q.price - lo) / (hi - lo) * 100;
-    w.innerHTML = `<div class="ss-t">52주 최저 · 최고</div><div class="w52"><div class="w52-track"><span class="cn-now${pct > 60 ? " r" : ""}" style="left:${Math.min(100, Math.max(0, pct))}%">${fmtCoin(q.price)}</span><span class="cn-arrow" style="left:${Math.min(100, Math.max(0, pct))}%;border-top-color:${arrowColor(pct)}"></span></div>`
-      + `<div class="w52-labels"><div><b>${fmtCoin(lo, lo)}</b><small>${dd(q.low52_date)}</small></div><div class="r"><b>${fmtCoin(hi, hi)}</b><small>${dd(q.high52_date)}</small></div></div></div>`;
+    w.innerHTML = `<div class="ss-52"><div class="lo"><b>${fmtCoin(lo, lo)}</b><small>52주 최저 ${dd(q.low52_date)}</small></div>`
+      + `<div class="w52-track"><i style="left:${Math.min(97, Math.max(3, pct))}%"></i></div>`
+      + `<div class="hi"><b>${fmtCoin(hi, hi)}</b><small>52주 최고 ${dd(q.high52_date)}</small></div></div>`;
   } else w.innerHTML = "";
   const d = dirOf(q.change);
   ch.className = `pill big ${d} num`;
