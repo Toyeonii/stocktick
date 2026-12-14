@@ -5692,7 +5692,8 @@ function renderUsIdxInfo(key) {
     yr.forEach(b => { if (b.high > hi.high) hi = b; if (b.low < lo.low) lo = b; });
     const mn = Math.min(lo.low, now), mx = Math.max(hi.high, now);
     const dt = b => yymmdd(String(b.time).replaceAll("-", ""));
-    w52 = `<div class="w52">${w52Html(now, mn, mx, f2, mn === lo.low ? dt(lo) : "", mx === hi.high ? dt(hi) : "", dirOf(i.change || 0))}</div>`;
+    try { w52 = `<div class="w52">${w52Html(Number(now), mn, mx, f2, mn === lo.low ? dt(lo) : "", mx === hi.high ? dt(hi) : "", dirOf(Number(i.change) || 0))}</div>`; }
+    catch (e) { console.error("52주 막대 오류", e); }   // 막대가 실패해도 정보 박스는 보이게
   }
   const dd = i.date ? `(${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))} 기준)` : "";
   box.classList.remove("fit1", "fit2", "fit3", "fit4", "fit5", "fit6"); box.classList.add("us");
