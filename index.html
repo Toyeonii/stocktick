@@ -4867,13 +4867,13 @@ function fitChartHeight() {
   chartBox.style.height = Math.max(160, h) + "px";
 }
 // 52주 막대(국내·미국·코인 공용): 양쪽 끝에 가격 + 현재가 대비 %(저점 대비 상승률·고점 대비 하락률), 점은 오늘 등락 색
-function w52Html(price, lo, hi, fmt, loDate, hiDate, dir) {
+function w52Html(price, lo, hi, fmt, loDate, hiDate, dir, noNow) {
   const pct = hi > lo ? (price - lo) / (hi - lo) * 100 : 50;
   const up = lo > 0 ? (price / lo - 1) * 100 : null, dn = hi > 0 ? (price / hi - 1) * 100 : null;
   const sg = v => (v == null ? "" : `<em class="${v >= 0 ? "up" : "down"}">(${v >= 0 ? "+" : "-"}${Math.abs(v) >= 100 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}%)</em>`);
   const yr = d => (d ? `(${String(d).replace(/^(\d\d)\.(\d\d)\.(\d\d)$/, "20$1.$2.$3")})` : "");   // 26.12.02 -> (2026.12.02)
   const p = Math.min(97, Math.max(3, pct));
-  return `<div class="ss-52"><div class="now"><span class="${dir || ""}" style="left:${p}%;transform:translateX(-${p}%)">${fmt(price)}</span></div>`
+  return `<div class="ss-52">${noNow ? "" : `<div class="now"><span class="${dir || ""}" style="left:${p}%;transform:translateX(-${p}%)">${fmt(price)}</span></div>`}`
     + `<div class="lo"><span class="px"><b>${fmt(lo)}</b>${sg(up)}</span><small>52주 최저 ${yr(loDate)}</small></div>`
     + `<div class="w52-track"><i class="${dir || ""}" style="left:${p}%"></i></div>`
     + `<div class="hi"><span class="px">${sg(dn)}<b>${fmt(hi)}</b></span><small>52주 최고 ${yr(hiDate)}</small></div></div>`;
@@ -5919,7 +5919,7 @@ function renderCoinQuote(q) {
   loadKimp(chartState && chartState.code);
   const hi = Number(q.high52) || 0, lo = Number(q.low52) || 0, w = $("cnW52"), dd = v => (v ? String(v).replace(/-/g, "").slice(2).replace(/^(\d\d)(\d\d)(\d\d)$/, "$1.$2.$3") : "");
   if (hi && lo && hi > lo) {
-    w.innerHTML = w52Html(q.price, lo, hi, v => fmtCoin(v, v), dd(q.low52_date), dd(q.high52_date), dirOf(q.change || 0));
+    w.innerHTML = w52Html(q.price, lo, hi, v => fmtCoin(v, v), dd(q.low52_date), dd(q.high52_date), dirOf(q.change || 0), true);   // 코인은 가격이 길어 점 위 현재가 생략
   } else w.innerHTML = "";
   const d = dirOf(q.change);
   ch.className = `pill big ${d} num`;
