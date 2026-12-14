@@ -234,10 +234,14 @@
   .stk-sum .ss-row + .ss-52, .us-line .ss-row + .ss-52 { margin-top: 10px; }
   .coin-line #cnW52 { margin-top: 2px; }
   @media (max-width: 899px), (max-height: 499px) {   /* 폰: 순매수는 한 줄에 안 들어가서 3칸(이름 위·값 아래)으로 */
-    .stk-sum .ss-inv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0 8px; text-align: center; margin-top: 10px; }
-    .stk-sum .ss-inv small { grid-column: 1 / -1; text-align: left; margin-bottom: 4px; }
-    .stk-sum .ss-inv span { display: flex; flex-direction: column; gap: 2px; font-size: 11px; }
-    .stk-sum .ss-inv b { margin-left: 0; font-size: 13px; }
+    .stk-sum .ss-inv { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 2px 8px; text-align: center; margin-top: 10px; align-items: baseline; }
+    .stk-sum .ss-inv small { grid-column: 1; grid-row: 1; text-align: left; white-space: nowrap; }
+    .stk-sum .ss-inv span { display: contents; }
+    .stk-sum .ss-inv em { grid-row: 1; font-style: normal; font-size: 11px; }
+    .stk-sum .ss-inv b { grid-row: 2; margin-left: 0; font-size: 13px; }
+    .stk-sum .ss-inv span:nth-of-type(1) > * { grid-column: 2; }
+    .stk-sum .ss-inv span:nth-of-type(2) > * { grid-column: 3; }
+    .stk-sum .ss-inv span:nth-of-type(3) > * { grid-column: 4; }
   }
   .stk-sum .w52, .coin-line .w52 { margin: 0 0 4px; }
   .coin-line .ss-t { font-size: 11px; color: var(--faint); margin: 10px 0 4px; }
@@ -4871,7 +4875,7 @@ function renderStkSum() {
   const r = inv.code === chartState.code && inv.rows[0];
   if (r) {
     const f = v => `<b class="${dirOf(v || 0)}">${fmtQty(v)}</b>`;
-    h += `<div class="ss-inv"><small>순매수 ${r.date.slice(5).replace("-", "/")}·주</small><span>외국인 ${f(r.foreign)}</span><span>기관 ${f(r.institution)}</span><span>개인 ${f(r.individual)}</span></div>`;
+    h += `<div class="ss-inv"><small>순매수 (${r.date.slice(5).replace("-", "/")}·주)</small><span><em>외국인</em> ${f(r.foreign)}</span><span><em>기관</em> ${f(r.institution)}</span><span><em>개인</em> ${f(r.individual)}</span></div>`;
   }
   if (!h) { if (!box.hidden) { box.hidden = true; fitChartHeight(); } return; }
   if (box.innerHTML !== h) box.innerHTML = h;
