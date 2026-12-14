@@ -228,6 +228,12 @@
   :is(.stk-sum, .us-line, .coin-line) .ss-52 b { font-size: 12.5px; font-weight: 700; }
   :is(.stk-sum, .us-line, .coin-line) .ss-52 small, .stk-sum .ss-inv small { font-size: 10.5px; color: var(--faint); }
   :is(.stk-sum, .us-line, .coin-line) .ss-52 small { color: var(--dim); }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 .now { grid-column: 2; grid-row: 1; position: relative; height: 15px; }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 .now span { position: absolute; bottom: 0; white-space: nowrap; font-size: 11.5px; font-weight: 800; color: var(--text); }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 .now span.up { color: var(--up); } :is(.stk-sum, .us-line, .coin-line) .ss-52 .now span.down { color: var(--down); }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 .lo { grid-column: 1; grid-row: 2; }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 .w52-track { grid-column: 2; grid-row: 2; }
+  :is(.stk-sum, .us-line, .coin-line) .ss-52 .hi { grid-column: 3; grid-row: 2; }
   :is(.stk-sum, .us-line, .coin-line) .ss-52 .px { display: flex; align-items: baseline; gap: 5px; }
   :is(.stk-sum, .us-line, .coin-line) .ss-52 .hi .px { justify-content: flex-end; }
   :is(.stk-sum, .us-line, .coin-line) .ss-52 em { font-style: normal; font-size: 10.5px; font-weight: 700; }
@@ -4864,10 +4870,13 @@ function fitChartHeight() {
 function w52Html(price, lo, hi, fmt, loDate, hiDate, dir) {
   const pct = hi > lo ? (price - lo) / (hi - lo) * 100 : 50;
   const up = lo > 0 ? (price / lo - 1) * 100 : null, dn = hi > 0 ? (price / hi - 1) * 100 : null;
-  const sg = v => (v == null ? "" : `<em class="${v >= 0 ? "up" : "down"}">${v >= 0 ? "+" : "-"}${Math.abs(v) >= 100 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}%</em>`);
-  return `<div class="ss-52"><div class="lo"><span class="px"><b>${fmt(lo)}</b>${sg(up)}</span><small>52주 최저 ${loDate}</small></div>`
-    + `<div class="w52-track"><i class="${dir || ""}" style="left:${Math.min(97, Math.max(3, pct))}%"></i></div>`
-    + `<div class="hi"><span class="px">${sg(dn)}<b>${fmt(hi)}</b></span><small>52주 최고 ${hiDate}</small></div></div>`;
+  const sg = v => (v == null ? "" : `<em class="${v >= 0 ? "up" : "down"}">(${v >= 0 ? "+" : "-"}${Math.abs(v) >= 100 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(1)}%)</em>`);
+  const yr = d => (d ? `(${String(d).replace(/^(\d\d)\.(\d\d)\.(\d\d)$/, "20$1.$2.$3")})` : "");   // 26.12.02 -> (2026.12.02)
+  const p = Math.min(97, Math.max(3, pct));
+  return `<div class="ss-52"><div class="now"><span class="${dir || ""}" style="left:${p}%;transform:translateX(-${p}%)">${fmt(price)}</span></div>`
+    + `<div class="lo"><span class="px"><b>${fmt(lo)}</b>${sg(up)}</span><small>52주 최저 ${yr(loDate)}</small></div>`
+    + `<div class="w52-track"><i class="${dir || ""}" style="left:${p}%"></i></div>`
+    + `<div class="hi"><span class="px">${sg(dn)}<b>${fmt(hi)}</b></span><small>52주 최고 ${yr(hiDate)}</small></div></div>`;
 }
 // 폰 차트 탭의 차트 아래 요약: 시·고·저·거래량, 52주 막대, 투자자 순매수(최근 거래일)
 function renderStkSum() {
