@@ -783,6 +783,10 @@
   #koModal .kb-x + h3 { min-height: 0; margin: 0 40px 4px 0; line-height: 32px; }
   #koBody > .kb-sortbar { position: sticky; top: 0; z-index: 2; margin: 0 0 8px; padding: 8px 2px 8px; background: var(--panel); }
   #koModal .hold-card > h3, #koModal .hold-card > .kb-sortbar, #koModal .hold-actions { flex: none; }
+  /* 내 주식·내 코인 종목 줄도 카드 모양 (구분선 대신 둥근 카드 + 간격) */
+  #kbModal .kb-cards:has(.kb-it), #cxModal .kb-cards:has(.kb-it) { gap: 5px; }
+  #kbModal .kb-it, #cxModal .kb-it { padding: 4px 10px; border: 1px solid var(--line); border-bottom: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
+  #kbModal .kb-it:active, #cxModal .kb-it:active { background: var(--panel2, rgba(255,255,255,.06)); }
   /* 주문 1건 = 카드 1장 (구분선 대신 둥근 카드, 내용은 그대로) */
   .ko-row { margin: 0 0 10px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); overflow: hidden; }
   .ko-row:last-child { margin-bottom: 0; }
