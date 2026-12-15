@@ -514,8 +514,12 @@
   .d-close:hover { color: var(--text); }
 
   .d-quote { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 14px 0 18px; }
-  .q-main { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }   /* 윗줄: 가격만, 아랫줄: (애프터 태그) 등락 실시간 — 가격 길이와 상관없이 항상 같은 모양 */
-  .q-sub { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .q-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
+  .q-sub { display: contents; }   /* 해외·코인·지수·환율: 가격 옆에 등락·실시간이 붙는 예전 모양 */
+  /* 국내 종목: 윗줄은 가격만, 아랫줄은 (애프터 태그) 등락 실시간 — 가격 길이와 상관없이 항상 같은 모양 */
+  .detail-body:not(.coin-mode):not(.index-mode):not(.fx-mode) .q-main { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 8px; }
+  .detail-body:not(.coin-mode):not(.index-mode):not(.fx-mode) .q-sub { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  #dAfterTag:empty { display: none; }   /* 빈 태그가 flex 간격을 차지하지 않게 */
   .q-sub .tag-close { margin-left: 0; vertical-align: 0; font-size: 11px; padding: 2px 6px; }
   .q-tools { display: flex; gap: 6px; flex: none; align-self: flex-start; margin-top: 2px; }   /* 가격 줄 오른쪽 끝에, 가격 글자 높이에 맞춰 붙임 (아래 줄이 늘어나도 따라 내려가지 않게) */
   .q-tool { position: relative; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; color: var(--dim); background: var(--raised); border: 1px solid transparent; border-radius: 10px; cursor: pointer; }
