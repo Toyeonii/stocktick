@@ -1506,6 +1506,7 @@
     <div class="ko-chips ka-row" id="kaRange"><button type="button" data-r="all" class="on">전부</button><button type="button" data-r="part">일부</button></div>
     <label class="ka-f" id="kaPriceBox">정정 가격(원)<input type="text" id="kaPrice" inputmode="numeric" autocomplete="off"></label>
     <label class="ka-f" id="kaQtyBox" hidden><span id="kaQtyLb">수량(주)</span><input type="text" id="kaQty" inputmode="numeric" autocomplete="off"></label>
+    <div class="kb-note num" id="kaLimit"></div>
     <div class="kb-note" id="kaHint"></div>
     <div id="kaErr" class="err" hidden></div>
     <div class="hold-actions"><button id="kaCancel" type="button">닫기</button><span class="sp"></span><button id="kaGo" type="button" class="primary">정정하기</button></div>
@@ -3010,7 +3011,7 @@ function canCancel(o, d) {   // 정정으로 생긴 주문(구분 칸에 '정정
   return d.cancelEnabled && d.date === koToday().replace(/-/g, "") && o.remain > 0 && !o.reject && !o.amend.includes("취소")
     && !koSuperseded(o, d.orders || []);
 }
-var kaOrder = null, kaMax = 10, kaSt = { m: "amend", r: "all" }, kaBusy = false;
+var kaLim = null, kaOrder = null, kaMax = 10, kaSt = { m: "amend", r: "all" }, kaBusy = false;
 function kaSync() {   // 모드·범위에 맞게 입력칸·문구 갱신
   const o = kaOrder, am = kaSt.m === "amend", part = kaSt.r === "part";
   document.querySelectorAll("#kaMode button").forEach(b => b.classList.toggle("on", b.dataset.m === kaSt.m));
@@ -3018,7 +3019,9 @@ function kaSync() {   // 모드·범위에 맞게 입력칸·문구 갱신
   $("kaPriceBox").hidden = !am; $("kaQtyBox").hidden = !part;
   $("kaQtyLb").textContent = am ? `정정할 수량(주) — 미체결 ${fmtKrw(o.remain)}주 중, 전부보다 적게` : `취소할 수량(주) — 미체결 ${fmtKrw(o.remain)}주 중, 전부보다 적게`;
   $("kaGo").textContent = (am ? "정정" : "취소") + (part ? "(일부)" : "(전부)") + "하기";
-  $("kaHint").textContent = am ? `가격만 바꿔요 (수량 늘리기·시장가 변경 불가). 원래 가격 ${fmtKrw(o.price)}원에서 ±${kaMax}% 안의 가격만 가능해요. 호가 단위에 맞아야 해요.` : "취소한 수량은 되돌릴 수 없어요.";
+  const L = kaLim, lim = L && L.lo && L.hi;
+  $("kaLimit").hidden = !am; $("kaLimit").textContent = !am ? "" : lim ? `하한가 ${fmtKrw(L.lo)}원 ~ 상한가 ${fmtKrw(L.hi)}원 (기준가 ${fmtKrw(L.base)}원)` : "상·하한가를 불러오는 중… (못 불러오면 원래 가격 ±" + kaMax + "% 안만 가능)";
+  $("kaHint").textContent = am ? "가격만 바꿔요 (수량 늘리기·시장가 변경 불가). 상·하한가 안에서 호가 단위에 맞는 가격만 가능해요." : "취소한 수량은 되돌릴 수 없어요.";
   $("kaErr").hidden = true;
 }
 function openKoAct(o, d) {
@@ -3026,7 +3029,10 @@ function openKoAct(o, d) {
   $("kaInfo").innerHTML = `${esc(o.acc)}<br><b>${esc(o.name)}</b> (${esc(o.code)})<br>${esc(o.sideNm)} ${fmtKrw(o.price)}원 × ${fmtKrw(o.qty)}주 · 미체결 ${fmtKrw(o.remain)}주`;
   $("kaPrice").value = String(Math.round(o.price)); $("kaQty").value = "";
   $("kaRange").querySelector('[data-r="part"]').disabled = o.remain < 2;
-  kaSync(); $("koAct").hidden = false;
+  kaLim = null; kaSync(); $("koAct").hidden = false;
+  fetch("/api/info?code=" + encodeURIComponent(o.code)).then(r => r.json()).then(i => {   // 상·하한가 (정정 가능 범위)
+    if (kaOrder === o && i && i.lower_limit && i.upper_limit) { kaLim = { lo: i.lower_limit, hi: i.upper_limit, base: i.base }; kaSync(); }
+  }).catch(() => {});
 }
 async function kaSubmit() {
   if (kaBusy) return;
@@ -3039,9 +3045,11 @@ async function kaSubmit() {
   if (am) {
     if (p <= 0) return fail("정정 가격을 넣어 주세요");
     if (p === o.price) return fail("지금 주문 가격과 같아요");
-    if (Math.abs(p - o.price) / o.price * 100 > kaMax) return fail(`원래 가격에서 ±${kaMax}% 넘게 벗어나요`);
+    if (kaLim) { if (p < kaLim.lo || p > kaLim.hi) return fail(`하한가 ${fmtKrw(kaLim.lo)} ~ 상한가 ${fmtKrw(kaLim.hi)}원 안의 가격만 가능해요`); }
+    else if (Math.abs(p - o.price) / o.price * 100 > kaMax) return fail(`상·하한가를 못 불러와서 원래 가격 ±${kaMax}% 안만 가능해요`);
   }
-  const what = am ? `가격 정정\n${fmtKrw(o.price)}원 → ${fmtKrw(p)}원, ${fmtKrw(q)}주${part ? " (일부)" : " (미체결 전부)"}` : `${part ? fmtKrw(q) + "주만 일부 취소" : "미체결 " + fmtKrw(o.remain) + "주 전부 취소"}`;
+  const pct = am ? (p - o.price) / o.price * 100 : 0;
+  const what = am ? `가격 정정\n${fmtKrw(o.price)}원 → ${fmtKrw(p)}원 (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%), ${fmtKrw(q)}주${part ? " (일부)" : " (미체결 전부)"}${Math.abs(pct) > 10 ? "\n\n⚠ 원래 가격과 10% 넘게 차이나요. 가격을 다시 확인하세요." : ""}` : `${part ? fmtKrw(q) + "주만 일부 취소" : "미체결 " + fmtKrw(o.remain) + "주 전부 취소"}`;
   if (!confirm(`${o.acc}\n${o.name} (${o.code}) ${o.sideNm}\n\n${what}\n\n실제 주문이 나가요. 진행할까요?`)) return;
   kaBusy = true; $("kaGo").disabled = true;
   try {

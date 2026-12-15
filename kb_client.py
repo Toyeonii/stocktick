@@ -382,9 +382,9 @@ def amend_max_pct():
         return 10.0
 
 
-def amend_order(acc_id, order_no, code, price, qty=None, mode="all"):
+def amend_order(acc_id, order_no, code, price, qty=None, mode="all", limits=None):
     """오늘 낸 미체결 지정가 주문의 가격 정정 (ssam1805). mode: all 전부정정(미체결 잔량 전부), part 일부정정(qty 만큼만).
-    안전장치: 주문 기능 켜짐, 서버 재조회, 원래 가격에서 ±KB_AMEND_MAX_PCT% 안의 가격만, 일부정정 수량은 미체결 수량 미만, 시장가·시간외 제외.
+    안전장치: 주문 기능 켜짐, 서버 재조회, limits=(하한가, 상한가) 안의 가격만(그 값을 못 구했으면 원래 가격에서 ±KB_AMEND_MAX_PCT% 안), 일부정정 수량은 미체결 수량 미만, 시장가·시간외 제외.
     일부정정 수량 의미(정정할 수량 vs 정정 후 수량)와 전부정정의 ordr_q 는 KB 문서에 없어 '정정할 수량'·미체결 잔량으로 보냄 -> 첫 실제 사용 때 확인 필요"""
     acc, order_no, code = _prepare(acc_id, order_no, code)
     if mode not in ("all", "part"):
@@ -396,9 +396,14 @@ def amend_order(acc_id, order_no, code, price, qty=None, mode="all"):
             raise RuntimeError("지정가 주문만 정정할 수 있어요 (시장가·시간외·특수 주문 제외)")
         if int(me["price"]) == new_price:
             raise RuntimeError("지금 주문 가격과 같아요")
-        lim = amend_max_pct()
-        if abs(new_price - me["price"]) / me["price"] * 100 > lim:
-            raise RuntimeError(f"원래 가격({int(me['price']):,}원)에서 ±{lim:g}% 넘게 벗어나는 가격은 정정할 수 없어요 (한도는 .env KB_AMEND_MAX_PCT)")
+        lo, hi = (limits or (0, 0))[:2] if limits else (0, 0)
+        if lo and hi and 0 < lo < hi:
+            if not lo <= new_price <= hi:
+                raise RuntimeError(f"하한가({int(lo):,}원) ~ 상한가({int(hi):,}원) 밖의 가격은 정정할 수 없어요")
+        else:   # 상·하한가를 못 구했을 때만: 원래 가격 기준 안전 한도
+            lim = amend_max_pct()
+            if abs(new_price - me["price"]) / me["price"] * 100 > lim:
+                raise RuntimeError(f"상·하한가를 알 수 없어서 원래 가격({int(me['price']):,}원)에서 ±{lim:g}% 안의 가격만 정정할 수 있어요")
         if mode == "part":
             q = _pos_int(qty, "정정 수량")
             if q >= me["remain"]:

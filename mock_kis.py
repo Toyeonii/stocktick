@@ -775,7 +775,7 @@ def cancel_kb_order(acc_id, order_no, code, qty=None):
     return {"ok": True, "message": "정상적으로 취소주문 완료되었습니다. (데모)", "name": code}
 
 
-def amend_kb_order(acc_id, order_no, code, price, qty=None, mode="all"):
+def amend_kb_order(acc_id, order_no, code, price, qty=None, mode="all", limits=None):
     """데모: 실제로 정정하지 않고 성공 응답만"""
     return {"ok": True, "message": "정상적으로 정정주문 완료되었습니다. (데모)", "name": code}
 

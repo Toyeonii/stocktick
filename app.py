@@ -1134,7 +1134,14 @@ def kb_amend():
     if err:
         return err
     try:
-        return jsonify(kb_client.amend_order(d.get("accId"), d.get("orderNo"), d.get("code"), d.get("price"), d.get("qty"), d.get("mode") or "all"))
+        limits = None
+        try:   # 상·하한가 범위 안에서만 정정 허용 (못 구하면 kb_client 가 원래 가격 ±N% 로 대신 제한)
+            info = kis_client.get_stock_info(str(d.get("code") or "").strip().upper())
+            if info.get("lower_limit") and info.get("upper_limit"):
+                limits = (info["lower_limit"], info["upper_limit"])
+        except Exception as e:
+            print(f"[KB] 상·하한가 조회 실패 -> 원래 가격 기준 한도로 대신: {e}", flush=True)
+        return jsonify(kb_client.amend_order(d.get("accId"), d.get("orderNo"), d.get("code"), d.get("price"), d.get("qty"), d.get("mode") or "all", limits))
     except Exception as e:
         print(f"[KB] 주문 정정 실패: {type(e).__name__}: {e}", flush=True)
         return jsonify({"error": str(e)}), 400

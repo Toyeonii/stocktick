@@ -179,6 +179,13 @@ class KbAmendTest(unittest.TestCase):
                 self.k.amend_order(*args)
         self.assertEqual(self.sent(), [])
 
+    def test_amend_limits(self):
+        self.k.amend_order("1", "0000000005", "005930", 90000, limits=(53000, 98000))   # 상·하한가 안이면 원래 가격에서 많이 벗어나도 허용
+        self.assertEqual(self.sent()[-1][1]["ordr_uprc"], "90000")
+        for bad in (99000, 52000):
+            with self.assertRaises(RuntimeError):
+                self.k.amend_order("1", "0000000005", "005930", bad, limits=(53000, 98000))
+
     def test_cancel_part_and_disabled(self):
         self.k.cancel_order("1", "0000000005", "005930", 3)
         self.assertEqual(self.sent()[-1][1]["crct_clsf"], "1")
