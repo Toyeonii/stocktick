@@ -167,7 +167,7 @@ class KbAmendTest(unittest.TestCase):
 
     def test_amend_all_and_part(self):
         self.k.amend_order("1", "0000000005", "005930", 77000)
-        self.assertEqual(self.sent()[-1], ("ssam1805", {"mkt_tm_clsf": "1", "is_cd": "005930", "ordr_q": "10", "ordr_uprc": "77000", "ordr_ccd": "00", "crct_clsf": "2", "orgn_ordr_no": "0000000005"}))
+        self.assertEqual(self.sent()[-1], ("ssam1805", {"mkt_tm_clsf": "1", "is_cd": "005930", "ordr_q": "", "ordr_uprc": "77000", "ordr_ccd": "00", "crct_clsf": "2", "orgn_ordr_no": "0000000005"}))
         self.k.amend_order("1", "0000000005", "005930", 77000, 4, "part")
         p = self.sent()[-1][1]
         self.assertEqual((p["crct_clsf"], p["ordr_q"]), ("1", "4"))

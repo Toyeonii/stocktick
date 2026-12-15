@@ -348,6 +348,10 @@ def _send(acc, api, params, rec, me):
         _order_log(dict(rec, ok=False, error=str(e)))
         raise
     msg = (body.get("o_msg") or "").strip() or "접수"
+    # KB 는 거절해도 HTTP 200 으로 o_msg 에 사유만 담아 줌(예: '주문수량을 확인하십시오.') -> 새 주문번호가 없고 '정상' 문구도 없으면 실패로 처리
+    if not (body.get("ordr_no") or "").strip(" 0") and "정상" not in msg:
+        _order_log(dict(rec, ok=False, error="KB 거절: " + msg, body=body))
+        raise RuntimeError("KB가 거절했어요: " + msg)
     _order_log(dict(rec, ok=True, msg=msg, newOrderNo=(body.get("ordr_no") or "").strip()))
     _cache["at"] = 0.0   # 잔고·주문 영향 -> 캐시 무효화
     return {"ok": True, "message": msg, "name": me["name"]}
@@ -399,11 +403,12 @@ def amend_order(acc_id, order_no, code, price, qty=None, mode="all"):
             q = _pos_int(qty, "정정 수량")
             if q >= me["remain"]:
                 raise RuntimeError(f"일부정정 수량은 미체결 수량({int(me['remain']):,}주)보다 작아야 해요 (전부 바꾸려면 전부정정)")
+            qs = str(q)
         else:
-            q = int(me["remain"])
+            q, qs = int(me["remain"]), ""   # 전부정정은 수량을 비움 (문서: '일부정정시 입력'. 미체결 잔량을 넣었더니 KB가 '주문수량을 확인하십시오' 로 거절, 2026-12-15)
         rec = {"act": "amend_" + mode, "acc": acc["name"], "orderNo": order_no, "code": code, "name": me["name"], "side": me["sideNm"],
                "price": me["price"], "newPrice": new_price, "qty": me["qty"], "remain": me["remain"], "reqQty": q}
-        params = {"mkt_tm_clsf": "1", "is_cd": code, "ordr_q": str(q), "ordr_uprc": str(new_price), "ordr_ccd": "00",
+        params = {"mkt_tm_clsf": "1", "is_cd": code, "ordr_q": qs, "ordr_uprc": str(new_price), "ordr_ccd": "00",
                   "crct_clsf": "1" if mode == "part" else "2", "orgn_ordr_no": order_no}
         return _send(acc, "ssam1805", params, rec, me)
 
