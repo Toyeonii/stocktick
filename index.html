@@ -1134,7 +1134,7 @@
   .idx-daily .dscroll { flex: 1 1 auto; min-height: 0; overflow: auto; overscroll-behavior: none; padding-bottom: env(safe-area-inset-bottom, 0px); }
   .idx-daily .dtable thead th { position: sticky; top: 0; z-index: 2; background: var(--panel); }
   .idx-daily .dtable thead th:first-child { z-index: 3; }
-  .idx-daily .dtable th:last-child, .idx-daily .dtable td:last-child { padding-right: 10px; }
+  .idx-daily .dnav-bar { top: 4px; }
   /* 국내 지수 상세: 차트 아래 시장 현황 (상승·하락 종목 수, 투자자 순매수, 거래량·대금, 52주) */
   .idx-info { margin: 12px 0 4px; padding: 12px 14px 8px; border-radius: 12px; background: rgba(255,255,255,.04); }
   .idx-info h4 { margin: 0 0 2px; font-size: 12.5px; font-weight: 700; color: var(--dim); }
@@ -1662,7 +1662,7 @@
       </div>
       <div class="idx-daily" id="idxDaily" hidden>
         <h3 class="idx-dh">일별 지수 <span class="h3-sub">1년</span></h3>
-        <div class="dwrap"><div class="dscroll" id="idxDScroll">
+        <div class="dwrap"><div class="dnav-bar"><button class="dnav" id="idxDNav" aria-label="오른쪽 열 보기">›</button></div><div class="dscroll" id="idxDScroll">
           <table class="dtable"><thead><tr><th>날짜</th><th>종가</th><th>전일대비</th><th>등락률</th><th>시가</th><th>고가</th><th>저가</th><th>거래량</th></tr></thead><tbody id="idxDBody"></tbody></table>
         </div></div>
       </div>
@@ -4168,6 +4168,7 @@ function renderIdxDaily(key, bars) {
     const c = p == null ? null : b.close - p, r = p ? c / p * 100 : null, d = c == null ? "" : dirOf(c);
     return `<tr><td>${yymmdd(String(b.time).replaceAll("-", ""))}</td><td class="${d}">${f2(b.close)}</td><td class="${d}">${c == null ? "-" : `${d === "up" ? "▲" : d === "down" ? "▼" : ""} ${f2(Math.abs(c))}`}</td><td class="${d}">${r == null ? "-" : fmtRate(r)}</td><td>${f2(b.open)}</td><td>${f2(b.high)}</td><td>${f2(b.low)}</td><td>${vol(b)}</td></tr>`;
   }).reverse().join("");
+  syncIdxDNav();
 }
 function normPeriod(coin, kr) {
   $("idxTabs").hidden = true; setIdxTab("chart"); $("idxDaily").hidden = true;   // 지수 상세만 openIndexChart에서 다시 보임   // 상세를 열 때: 코인만 분·시간봉, 국내 지수는 '1일'로 시작, 나머지는 분·시간봉 대신 일봉으로
@@ -4920,6 +4921,7 @@ function makeHScroll(scrollEl, navEl) {
 const dailyScroll = $("dailyScroll");
 const syncDailyNav = makeHScroll(dailyScroll, $("dailyNav"));
 const syncInvNav = makeHScroll($("invScroll"), $("invNav"));
+const syncIdxDNav = makeHScroll($("idxDScroll"), $("idxDNav"));   // 일별 지수 표도 같은 › 화살표
 
 // ---------- 정보 탭 ----------
 const TAB_KEY = "stocktick_info_tab";
