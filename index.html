@@ -769,6 +769,12 @@
   .ko-row.open .ko-chev { transform: rotate(180deg); }
   .ko-det { display: none; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 2px 2px 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel2, rgba(255,255,255,.04)); font-size: 12px; }
   .ko-row.open .ko-det { display: grid; }
+  /* 주문 1건 = 카드 1장 (구분선 대신 둥근 카드, 내용은 그대로) */
+  .ko-row { margin: 0 0 10px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); overflow: hidden; }
+  .ko-row:last-child { margin-bottom: 0; }
+  .ko-row.open { border-color: var(--faint); }
+  .ko-row .kb-it { padding: 12px 12px; border-bottom: 0; }
+  .ko-row .ko-det { margin: 0; padding: 10px 12px 12px; border-radius: 0; border-top: 1px solid var(--line); background: rgba(0,0,0,.16); }
   .ko-det span { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
   .ko-det em { font-style: normal; color: var(--faint); flex: none; } .ko-det b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
   .ka-row { margin: 8px 0; }
