@@ -1916,8 +1916,10 @@ async function syncFromServer() {
   const dirty = () => ul.style.opacity || ul.style.transform;
   // 가로로 쓰는 동안은 목록이 위아래로 스크롤되지 않게 고정(좌우로만 움직이도록). 끝나면 풀어 줌
   let frozen = false, frozenTop = 0;
-  const freeze = () => { if (frozen) return; frozen = true; frozenTop = box.scrollTop; box.style.overflowY = "hidden"; };
-  const thaw = () => { if (!frozen) return; frozen = false; box.style.overflowY = ""; box.scrollTop = frozenTop; };
+  // overflow-y를 hidden으로 바꿨다 되돌리는 방식은 아이폰에서 되돌린 뒤에도 목록 세로 스크롤이 잠긴 채 남는 일이 있어서 쓰지 않음.
+  // 가로로 쓰는 동안은 touchmove preventDefault + scrollTop 고정만으로 위아래 움직임을 막음
+  const freeze = () => { if (frozen) return; frozen = true; frozenTop = box.scrollTop; };
+  const thaw = () => { if (!frozen) return; frozen = false; box.scrollTop = frozenTop; };
   const show = anim => {   // 제자리로, 다시 밝게 (anim=true면 부드럽게)
     thaw();
     ul.style.transition = anim ? "opacity .18s ease-out, transform .18s ease-out" : "none"; ul.style.opacity = ""; ul.style.transform = "";
@@ -1928,6 +1930,7 @@ async function syncFromServer() {
   document.addEventListener("visibilitychange", () => { if (document.hidden) abort(); });
   addEventListener("pagehide", abort); addEventListener("blur", abort);
   side.addEventListener("touchstart", e => {
+    if (box.style.overflowY) box.style.overflowY = "";   // 혹시 남아 있는 예전 잠금 흔적 제거
     if (!busy && dirty()) show(false);   // 이전 쓸기가 끝나지 않은 채 남아 있으면 먼저 원래대로
     clearWd();
     const t = e.touches[0];
