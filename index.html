@@ -1003,6 +1003,14 @@
      호가 영역 폭이 330px 이상이면 매도 호가 오른쪽 칸(위 10줄)에 겹쳐 놓고, 좁으면 호가 위에 시가·고가·저가 한 줄 띠로 */
   [data-panel="book"] .info-sec { container: bk / inline-size; }
   .book { position: relative; }
+  /* 호가를 아래로 스크롤하면 시·고·저·기준가·상하한가·VI 두 줄 띠가 맨 위에 고정 (원래 정보 칸은 매도 호가 옆 빈 자리라 같이 올라가 버림). 높이 0이라 호가 줄 위치는 안 밀림 */
+  .bk-strip { display: none; position: sticky; top: 0; z-index: 4; height: 0; }
+  .book.scrolled .bk-strip { display: block; }
+  .bk-strip > div { position: absolute; left: 0; right: 0; top: 0; padding: 4px 6px 3px; background: var(--panel); border-bottom: 1px solid var(--line); box-shadow: 0 6px 8px -6px rgba(0,0,0,.55); font-size: 11.5px; font-variant-numeric: tabular-nums; }
+  .bk-strip .sr { display: flex; justify-content: space-between; gap: 6px; line-height: 1.55; white-space: nowrap; }
+  .bk-strip .l { color: var(--faint); margin-right: 3px; }
+  .bk-strip b { font-weight: 700; }
+  .bk-strip .up { color: var(--up); } .bk-strip .down { color: var(--down); }
   .bk-side { margin-bottom: 8px; padding: 7px 10px; border-radius: 10px; background: var(--raised); font-size: 12px; }
   .bk-side .bs-g.a { display: flex; justify-content: space-between; gap: 8px; }
   .bk-side .bs-g:not(.a) { display: none; }
@@ -5664,6 +5672,18 @@ function bookSideHtml(base, q, solo, coin) {   // solo: 호가가 없을 때 시
     + `<div class="bs-g">${row("상승VI", o ? fmtNum(tickUp(o * 11 / 10)) : "-", "up")}${row("하락VI", o ? fmtNum(tickDown(o * 9 / 10)) : "-", "down")}</div>`
     + `</div>`;
 }
+function bookStripHtml(base, q, coin) {   // 스크롤하면 맨 위에 고정되는 요약 띠 (값은 bookSideHtml 코너 패널과 같음)
+  const f = n => (n > 0 ? (coin ? fmtCoin(n) : fmtNum(n)) : "-");
+  const cls = p => (!base || !(p > 0) ? "" : p > base ? "up" : p < base ? "down" : "");
+  const it = (l, p, c) => `<span><span class="l">${l}</span><b class="${c === undefined ? cls(p) : c}">${f(p)}</b></span>`;
+  const o = q && q.open > 0 ? q.open : 0, si = stockInfo || {};
+  const l1 = it("시", o) + it("고", q && q.high) + it("저", q && q.low) + (coin ? "" : it("기준", base, ""));
+  if (coin) return `<div class="bk-strip"><div><div class="sr">${l1}</div></div></div>`;
+  const up = si.upper_limit > 0 ? si.upper_limit : base > 0 ? tickDown(base * 13 / 10) : 0;
+  const dn = si.lower_limit > 0 ? si.lower_limit : base > 0 ? tickUp(base * 7 / 10) : 0;
+  const l2 = it("상한", up, "up") + it("하한", dn, "down") + it("상VI", o ? tickUp(o * 11 / 10) : 0, "up") + it("하VI", o ? tickDown(o * 9 / 10) : 0, "down");
+  return `<div class="bk-strip"><div><div class="sr">${l1}</div><div class="sr">${l2}</div></div></div>`;
+}
 function renderBook() {
   const box = $("bookBox"), note = $("bookNote"), d = bookData, coin = !!(chartState && chartState.coin);
   const qn = coin ? fmtCoinQty : fmtNum;   // 코인 수량은 소수
@@ -5696,7 +5716,7 @@ function renderBook() {
   const tickRows = tickData && tickData.available ? tickData.rows.map(r => `<div><span class="t-p ${dir(r.price)}">${pf(r.price)}</span><span class="t-q ${r.side === "buy" ? "up" : r.side === "sell" ? "down" : ""}">${qn(r.qty)}</span></div>`).join("") : "";
   const st = tickData && tickData.available && tickData.strength;   // 최근 체결 중 매수·매도 체결 비율 (서버를 켠 뒤 받은 체결 기준)
   const strHtml = st ? `<div class="bk-str" title="서버가 받은 최근 ${st.n}건 체결 기준 (수량 가중)"><span class="a">매도 ${100 - st.buy}%</span><span class="bar"><i style="width:${st.buy}%"></i></span><span class="b">매수 ${st.buy}%</span><em>${st.n}건</em></div>` : "";
-  box.innerHTML = bookSideHtml(base, q, false, coin) + askRows.join("") + bidRows.join("") + (tickRows ? `<div class="bk-ticks">${tickRows}</div>` : "");
+  box.innerHTML = bookStripHtml(base, q, coin) + bookSideHtml(base, q, false, coin) + askRows.join("") + bidRows.join("") + (tickRows ? `<div class="bk-ticks">${tickRows}</div>` : "");
   $("bookSum").innerHTML = strHtml
     + `<div class="bk-total"><span class="a">${qn(ta)}</span><em>총 잔량</em><span class="b">${qn(tb)}</span></div>`
     + `<div class="bk-ratio"><span class="a" style="width:${pa.toFixed(1)}%"></span><span class="b" style="width:${(100 - pa).toFixed(1)}%"></span></div>`;
@@ -5705,6 +5725,7 @@ function renderBook() {
   $("bookSub").textContent = t;
   note.textContent = window.IS_DEMO ? demoNote : coin ? "업비트 호가 기준(매도·매수 10단), 2초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 잔량이고 수량 단위는 코인 개수예요. 잔량 증감은 직전 조회와 비교한 값이에요." : "한국투자증권 호가 기준, 2초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 잔량이에요. VI는 시가 ±10%로 계산한 정적 VI 참고값이라 증권사 앱과 한 호가 다를 수 있어요.";
 }
+$("bookBox").addEventListener("scroll", () => $("bookBox").classList.toggle("scrolled", $("bookBox").scrollTop > 6), { passive: true });
 async function loadBook(code) {
   const reqId = ++bookReq;
   let d;
