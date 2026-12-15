@@ -758,6 +758,13 @@
   .ko-chips { display: flex; flex: none; } .ko-chips button { white-space: nowrap; flex: none; margin-right: 4px; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--faint); font-size: 12px; }
   .ko-chips button.on { color: var(--text); border-color: var(--text); font-weight: 700; }
   .ko-date { min-width: 0; width: 140px; background: none; color: var(--text); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; padding: 2px 4px; }
+  .ko-row .co-it { cursor: pointer; }
+  .ko-chev { margin-left: 6px; color: var(--faint); font-size: 11px; transition: transform .15s; display: inline-block; }
+  .ko-row.open .ko-chev { transform: rotate(180deg); }
+  .ko-det { display: none; grid-template-columns: 1fr 1fr; gap: 6px 14px; margin: 2px 2px 10px; padding: 10px 12px; border-radius: 10px; background: var(--panel2, rgba(255,255,255,.04)); font-size: 12px; }
+  .ko-row.open .ko-det { display: grid; }
+  .ko-det span { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
+  .ko-det em { font-style: normal; color: var(--faint); flex: none; } .ko-det b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
   .ko-cancel { margin-top: 6px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--down); background: none; color: var(--down); font-size: 12px; font-weight: 700; }
   .co-side { flex: none; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; }
   .co-side.bid { color: var(--up); background: var(--up-soft); } .co-side.ask { color: var(--down); background: var(--down-soft, rgba(80,130,255,.15)); }
@@ -2977,7 +2984,7 @@ async function openKo(keep) {
     renderKo(d);
   } catch (e) { $("koBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
-var koList = [], koNote = "";
+var koList = [], koNote = "", koOpen = new Set();   // koOpen: 펼쳐 둔 주문(새로고침해도 유지)
 function canCancel(o, d) {   // 정정으로 생긴 주문(구분 칸에 '정정' 글자)도 취소 가능, 취소 행·거부·이미 다른 주문으로 바뀐 것만 제외 (서버가 다시 한 번 검사)
   const mine = o.no.replace(/^0+/, "");
   return d.cancelEnabled && d.date === koToday().replace(/-/g, "") && o.remain > 0 && !o.reject && !o.amend.includes("취소")
@@ -3005,15 +3012,22 @@ function renderKo(d) {
     const state = o.reject ? `거부 (${o.reject})` : child ? (o.filled > 0 ? "일부체결 후 " : "") + (child.amend.includes("취") ? "취소됨" : "정정됨")
       : isCancelRow ? "취소 접수" : o.remain > 0 ? (isAmendRow ? "정정 후 미체결" : o.filled > 0 ? "일부체결" : "미체결") : isAmendRow ? "정정 접수" : o.amend ? o.amend : "체결";
     const fill = o.filled > 0 ? ` · 체결 ${fmtKrw(o.filled)}주${o.fillPrice ? ` @ ${fmtKrw(o.fillPrice)}원` : ""}` : "";
-    return `<div class="kb-it co-it num"><span class="kb-logo">${esc((o.name || "?").slice(0, 1))}</span>
-      <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${buy ? "bid" : "ask"}">${esc(o.sideNm || (buy ? "매수" : "매도"))}</span></div><div class="kb-q">${fmtKrw(o.qty)}주${o.remain > 0 ? ` (미체결 ${fmtKrw(o.remain)})` : ""}${fill}</div>${d.errors && d.errors.length ? "" : `<div class="kb-q">${esc(o.acc)}</div>`}</div>
-      <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : isCancelRow ? "-" : "시장가"}</div><div class="kb-q">${esc(state)} · ${esc(t)}</div>${canCancel(o, d) ? `<button type="button" class="ko-cancel" data-i="${list.indexOf(o)}">주문 취소</button>` : ""}</div></div>`;
+    const key = o.accId + ":" + o.no, open = koOpen.has(key);
+    const kv = (a, b) => `<span><em>${a}</em><b>${b}</b></span>`;
+    const det = `<div class="ko-det">${kv("주문수량", fmtKrw(o.qty))}${kv("주문가격", fmtKrw(o.price))}${kv("체결수량", fmtKrw(o.filled))}${kv("체결가격", fmtKrw(o.fillPrice))}${kv("미체결량", fmtKrw(o.remain))}${kv("주문구분", esc(o.type || "-"))}${kv("주문유형", esc(o.kind || "-"))}${kv("시장구분", esc(o.route || "-"))}${kv("주문번호", esc(o.no.replace(/^0+/, "") || "-"))}${kv("주문시간", esc(t || "-"))}${kv("정정/취소", esc(o.amend || "-"))}${kv("거부여부", esc(o.reject || "-"))}</div>`;
+    return `<div class="ko-row${open ? " open" : ""}" data-k="${esc(key)}"><div class="kb-it co-it num"><span class="kb-logo">${esc((o.name || "?").slice(0, 1))}</span>
+      <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${buy ? "bid" : "ask"}">${esc(o.sideNm || (buy ? "매수" : "매도"))}</span><span class="ko-chev">▾</span></div><div class="kb-q">${fmtKrw(o.qty)}주${o.remain > 0 ? ` (미체결 ${fmtKrw(o.remain)})` : ""}${fill}</div>${d.errors && d.errors.length ? "" : `<div class="kb-q">${esc(o.acc)}</div>`}</div>
+      <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : isCancelRow ? "-" : "시장가"}</div><div class="kb-q">${esc(state)} · ${esc(t)}</div>${canCancel(o, d) ? `<button type="button" class="ko-cancel" data-i="${list.indexOf(o)}">주문 취소</button>` : ""}</div></div>${det}</div>`;
   }).join("");
   const note = koNote ? `<div class="kb-card2">${esc(koNote)}</div>` : ""; koNote = "";
   const warn = note + (d.errors || []).map(e => `<div class="err">${esc(e.name)}: ${esc(e.error)}</div>`).join("");
   $("koBody").innerHTML = `${warn}<div class="kb-sortbar"><span class="num">${list.length}건 · 최신순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>내역이 없어요</div>"}</div><div class="kb-note">${d.cancelEnabled ? "오늘 낸 미체결 주문만 취소할 수 있어요 (신규 주문·정정은 없어요)." : "보기 전용이에요."} 국내 주식만, 예약주문은 포함되지 않아요.</div>`;
 }
-$("koBody").addEventListener("click", e => { const b = e.target.closest(".ko-cancel"); if (b) cancelKo(koList[+b.dataset.i]); });
+$("koBody").addEventListener("click", e => {
+  const b = e.target.closest(".ko-cancel"); if (b) { cancelKo(koList[+b.dataset.i]); return; }
+  const row = e.target.closest(".ko-row"); if (!row) return;
+  const k = row.dataset.k; row.classList.toggle("open"); koOpen[row.classList.contains("open") ? "add" : "delete"](k);
+});
 $("kbOrders").addEventListener("click", () => openKo(false));
 $("koRefresh").addEventListener("click", () => openKo(true));
 $("koChips").addEventListener("click", e => { const b = e.target.closest("button[data-c]"); if (b) { ko.ccls = b.dataset.c; openKo(true); } });

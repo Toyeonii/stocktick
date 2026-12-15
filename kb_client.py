@@ -258,7 +258,7 @@ def parse_orders(body, acc_name, acc_id=""):
             "acc": acc_name, "accId": acc_id, "no": (r.get("ordr_no") or "").strip(), "orgNo": (r.get("orgn_ordr_no") or "").strip().lstrip("0"),
             "code": _code(r.get("stnd_is_no")), "name": (r.get("hngl_shrt_nm") or "").strip(),
             "side": "buy" if "매수" in side else "sell" if "매도" in side else "", "sideNm": side,
-            "kind": (r.get("ordr_typ_cd") or "").strip(), "type": (r.get("ordr_ccd") or "").strip(),
+            "kind": (r.get("ordr_typ_cd") or "").strip(), "type": (r.get("ordr_ccd") or "").strip(), "route": (r.get("sor_ordr_ccdnm") or "").strip(),
             "amend": (r.get("crct_cncl_ccd") or "").strip(), "reject": (r.get("rfsl_rsn_nm") or "").strip(),
             "price": _n(r.get("ordr_uprc")), "qty": _n(r.get("ordr_q")), "filled": _n(r.get("tl_ccls_q")),
             "remain": _n(r.get("nccls_q")), "fillPrice": _n(r.get("ccls_uprc")), "time": (r.get("ordr_tm") or "").strip(),

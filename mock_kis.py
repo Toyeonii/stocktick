@@ -757,7 +757,7 @@ def block_outbound():
 
 def get_kb_orders(date=None, ccls="0"):
     """데모: KB 체결/미체결 모양의 가상 주문 (보기 전용)"""
-    base = {"acc": "KB 주계좌", "accId": "1", "orgNo": "", "kind": "현금", "type": "지정가", "amend": "", "reject": "", "fillPrice": 0.0}
+    base = {"acc": "KB 주계좌", "accId": "1", "orgNo": "", "kind": "현금매수", "type": "지정가", "route": "스마트(K)", "amend": "", "reject": "", "fillPrice": 0.0}
     rows = [
         dict(base, no="0060000714", code="005930", name="삼성전자", side="buy", sideNm="매수", price=220000.0, qty=1.0, filled=0.0, remain=1.0, time="153015"),
         dict(base, no="0060000713", code="005380", name="현대차", side="sell", sideNm="매도", price=260000.0, qty=3.0, filled=1.0, remain=2.0, fillPrice=260000.0, time="141200"),
