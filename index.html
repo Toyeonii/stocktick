@@ -5389,7 +5389,9 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
       ? { visible: true, baseValue: { type: "price", price: chartState.prevClose }, topLineColor: "#8a93a8", bottomLineColor: "#8a93a8", topFillColor1: "rgba(138,147,168,.18)", topFillColor2: "rgba(138,147,168,.03)", bottomFillColor1: "rgba(138,147,168,.03)", bottomFillColor2: "rgba(138,147,168,.18)" }
       : { visible: true, baseValue: { type: "price", price: chartState.prevClose }, topLineColor: C.up, bottomLineColor: C.down, topFillColor1: "rgba(240,68,82,.30)", topFillColor2: "rgba(240,68,82,.04)", bottomFillColor1: "rgba(61,139,255,.04)", bottomFillColor2: "rgba(61,139,255,.30)" });
     let carry = bars[0].close;
-    baseSeries.setData(grid.map(t => { if (byTime.has(t)) { carry = byTime.get(t).close; return { time: t, value: carry }; } return t > lastT || t < tat(9, 0) ? { time: t } : { time: t, value: carry }; }));
+    // 선은 5분봉 종가로 그리므로 최고·최저가 선 위가 아니라 허공에 찍히던 문제: 그날 최고·최저가 나온 봉의 점만 고가·저가 값으로 둠 (선이 실제 최고·최저를 지나고, 표시 글자 값 = 상단 고가·저가와 같음)
+    const hb = bars.reduce((m, x) => (x.high > m.high ? x : m), bars[0]), lb = bars.reduce((m, x) => (x.low < m.low ? x : m), bars[0]);
+    baseSeries.setData(grid.map(t => { if (byTime.has(t)) { carry = byTime.get(t).close; return { time: t, value: hb.time !== lb.time && t !== lastT && t === hb.time ? hb.high : hb.time !== lb.time && t !== lastT && t === lb.time ? lb.low : carry }; } return t > lastT || t < tat(9, 0) ? { time: t } : { time: t, value: carry }; }));
     d1LineOwner = baseSeries;
   }
   d1Line = d1LineOwner.createPriceLine({ price: chartState.prevClose, color: "#8a93a8", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: "전일" });
