@@ -772,6 +772,7 @@
   /* 주문 내역 창: 제목·필터(전체/체결/미체결·날짜)·아래 버튼은 고정, 주문 카드 목록만 스크롤 */
   #koModal .hold-card { position: relative; display: flex; flex-direction: column; overflow: hidden; max-height: calc(var(--app-h, 100vh) - 32px); }
   #koModal .kb-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  #koBody > .kb-sortbar { position: sticky; top: 0; z-index: 2; margin: 0 0 8px; padding: 8px 2px 8px; background: var(--panel); }
   #koModal .hold-card > h3, #koModal .hold-card > .kb-sortbar, #koModal .hold-actions { flex: none; }
   /* 주문 1건 = 카드 1장 (구분선 대신 둥근 카드, 내용은 그대로) */
   .ko-row { margin: 0 0 10px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); overflow: hidden; }
