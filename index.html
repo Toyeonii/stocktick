@@ -4388,7 +4388,7 @@ function renderDetailQuote(q) {
   const afterTag = krxSession() === "after" && !q.noAfter
     ? `<span class="tag-close tag-after" title="KRX 애프터마켓(16:00~20:00) 체결가예요. ETF·ETN은 애프터마켓이 없어 정규장 종가 그대로예요">애프터</span>` : "";
   priceEl.innerHTML = fmtNum(q.price) + (q.live === false ? staleTag(q) : "");
-  $("dAfterTag").innerHTML = afterTag;
+  $("dAfterTag").innerHTML = afterTag; priceEl.style.fontSize = "";
   const d = dirOf(q.change);
   chEl.className = `pill big ${d} num`;
   chEl.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${fmtNum(Math.abs(q.change))}　${fmtRate(q.rate)}`;
@@ -5952,7 +5952,7 @@ function renderIndexQuote(i) {
   else if (i.kind === "us") renderUsIdxInfo(i.key);
   $("dPrice").textContent = f2(i.price);
   const d = dirOf(i.rate || 0), ch = $("dChange");
-  $("dAfterTag").innerHTML = "";
+  $("dAfterTag").innerHTML = ""; $("dPrice").style.fontSize = "";
   ch.className = `pill big ${d} num`;
   ch.textContent = i.rate == null ? "-" : `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${i.change == null ? "" : Math.abs(i.change).toFixed(2)}　${fmtRate(i.rate)}`;
 }
@@ -5991,7 +5991,7 @@ function openIndexChart(key) {
 // 미국 종목 상세: 지수 상세와 같은 틀(차트 + 현재가, 정보·탭 없음). chartState.us 로 구분
 function renderUsQuote(q) {
   const priceEl = $("dPrice"), ch = $("dChange");
-  $("dAfterTag").innerHTML = "";
+  $("dAfterTag").innerHTML = ""; $("dPrice").style.fontSize = "";
   if (!q || q.price == null) { priceEl.textContent = "-"; ch.className = "pill big flat num"; ch.textContent = "-"; return; }
   priceEl.innerHTML = fmtUsd(q.price) + usTag(q);
   const d = dirOf(q.change);
@@ -6105,7 +6105,7 @@ async function loadKimp(code) {
 }
 function renderCoinQuote(q) {
   const priceEl = $("dPrice"), ch = $("dChange");
-  $("dAfterTag").innerHTML = "";
+  $("dAfterTag").innerHTML = ""; $("dPrice").style.fontSize = "";
   if (!q || q.price == null) { priceEl.textContent = "-"; ch.className = "pill big flat num"; ch.textContent = "-"; return; }
   priceEl.textContent = fmtCoin(q.price);
   $("cnAmt").textContent = fmtWon(q.amount);
@@ -6117,7 +6117,19 @@ function renderCoinQuote(q) {
   const d = dirOf(q.change);
   ch.className = `pill big ${d} num`;
   ch.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${fmtCoin(Math.abs(q.change), q.price)}　${fmtRate(q.rate)}`;
+  fitCoinQuote();
 }
+function fitCoinQuote() {   // 금액이 큰 코인(비트코인 등)도 가격과 등락이 한 줄에 들어오게 가격 글자만 줄임 (끝까지 줄여도 모자라면 예전처럼 아랫줄로)
+  const priceEl = $("dPrice"), ch = $("dChange"), box = document.querySelector(".d-quote"), tools = document.querySelector(".q-tools");
+  if (!box || !box.offsetWidth) return;
+  priceEl.style.fontSize = "";
+  const avail = box.clientWidth - (tools ? tools.offsetWidth + 10 : 0);
+  for (let fs = parseFloat(getComputedStyle(priceEl).fontSize); fs >= 22; fs -= 2) {
+    priceEl.style.fontSize = fs + "px";
+    if (priceEl.offsetWidth + 12 + ch.offsetWidth <= avail) return;
+  }
+}
+addEventListener("resize", () => { if (chartState && chartState.coin) fitCoinQuote(); });
 function openCoinChart(code) {
   const item = watchlist.find(w => w.code === code); if (!item) return;
   clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer); stopBook(); stopMem();   // 국내 종목용 갱신 중지
@@ -6468,7 +6480,7 @@ async function loadFxStats(key) {
 function renderFxQuote(q) {
   $("dPrice").textContent = f2(q.price);
   const d = dirOf(q.rate || 0), ch = $("dChange");
-  $("dAfterTag").innerHTML = "";
+  $("dAfterTag").innerHTML = ""; $("dPrice").style.fontSize = "";
   ch.className = `pill big ${d} num`;
   ch.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${Math.abs(q.change).toFixed(2)}　${fmtRate(q.rate)}`;
 }
