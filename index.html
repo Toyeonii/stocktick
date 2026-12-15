@@ -1813,10 +1813,13 @@ const SEL_KEY = "stocktick_selected";
 const GROUPS_KEY = "stocktick_groups";
 // 실제로 보이는 높이(--app-h): 회전, 홈 화면 앱으로 돌아올 때, 주소창·툴바가 바뀔 때마다 갱신
 (function () {
-  const fit = () => document.documentElement.style.setProperty("--app-h", window.innerHeight + "px");
+  let last = 0;
+  const fit = () => { const h = window.innerHeight; if (h === last) return; last = h; document.documentElement.style.setProperty("--app-h", h + "px"); };
   fit();
-  ["resize", "orientationchange", "pageshow"].forEach(ev => addEventListener(ev, fit));
+  ["resize", "orientationchange", "pageshow", "focus", "touchend"].forEach(ev => addEventListener(ev, fit, ev === "touchend" ? { passive: true } : undefined));
   document.addEventListener("visibilitychange", () => { if (!document.hidden) fit(); });
+  if (window.visualViewport) visualViewport.addEventListener("resize", fit);
+  setInterval(fit, 1000);   // 아이폰에서 주소창·툴바 변화나 앱 복귀 때 resize를 놓쳐 높이가 예전 값으로 남아 화면이 잘리던 경우 대비 (값이 같으면 아무것도 안 함)
 })();
 function loadGroupsLocal() {
   try {
