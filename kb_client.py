@@ -312,8 +312,11 @@ def _live_order(acc, order_no, code):
         raise RuntimeError("취소 요청 행이거나 거부된 주문이라 취소·정정할 수 없어요")
     if me["remain"] <= 0:
         raise RuntimeError("미체결 수량이 없어요 (이미 체결됐거나 취소됐어요)")
+    # 이 주문을 가리키는 정정·취소 행이 있어도, 일부정정·일부취소라면 원주문은 남은 수량만큼 살아 있음
+    # (미체결 + 정정·취소로 넘어간 수량 합이 주문수량-체결수량을 넘으면 아직 미체결 값이 안 줄어든 '이미 바뀐 주문')
     mine = order_no.lstrip("0")
-    if any(o["orgNo"] == mine and o["amend"] for o in rows):
+    moved = sum(o["qty"] for o in rows if o["orgNo"] == mine and o["amend"])
+    if moved and me["remain"] + moved > me["qty"] - me["filled"]:
         raise RuntimeError("이미 정정·취소가 접수돼 다른 주문으로 바뀐 주문이에요 (목록을 새로고침해 보세요)")
     return me
 

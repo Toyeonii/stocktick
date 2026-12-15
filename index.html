@@ -3001,10 +3001,14 @@ async function openKo(keep) {
   } catch (e) { $("koBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
 var koData = {}, koList = [], koNote = "", koOpen = new Set();   // koOpen: 펼쳐 둔 주문(새로고침해도 유지)
+function koSuperseded(o, list) {   // 이 주문이 이미 다른 주문으로 완전히 바뀐 것인지 (일부정정·일부취소면 남은 수량만큼 아직 살아 있음, 서버 _live_order 와 같은 규칙)
+  const mine = o.no.replace(/^0+/, ""), moved = list.filter(r => r.orgNo === mine && r.amend).reduce((a, r) => a + r.qty, 0);
+  return moved > 0 && o.remain + moved > o.qty - o.filled;
+}
 function canCancel(o, d) {   // 정정으로 생긴 주문(구분 칸에 '정정' 글자)도 취소 가능, 취소 행·거부·이미 다른 주문으로 바뀐 것만 제외 (서버가 다시 한 번 검사)
   const mine = o.no.replace(/^0+/, "");
   return d.cancelEnabled && d.date === koToday().replace(/-/g, "") && o.remain > 0 && !o.reject && !o.amend.includes("취소")
-    && !(d.orders || []).some(r => r.orgNo === mine && r.amend);
+    && !koSuperseded(o, d.orders || []);
 }
 var kaOrder = null, kaMax = 10, kaSt = { m: "amend", r: "all" }, kaBusy = false;
 function kaSync() {   // 모드·범위에 맞게 입력칸·문구 갱신
@@ -3058,9 +3062,9 @@ function renderKo(d) {
   const rows = list.map(o => {
     const buy = o.side === "buy", t = o.time.length === 6 ? `${o.time.slice(0, 2)}:${o.time.slice(2, 4)}:${o.time.slice(4)}` : o.time;
     // 구분 칸 글자는 '11주취완'·'11주정완'처럼 줄여 와서 풀어 씀. 이 주문을 가리키는 정정·취소 행이 따로 있으면 '취소됨/정정됨'
-    const mine = o.no.replace(/^0+/, ""), child = list.find(r => r.orgNo === mine && r.amend);
+    const mine = o.no.replace(/^0+/, ""), child = list.find(r => r.orgNo === mine && r.amend), gone = child && koSuperseded(o, list);
     const isCancelRow = o.amend.includes("취"), isAmendRow = !isCancelRow && o.amend.includes("정");
-    const state = o.reject ? `거부 (${o.reject})` : child ? (o.filled > 0 ? "일부체결 후 " : "") + (child.amend.includes("취") ? "취소됨" : "정정됨")
+    const state = o.reject ? `거부 (${o.reject})` : child && o.remain > 0 && !gone ? "일부 " + (child.amend.includes("취") ? "취소" : "정정") + "됨 · 남은 주문" : child ? (o.filled > 0 ? "일부체결 후 " : "") + (child.amend.includes("취") ? "취소됨" : "정정됨")
       : isCancelRow ? "취소 접수" : o.remain > 0 ? (isAmendRow ? "정정 후 미체결" : o.filled > 0 ? "일부체결" : "미체결") : isAmendRow ? "정정 접수" : o.amend ? o.amend : "체결";
     const fill = o.filled > 0 ? ` · 체결 ${fmtKrw(o.filled)}주${o.fillPrice ? ` @ ${fmtKrw(o.fillPrice)}원` : ""}` : "";
     const key = o.accId + ":" + o.no, open = koOpen.has(key);
