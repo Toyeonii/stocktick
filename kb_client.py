@@ -312,13 +312,15 @@ def cancel_order(acc_id, order_no, code):
         me = next((o for o in rows if o["no"] == order_no and o["code"] == code), None)
         if not me:
             raise RuntimeError("오늘 낸 그 주문을 KB에서 찾지 못했어요 (목록을 새로고침해 보세요)")
-        if me["amend"] or me["reject"]:
-            raise RuntimeError("취소·정정·거부된 주문 행이라 취소할 수 없어요")
+        # 정정으로 생긴 주문은 구분 칸에 '11주정정완료' 같은 글자가 있어도 살아 있는 주문이라 취소 가능.
+        # 막는 것: 취소 행 자체, 거부된 행, 미체결 0, 이 주문을 가리키는 정정·취소 행이 따로 있는 경우(이미 새 주문으로 바뀜)
+        if "취소" in me["amend"] or me["reject"]:
+            raise RuntimeError("취소 요청 행이거나 거부된 주문이라 취소할 수 없어요")
         if me["remain"] <= 0:
             raise RuntimeError("미체결 수량이 없어요 (이미 체결됐거나 취소됐어요)")
         mine = order_no.lstrip("0")
-        if any(o["orgNo"] == mine and "취소" in o["amend"] for o in rows):
-            raise RuntimeError("이미 취소가 접수된 주문이에요")
+        if any(o["orgNo"] == mine and o["amend"] for o in rows):
+            raise RuntimeError("이미 정정·취소가 접수돼 다른 주문으로 바뀐 주문이에요 (목록을 새로고침해 보세요)")
         rec = {"act": "cancel", "acc": acc["name"], "orderNo": order_no, "code": code, "name": me["name"], "side": me["sideNm"],
                "price": me["price"], "qty": me["qty"], "remain": me["remain"]}
         try:

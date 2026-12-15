@@ -2978,7 +2978,11 @@ async function openKo(keep) {
   } catch (e) { $("koBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
 var koList = [], koNote = "";
-function canCancel(o, d) { return d.cancelEnabled && d.date === koToday().replace(/-/g, "") && o.remain > 0 && !o.amend && !o.reject; }
+function canCancel(o, d) {   // 정정으로 생긴 주문(구분 칸에 '정정' 글자)도 취소 가능, 취소 행·거부·이미 다른 주문으로 바뀐 것만 제외 (서버가 다시 한 번 검사)
+  const mine = o.no.replace(/^0+/, "");
+  return d.cancelEnabled && d.date === koToday().replace(/-/g, "") && o.remain > 0 && !o.reject && !o.amend.includes("취소")
+    && !(d.orders || []).some(r => r.orgNo === mine && r.amend);
+}
 async function cancelKo(o) {
   const msg = `이 주문을 취소할까요?\n\n계좌: ${o.acc}\n종목: ${o.name} (${o.code})\n${o.sideNm} ${fmtKrw(o.price)}원 × ${fmtKrw(o.qty)}주 (미체결 ${fmtKrw(o.remain)}주)\n\n미체결 수량이 전부 취소돼요.`;
   if (!confirm(msg)) return;
