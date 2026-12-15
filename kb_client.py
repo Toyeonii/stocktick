@@ -245,6 +245,55 @@ def get_balance(force=False):
     return data
 
 
+def _kst_today():
+    return time.strftime("%Y%m%d", time.gmtime(time.time() + 9 * 3600))
+
+
+def parse_orders(body, acc_name):
+    """ssqm2341(체결/미체결) 응답 -> 주문 목록 (보기 전용)"""
+    out = []
+    for r in body.get("Record1") or []:
+        side = (r.get("trd_dl_ccd_nm") or "").strip()
+        out.append({
+            "acc": acc_name, "no": (r.get("ordr_no") or "").strip(), "orgNo": (r.get("orgn_ordr_no") or "").strip().lstrip("0"),
+            "code": _code(r.get("stnd_is_no")), "name": (r.get("hngl_shrt_nm") or "").strip(),
+            "side": "buy" if "매수" in side else "sell" if "매도" in side else "", "sideNm": side,
+            "kind": (r.get("ordr_typ_cd") or "").strip(), "type": (r.get("ordr_ccd") or "").strip(),
+            "amend": (r.get("crct_cncl_ccd") or "").strip(), "reject": (r.get("rfsl_rsn_nm") or "").strip(),
+            "price": _n(r.get("ordr_uprc")), "qty": _n(r.get("ordr_q")), "filled": _n(r.get("tl_ccls_q")),
+            "remain": _n(r.get("nccls_q")), "fillPrice": _n(r.get("ccls_uprc")), "time": (r.get("ordr_tm") or "").strip(),
+        })
+    return out
+
+
+def get_orders(date=None, ccls="0"):
+    """국내 주식 주문 체결/미체결 내역 (읽기 전용, ssqm2341). date: YYYYMMDD(기본 오늘), ccls: 0 전체 1 체결 2 미체결.
+    계좌마다 조회해 합치고, 계속조회(nxt_key)는 최대 5쪽까지. 한 계좌만 실패하면 errors 에 담음"""
+    if not configured():
+        raise RuntimeError("KB_APP_KEY / KB_APP_SECRET 이 .env 에 없어요")
+    date = (date or _kst_today()).strip()
+    if len(date) != 8 or not date.isdigit() or ccls not in ("0", "1", "2"):
+        raise RuntimeError("날짜(YYYYMMDD) 또는 구분 값이 잘못됐어요")
+    orders, errors = [], []
+    for acc in ACCOUNTS:
+        try:
+            key = ""
+            for _ in range(5):
+                body = _call(acc, "ssqm2341", {"ccls_clsf": ccls, "ordr_dt": date, "nxt_key": key})
+                orders += parse_orders(body, acc["name"])
+                nk = (body.get("nxt_key") or "").strip()
+                if not nk or nk == key or "계속" not in (body.get("o_msg") or ""):
+                    break
+                key = nk
+        except Exception as e:
+            print(f"[KB] {acc['name']} 주문내역 조회 실패: {type(e).__name__}: {e}", flush=True)
+            errors.append({"name": acc["name"], "error": str(e)})
+    if not orders and errors and len(errors) == len(ACCOUNTS):
+        raise RuntimeError("; ".join(f"{e['name']}: {e['error']}" for e in errors))
+    orders.sort(key=lambda o: (o["time"], o["no"]), reverse=True)
+    return {"date": date, "orders": orders, "errors": errors}
+
+
 def get_balance_raw(acc_id="1"):
     """진단용: KB가 준 응답 그대로 (acc_id: 1, 2 ... 계좌 순서)"""
     if not configured():

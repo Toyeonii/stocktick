@@ -191,6 +191,7 @@ if MOCK:
 import kb_client   # KB증권 잔고 조회 (읽기 전용). KB_APP_KEY/KB_APP_SECRET 이 없으면 화면에서 안내만 나옴
 if MOCK:
     kb_client.get_balance = mock_kis.get_kb_balance
+    kb_client.get_orders = mock_kis.get_kb_orders
     kb_client.configured = lambda: True
 
 app = Flask(__name__, static_folder=res_path("static"))
@@ -1083,6 +1084,18 @@ def kb_balance():
         return jsonify(kb_client.get_balance(force=request.args.get("force") == "1"))
     except Exception as e:
         print(f"[KB] 잔고 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 502
+
+
+@app.route("/api/kb-orders")
+def kb_orders():
+    """KB증권 체결/미체결 주문 내역 (읽기 전용, 주문·취소 기능 없음). ?date=YYYYMMDD(기본 오늘)&ccls=0전체|1체결|2미체결"""
+    if not kb_client.configured():
+        return jsonify({"error": "KB증권 키가 없어요. 이 PC의 .env 에 KB_APP_KEY, KB_APP_SECRET 을 넣어 주세요."}), 503
+    try:
+        return jsonify(kb_client.get_orders(request.args.get("date"), request.args.get("ccls", "0")))
+    except Exception as e:
+        print(f"[KB] 주문내역 조회 실패: {type(e).__name__}: {e}", flush=True)
         return jsonify({"error": str(e)}), 502
 
 

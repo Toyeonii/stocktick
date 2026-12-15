@@ -130,5 +130,16 @@ class NqFuturesParseTest(unittest.TestCase):
             futures_client.parse_chart(self._j(regularMarketPrice=None), 2000)
 
 
+class KbOrdersTest(unittest.TestCase):
+    def test_parse_orders(self):
+        body = {"Record1": [{"ordr_no": "0060000714", "orgn_ordr_no": "0000000000", "stnd_is_no": "A005930", "hngl_shrt_nm": "삼성전자 ",
+                             "trd_dl_ccd_nm": "매수", "ordr_ccd": "지정가", "ordr_uprc": "000000000000220000", "ordr_q": "000000000000000001",
+                             "tl_ccls_q": "000000000000000000", "nccls_q": "000000000000000001", "ccls_uprc": "000000000000000000",
+                             "ordr_tm": "153015", "crct_cncl_ccd": "               ", "rfsl_rsn_nm": "        "}]}
+        o = kb_client.parse_orders(body, "주계좌")[0]
+        self.assertEqual((o["code"], o["name"], o["side"], o["price"], o["qty"], o["remain"], o["amend"]),
+                         ("005930", "삼성전자", "buy", 220000.0, 1.0, 1.0, ""))
+
+
 if __name__ == "__main__":
     unittest.main()

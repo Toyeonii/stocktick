@@ -755,6 +755,9 @@
   .kb-rt { flex: none; text-align: right; } .kb-rt .kb-v { font-size: 15px; font-weight: 700; color: var(--text); } .kb-rt .kb-r { margin-top: 2px; font-size: 14px; font-weight: 700; }
   .kb-it .up { color: var(--up); } .kb-it .down { color: var(--down); }
   .kb-it.co-it { cursor: default; } .kb-it.co-it:active { background: none; }
+  .ko-chips { display: flex; flex: none; } .ko-chips button { white-space: nowrap; flex: none; margin-right: 4px; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--faint); font-size: 12px; }
+  .ko-chips button.on { color: var(--text); border-color: var(--text); font-weight: 700; }
+  .ko-date { min-width: 0; width: 140px; background: none; color: var(--text); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; padding: 2px 4px; }
   .co-side { flex: none; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; }
   .co-side.bid { color: var(--up); background: var(--up-soft); } .co-side.ask { color: var(--down); background: var(--down-soft, rgba(80,130,255,.15)); }
   .kb-sortbar { display: flex; justify-content: space-between; align-items: center; margin: 14px 2px 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--faint); }
@@ -1433,7 +1436,7 @@
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="kbTitle">
     <h3 id="kbTitle">내 주식</h3>
     <div id="kbBody" class="kb-body">불러오는 중…</div>
-    <div class="hold-actions"><span class="sp"></span><button id="kbClose" type="button">닫기</button><button id="kbApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
+    <div class="hold-actions"><button id="kbOrders" type="button">주문 내역</button><span class="sp"></span><button id="kbClose" type="button">닫기</button><button id="kbApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
   </div>
 </div>
 
@@ -1476,6 +1479,14 @@
   </div>
 </div>
 
+<div class="hold-modal" id="koModal" hidden>
+  <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="koTitle">
+    <h3 id="koTitle">KB 주문 내역</h3>
+    <div class="kb-sortbar"><span class="ko-chips" id="koChips"></span><input type="date" id="koDate" class="ko-date"></div>
+    <div id="koBody" class="kb-body">불러오는 중…</div>
+    <div class="hold-actions"><button id="koRefresh" type="button">새로고침</button><span class="sp"></span><button id="koClose" type="button" class="primary">닫기</button></div>
+  </div>
+</div>
 <div class="hold-modal" id="coModal" hidden>
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="coTitle">
     <h3 id="coTitle">미체결 주문</h3>
@@ -2948,6 +2959,41 @@ function renderCo(list) {
   }).join("");
   $("coBody").innerHTML = `<div class="kb-sortbar"><span class="num">미체결 ${list.length}건 · 최신순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>미체결 주문이 없어요</div>"}</div><div class="kb-note">보기 전용이에요 (주문·취소 기능은 없어요). 예약 주문은 포함되지 않아요. 키에 '주문조회' 권한이 있어야 해요.</div>`;
 }
+// ---------- KB 주문 내역 (체결·미체결, 읽기 전용: 주문·취소 기능 없음) ----------
+var ko = { ccls: "0", date: "" };
+const KO_CHIPS = [["0", "전체"], ["1", "체결"], ["2", "미체결"]];
+function koToday() { const d = new Date(Date.now() + 9 * 3600e3); return d.toISOString().slice(0, 10); }
+async function openKo(keep) {
+  $("koModal").hidden = false;
+  if (!keep || !ko.date) ko.date = koToday();
+  $("koDate").value = ko.date; $("koDate").max = koToday();
+  $("koChips").innerHTML = KO_CHIPS.map(([k, n]) => `<button type="button" data-c="${k}" class="${k === ko.ccls ? "on" : ""}">${n}</button>`).join("");
+  $("koBody").innerHTML = "KB증권에서 불러오는 중…";
+  try {
+    const r = await fetch(`/api/kb-orders?date=${ko.date.replace(/-/g, "")}&ccls=${ko.ccls}`), d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+    renderKo(d);
+  } catch (e) { $("koBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+}
+function renderKo(d) {
+  const list = d.orders || [];
+  const rows = list.map(o => {
+    const buy = o.side === "buy", t = o.time.length === 6 ? `${o.time.slice(0, 2)}:${o.time.slice(2, 4)}:${o.time.slice(4)}` : o.time;
+    const state = o.reject ? `거부 (${o.reject})` : o.amend ? o.amend : o.remain > 0 ? (o.filled > 0 ? "일부체결" : "미체결") : "체결";
+    const fill = o.filled > 0 ? ` · 체결 ${fmtKrw(o.filled)}주${o.fillPrice ? ` @ ${fmtKrw(o.fillPrice)}원` : ""}` : "";
+    return `<div class="kb-it co-it num"><span class="kb-logo">${esc((o.name || "?").slice(0, 1))}</span>
+      <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${buy ? "bid" : "ask"}">${esc(o.sideNm || (buy ? "매수" : "매도"))}</span></div><div class="kb-q">${fmtKrw(o.qty)}주${o.remain > 0 ? ` (미체결 ${fmtKrw(o.remain)})` : ""}${fill}</div>${d.errors && d.errors.length ? "" : `<div class="kb-q">${esc(o.acc)}</div>`}</div>
+      <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : "시장가"}</div><div class="kb-q">${esc(state)} · ${esc(t)}</div></div></div>`;
+  }).join("");
+  const warn = (d.errors || []).map(e => `<div class="err">${esc(e.name)}: ${esc(e.error)}</div>`).join("");
+  $("koBody").innerHTML = `${warn}<div class="kb-sortbar"><span class="num">${list.length}건 · 최신순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>내역이 없어요</div>"}</div><div class="kb-note">보기 전용이에요 (주문·취소 기능은 없어요). 국내 주식만, 예약주문은 포함되지 않아요.</div>`;
+}
+$("kbOrders").addEventListener("click", () => openKo(false));
+$("koRefresh").addEventListener("click", () => openKo(true));
+$("koChips").addEventListener("click", e => { const b = e.target.closest("button[data-c]"); if (b) { ko.ccls = b.dataset.c; openKo(true); } });
+$("koDate").addEventListener("change", () => { if ($("koDate").value) { ko.date = $("koDate").value; openKo(true); } });
+$("koClose").addEventListener("click", () => { $("koModal").hidden = true; });
+$("koModal").addEventListener("click", e => { if (e.target === $("koModal")) $("koModal").hidden = true; });
 $("cxOrders").addEventListener("click", openCo);
 $("coRefresh").addEventListener("click", openCo);
 $("coClose").addEventListener("click", () => { $("coModal").hidden = true; });
@@ -3423,7 +3469,7 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
 
 /* 팝업 창을 아래로 쓸어 내리면 닫기 (아이폰 시트처럼). 창 안 목록이 맨 위일 때, 세로로 확실히 내릴 때만 */
 (function () {
-  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", anModal: "anClose", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel" };
+  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", koModal: "koClose", anModal: "anClose", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel" };
   Object.keys(CLOSERS).forEach(id => {
     const modal = $(id), card = modal && modal.querySelector(".hold-card");
     if (!card) return;

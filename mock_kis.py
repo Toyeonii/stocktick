@@ -755,6 +755,20 @@ def block_outbound():
     socket.socket.connect, socket.socket.connect_ex, socket.getaddrinfo = connect, connect_ex, getaddrinfo
 
 
+def get_kb_orders(date=None, ccls="0"):
+    """데모: KB 체결/미체결 모양의 가상 주문 (보기 전용)"""
+    base = {"acc": "KB 주계좌", "orgNo": "", "kind": "현금", "type": "지정가", "amend": "", "reject": "", "fillPrice": 0.0}
+    rows = [
+        dict(base, no="0060000714", code="005930", name="삼성전자", side="buy", sideNm="매수", price=220000.0, qty=1.0, filled=0.0, remain=1.0, time="153015"),
+        dict(base, no="0060000713", code="005380", name="현대차", side="sell", sideNm="매도", price=260000.0, qty=3.0, filled=1.0, remain=2.0, fillPrice=260000.0, time="141200"),
+        dict(base, no="0060000712", code="000660", name="SK하이닉스", side="buy", sideNm="매수", price=180000.0, qty=2.0, filled=2.0, remain=0.0, fillPrice=179500.0, time="093010"),
+        dict(base, no="0060000711", code="005930", name="삼성전자", side="buy", sideNm="매수", price=210000.0, qty=1.0, filled=0.0, remain=0.0, amend="취소", time="091500"),
+    ]
+    if ccls == "1": rows = [r for r in rows if r["filled"] > 0]
+    elif ccls == "2": rows = [r for r in rows if r["remain"] > 0]
+    return {"date": date or "", "orders": rows, "errors": []}
+
+
 def get_kb_balance(force=False):
     """데모: KB 잔고 모양의 가상 값 (계좌 2개를 합침: 삼성전자는 두 계좌에 나뉘어 있고, 목록에 없는 종목도 하나 넣음)"""
     import kb_client
