@@ -761,9 +761,16 @@
   .kb-rt { flex: none; text-align: right; } .kb-rt .kb-v { font-size: 15px; font-weight: 700; color: var(--text); } .kb-rt .kb-r { margin-top: 2px; font-size: 14px; font-weight: 700; }
   .kb-it .up { color: var(--up); } .kb-it .down { color: var(--down); }
   .kb-it.co-it { cursor: default; } .kb-it.co-it:active { background: none; }
+  .ko-pend { color: var(--gold); font-weight: 700; }
   .ko-chips { display: flex; flex: none; } .ko-chips button { white-space: nowrap; flex: none; margin-right: 4px; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--faint); font-size: 12px; }
   .ko-chips button.on { color: var(--text); border-color: var(--text); font-weight: 700; }
-  .ko-date { min-width: 0; width: 140px; background: none; color: var(--text); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; padding: 2px 4px; }
+  .ko-dnav { display: flex; align-items: center; gap: 4px; margin-left: auto; } .ko-dnav button { flex: none; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--dim); font-size: 15px; line-height: 1; } .ko-dnav button:disabled { opacity: .3; }
+  #koModal .kb-sortbar { flex-wrap: wrap; gap: 6px; }
+  #koModal .ko-dnav button { width: 24px; height: 24px; }
+  #koModal .ko-dnav .ko-date { width: 118px; flex: none; margin: 0; padding: 3px 2px; font-size: 12px; text-align: center; }
+  #koModal .ko-flt select { font-size: 12px; height: 32px; }   /* 폰은 16px 강제 규칙이 우선 */
+  .ko-flt { display: flex; gap: 6px; margin-top: 6px; width: 100%; } .ko-flt select { flex: 1 1 0; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; padding: 4px 6px; } .ko-flt select.on { border-color: var(--gold); }
+  .ko-date { min-width: 0; width: 112px; background: none; color: var(--text); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; padding: 2px 4px; }
   .ko-row .co-it { cursor: pointer; }
   .ko-chev { margin-left: 6px; color: var(--faint); font-size: 11px; transition: transform .15s; display: inline-block; }
   .ko-row.open .ko-chev { transform: rotate(180deg); }
@@ -1533,7 +1540,7 @@
 <div class="hold-modal" id="koModal" hidden>
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="koTitle">
     <h3 id="koTitle">KB 주문 내역</h3>
-    <div class="kb-sortbar"><span class="ko-chips" id="koChips"></span><input type="date" id="koDate" class="ko-date"></div>
+    <div class="kb-sortbar"><span class="ko-chips" id="koChips"></span><span class="ko-dnav"><button type="button" id="koPrev" aria-label="전날">‹</button><input type="date" id="koDate" class="ko-date"><button type="button" id="koNext" aria-label="다음날">›</button></span></div>
     <div id="koBody" class="kb-body">불러오는 중…</div>
     <div class="hold-actions"><button id="koRefresh" type="button">새로고침</button><span class="sp"></span><button id="koClose" type="button" class="primary">닫기</button></div>
   </div>
@@ -3025,13 +3032,13 @@ function renderCo(list) {
   $("coBody").innerHTML = `<div class="kb-sortbar"><span class="num">미체결 ${list.length}건 · 최신순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>미체결 주문이 없어요</div>"}</div><div class="kb-note">보기 전용이에요 (주문·취소 기능은 없어요). 예약 주문은 포함되지 않아요. 키에 '주문조회' 권한이 있어야 해요.</div>`;
 }
 // ---------- KB 주문 내역 (체결·미체결, 읽기 전용: 주문·취소 기능 없음) ----------
-var ko = { ccls: "0", date: "" };
+var ko = { ccls: "0", date: "", sym: "", acc: "" };
 const KO_CHIPS = [["0", "전체"], ["1", "체결"], ["2", "미체결"]];
 function koToday() { const d = new Date(Date.now() + 9 * 3600e3); return d.toISOString().slice(0, 10); }
 async function openKo(keep) {
   $("koModal").hidden = false;
   if (!keep || !ko.date) ko.date = koToday();
-  $("koDate").value = ko.date; $("koDate").max = koToday();
+  $("koDate").value = ko.date; $("koDate").max = koToday(); $("koNext").disabled = ko.date >= koToday();
   $("koChips").innerHTML = KO_CHIPS.map(([k, n]) => `<button type="button" data-c="${k}" class="${k === ko.ccls ? "on" : ""}">${n}</button>`).join("");
   $("koBody").innerHTML = "KB증권에서 불러오는 중…";
   try {
@@ -3107,7 +3114,12 @@ async function kaSubmit() {
 }
 function renderKo(d) {
   const list = d.orders || []; koList = list; koData = d;
-  const rows = list.map(o => {
+  const syms = [...new Set(list.map(o => o.name))], accs = [...new Map(list.map(o => [o.accId, o.acc])).entries()];
+  if (ko.sym && !syms.includes(ko.sym)) ko.sym = ""; if (ko.acc && !accs.some(a => a[0] === ko.acc)) ko.acc = "";
+  const view = list.filter(o => (!ko.sym || o.name === ko.sym) && (!ko.acc || o.accId === ko.acc));
+  const pend = view.filter(o => o.remain > 0 && !o.reject && !o.amend.includes("취") && !koSuperseded(o, list)).length;
+  const flt = (syms.length > 1 || accs.length > 1) ? `<div class="ko-flt"><select id="koSym" class="${ko.sym ? "on" : ""}"><option value="">종목 전체</option>${syms.map(n => `<option value="${esc(n)}"${n === ko.sym ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>${accs.length > 1 ? `<select id="koAcc" class="${ko.acc ? "on" : ""}"><option value="">계좌 전체</option>${accs.map(([id, nm]) => `<option value="${esc(id)}"${id === ko.acc ? " selected" : ""}>${esc(nm)}</option>`).join("")}</select>` : ""}</div>` : "";
+  const rows = view.map(o => {
     const buy = o.side === "buy", t = o.time.length === 6 ? `${o.time.slice(0, 2)}:${o.time.slice(2, 4)}:${o.time.slice(4)}` : o.time;
     // 구분 칸 글자는 '11주취완'·'11주정완'처럼 줄여 와서 풀어 씀. 이 주문을 가리키는 정정·취소 행이 따로 있으면 '취소됨/정정됨'
     const mine = o.no.replace(/^0+/, ""), child = list.find(r => r.orgNo === mine && r.amend), gone = child && koSuperseded(o, list);
@@ -3124,7 +3136,7 @@ function renderKo(d) {
   }).join("");
   const note = koNote ? `<div class="kb-card2">${esc(koNote)}</div>` : ""; koNote = "";
   const warn = note + (d.errors || []).map(e => `<div class="err">${esc(e.name)}: ${esc(e.error)}</div>`).join("");
-  $("koBody").innerHTML = `${warn}<div class="kb-sortbar"><span class="num">${list.length}건 · 최신순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>내역이 없어요</div>"}</div><div class="kb-note">${d.cancelEnabled ? "오늘 낸 미체결 주문만 정정(가격)·취소할 수 있어요 (신규 주문은 KB 앱에서)." : "보기 전용이에요."} 국내 주식만, 예약주문은 포함되지 않아요.</div>`;
+  $("koBody").innerHTML = `${warn}<div class="kb-sortbar"><span class="num">${view.length === list.length ? list.length + "건" : view.length + " / " + list.length + "건"}${pend ? ` · <b class="ko-pend">미체결 ${pend}건</b>` : ""} · 최신순</span>${flt}</div><div class="kb-cards">${rows || "<div class='kb-card2'>내역이 없어요</div>"}</div><div class="kb-note">${d.cancelEnabled ? "오늘 낸 미체결 주문만 정정(가격)·취소할 수 있어요 (신규 주문은 KB 앱에서)." : "보기 전용이에요."} 국내 주식만, 예약주문은 포함되지 않아요.</div>`;
 }
 $("koBody").addEventListener("click", e => {
   const b = e.target.closest(".ko-cancel"); if (b) { openKoAct(koList[+b.dataset.i], koData); return; }
@@ -3134,6 +3146,9 @@ $("koBody").addEventListener("click", e => {
 $("kbOrders").addEventListener("click", () => openKo(false));
 $("koRefresh").addEventListener("click", () => openKo(true));
 $("koChips").addEventListener("click", e => { const b = e.target.closest("button[data-c]"); if (b) { ko.ccls = b.dataset.c; openKo(true); } });
+$("koBody").addEventListener("change", e => { if (e.target.id === "koSym") ko.sym = e.target.value; else if (e.target.id === "koAcc") ko.acc = e.target.value; else return; renderKo(koData); });
+function koShift(n) { const d = new Date(ko.date + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() + n); const v = d.toISOString().slice(0, 10); if (v > koToday()) return; ko.date = v; openKo(true); }
+$("koPrev").addEventListener("click", () => koShift(-1)); $("koNext").addEventListener("click", () => koShift(1));
 $("koDate").addEventListener("change", () => { if ($("koDate").value) { ko.date = $("koDate").value; openKo(true); } });
 $("kaMode").addEventListener("click", e => { const b = e.target.closest("button[data-m]"); if (b) { kaSt.m = b.dataset.m; kaSync(); } });
 $("kaRange").addEventListener("click", e => { const b = e.target.closest("button[data-r]"); if (b && !b.disabled) { kaSt.r = b.dataset.r; kaSync(); } });
