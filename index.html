@@ -913,6 +913,7 @@
   }
   .dtable td:first-child { color: var(--dim); font-weight: 500; }
   .dtable th:last-child, .dtable td:last-child { padding-right: 34px; }  /* 화살표 버튼 자리 */
+  .dtable thead th:has(+ th[hidden]:last-child) { padding-right: 34px; }   /* 마지막 열(시간외)이 숨겨지면 그 앞 열(거래량)이 마지막 열: 헤더도 본문처럼 화살표 자리를 비움 */
   /* 높이 0인 sticky 막대: 세로로 스크롤해도 화살표가 탭 바로 아래에 붙어 있음 */
   .dnav-bar {
     position: sticky; top: calc(var(--dock-h, 0px) + var(--tabs-h, 40px) + 4px); z-index: 4;
