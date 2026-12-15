@@ -3890,7 +3890,7 @@ function stepStock(dir, noAnim) {   // dir: +1 다음 종목, -1 이전 종목 (
 }
 $("dPrev").addEventListener("click", () => stepStock(-1));
 $("dNext").addEventListener("click", () => stepStock(1));
-// 쓸어넘기기: 상세 화면 전체(헤더·가격 줄·탭 아래 내용, 차트 위 기간·봉 선택 줄)에서. 차트·날짜 입력칸·가로 스크롤 영역은 제외.
+// 쓸어넘기기: 상세 화면 전체(헤더·가격 줄·탭 아래 내용, 차트 위 기간·봉 선택 줄, 차트 아래 요약 칸)에서. 차트·날짜 입력칸·가로 스크롤 영역은 제외.
 // 손가락을 따라 상세 화면이 움직이고, 충분히 쓸면 밀려 나간 뒤 다음 종목이 반대쪽에서 들어옴. 모자라면 제자리로, 첫/끝 종목에서는 저항
 (function () {
   const bodyEl = $("detailBody");
@@ -3907,7 +3907,7 @@ $("dNext").addEventListener("click", () => stepStock(1));
   };
   // 차트 영역(좌우로 끌어 움직임)과 가로로 스크롤되는 곳(탭 바, 일별 시세·매매동향 표), 입력칸에서 시작한 쓸기는 제외
   const NO_SWIPE = ".chart-col, #infoTabs, #dailyScroll, #invScroll, #idxDScroll, #idxTabs, input, select, textarea";
-  const down = e => { const t = e.touches[0]; on = !busy && !isWide() && e.touches.length === 1 && (!e.target.closest(NO_SWIPE) || (!!e.target.closest(".ctrl-row") && !e.target.closest("input, select, textarea"))); sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; };
+  const down = e => { const t = e.touches[0]; on = !busy && !isWide() && e.touches.length === 1 && (!e.target.closest(NO_SWIPE) || (!!e.target.closest(".ctrl-row, #stkSum, #usLine, #coinLine") && !e.target.closest("input, select, textarea"))); sx = t.clientX; sy = t.clientY; st = Date.now(); lock = null; };
   const move = e => {
     if (!on) return;
     const t = e.touches[0], dx = t.clientX - sx, dy = t.clientY - sy;
@@ -3943,7 +3943,7 @@ $("dNext").addEventListener("click", () => stepStock(1));
     }, 160);
   };
   const cancel = () => { if (on && lock === "h") reset(true); on = false; lock = null; };
-  document.querySelectorAll("#detailBody .d-head, #detailBody .d-quote, #detailBody .nxt-line, #detailBody .d-dock-in, #detailBody .tab-panel, #detailBody .ctrl-row").forEach(el => { el.style.touchAction = "pan-y"; });   // 세로 스크롤은 브라우저가, 가로 쓸기는 직접 처리
+  document.querySelectorAll("#detailBody .d-head, #detailBody .d-quote, #detailBody .nxt-line, #detailBody .d-dock-in, #detailBody .tab-panel, #detailBody .ctrl-row, #stkSum, #usLine, #coinLine").forEach(el => { el.style.touchAction = "pan-y"; });   // 세로 스크롤은 브라우저가, 가로 쓸기는 직접 처리
   bodyEl.addEventListener("touchstart", down, { passive: true });
   bodyEl.addEventListener("touchmove", move, { passive: true });
   bodyEl.addEventListener("touchend", up, { passive: true });
