@@ -514,7 +514,9 @@
   .d-close:hover { color: var(--text); }
 
   .d-quote { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; margin: 14px 0 18px; }
-  .q-main { display: flex; align-items: baseline; flex-wrap: wrap; gap: 6px 12px; min-width: 0; }
+  .q-main { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; }   /* 윗줄: 가격만, 아랫줄: (애프터 태그) 등락 실시간 — 가격 길이와 상관없이 항상 같은 모양 */
+  .q-sub { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .q-sub .tag-close { margin-left: 0; vertical-align: 0; font-size: 11px; padding: 2px 6px; }
   .q-tools { display: flex; gap: 6px; flex: none; align-self: flex-start; margin-top: 2px; }   /* 가격 줄 오른쪽 끝에, 가격 글자 높이에 맞춰 붙임 (아래 줄이 늘어나도 따라 내려가지 않게) */
   .q-tool { position: relative; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; color: var(--dim); background: var(--raised); border: 1px solid transparent; border-radius: 10px; cursor: pointer; }
   .q-tool:hover { color: var(--text); border-color: var(--line); }
@@ -1613,8 +1615,7 @@
       <div class="d-quote">
         <div class="q-main">
           <span id="dPrice" class="d-price num">-</span>
-          <span id="dChange" class="pill big flat num">-</span>
-          <span id="liveTag" class="live-tag" hidden>실시간</span>
+          <div class="q-sub"><span id="dAfterTag"></span><span id="dChange" class="pill big flat num">-</span><span id="liveTag" class="live-tag" hidden>실시간</span></div>
         </div>
         <div class="q-tools">
           <button id="calcBtn" class="q-tool" type="button" aria-label="평단 계산" title="평단 계산: 추가 매수했을 때 평균 매입단가를 계산해요">
@@ -4382,7 +4383,8 @@ function renderDetailQuote(q) {
   }
   const afterTag = krxSession() === "after" && !q.noAfter
     ? `<span class="tag-close tag-after" title="KRX 애프터마켓(16:00~20:00) 체결가예요. ETF·ETN은 애프터마켓이 없어 정규장 종가 그대로예요">애프터</span>` : "";
-  priceEl.innerHTML = fmtNum(q.price) + afterTag + (q.live === false ? staleTag(q) : "");
+  priceEl.innerHTML = fmtNum(q.price) + (q.live === false ? staleTag(q) : "");
+  $("dAfterTag").innerHTML = afterTag;
   const d = dirOf(q.change);
   chEl.className = `pill big ${d} num`;
   chEl.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${fmtNum(Math.abs(q.change))}　${fmtRate(q.rate)}`;
@@ -5946,6 +5948,7 @@ function renderIndexQuote(i) {
   else if (i.kind === "us") renderUsIdxInfo(i.key);
   $("dPrice").textContent = f2(i.price);
   const d = dirOf(i.rate || 0), ch = $("dChange");
+  $("dAfterTag").innerHTML = "";
   ch.className = `pill big ${d} num`;
   ch.textContent = i.rate == null ? "-" : `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${i.change == null ? "" : Math.abs(i.change).toFixed(2)}　${fmtRate(i.rate)}`;
 }
@@ -5984,6 +5987,7 @@ function openIndexChart(key) {
 // 미국 종목 상세: 지수 상세와 같은 틀(차트 + 현재가, 정보·탭 없음). chartState.us 로 구분
 function renderUsQuote(q) {
   const priceEl = $("dPrice"), ch = $("dChange");
+  $("dAfterTag").innerHTML = "";
   if (!q || q.price == null) { priceEl.textContent = "-"; ch.className = "pill big flat num"; ch.textContent = "-"; return; }
   priceEl.innerHTML = fmtUsd(q.price) + usTag(q);
   const d = dirOf(q.change);
@@ -6097,6 +6101,7 @@ async function loadKimp(code) {
 }
 function renderCoinQuote(q) {
   const priceEl = $("dPrice"), ch = $("dChange");
+  $("dAfterTag").innerHTML = "";
   if (!q || q.price == null) { priceEl.textContent = "-"; ch.className = "pill big flat num"; ch.textContent = "-"; return; }
   priceEl.textContent = fmtCoin(q.price);
   $("cnAmt").textContent = fmtWon(q.amount);
@@ -6459,6 +6464,7 @@ async function loadFxStats(key) {
 function renderFxQuote(q) {
   $("dPrice").textContent = f2(q.price);
   const d = dirOf(q.rate || 0), ch = $("dChange");
+  $("dAfterTag").innerHTML = "";
   ch.className = `pill big ${d} num`;
   ch.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${Math.abs(q.change).toFixed(2)}　${fmtRate(q.rate)}`;
 }
