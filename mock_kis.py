@@ -757,7 +757,7 @@ def block_outbound():
 
 def get_kb_orders(date=None, ccls="0"):
     """데모: KB 체결/미체결 모양의 가상 주문 (보기 전용)"""
-    base = {"acc": "KB 주계좌", "orgNo": "", "kind": "현금", "type": "지정가", "amend": "", "reject": "", "fillPrice": 0.0}
+    base = {"acc": "KB 주계좌", "accId": "1", "orgNo": "", "kind": "현금", "type": "지정가", "amend": "", "reject": "", "fillPrice": 0.0}
     rows = [
         dict(base, no="0060000714", code="005930", name="삼성전자", side="buy", sideNm="매수", price=220000.0, qty=1.0, filled=0.0, remain=1.0, time="153015"),
         dict(base, no="0060000713", code="005380", name="현대차", side="sell", sideNm="매도", price=260000.0, qty=3.0, filled=1.0, remain=2.0, fillPrice=260000.0, time="141200"),
@@ -766,7 +766,13 @@ def get_kb_orders(date=None, ccls="0"):
     ]
     if ccls == "1": rows = [r for r in rows if r["filled"] > 0]
     elif ccls == "2": rows = [r for r in rows if r["remain"] > 0]
-    return {"date": date or "", "orders": rows, "errors": []}
+    import kb_client
+    return {"date": date or kb_client._kst_today(), "orders": rows, "errors": [], "cancelEnabled": True}
+
+
+def cancel_kb_order(acc_id, order_no, code):
+    """데모: 실제로 취소하지 않고 성공 응답만"""
+    return {"ok": True, "message": "정상적으로 취소주문 완료되었습니다. (데모)", "name": code}
 
 
 def get_kb_balance(force=False):

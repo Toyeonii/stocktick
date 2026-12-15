@@ -249,13 +249,13 @@ def _kst_today():
     return time.strftime("%Y%m%d", time.gmtime(time.time() + 9 * 3600))
 
 
-def parse_orders(body, acc_name):
+def parse_orders(body, acc_name, acc_id=""):
     """ssqm2341(체결/미체결) 응답 -> 주문 목록 (보기 전용)"""
     out = []
     for r in body.get("Record1") or []:
         side = (r.get("trd_dl_ccd_nm") or "").strip()
         out.append({
-            "acc": acc_name, "no": (r.get("ordr_no") or "").strip(), "orgNo": (r.get("orgn_ordr_no") or "").strip().lstrip("0"),
+            "acc": acc_name, "accId": acc_id, "no": (r.get("ordr_no") or "").strip(), "orgNo": (r.get("orgn_ordr_no") or "").strip().lstrip("0"),
             "code": _code(r.get("stnd_is_no")), "name": (r.get("hngl_shrt_nm") or "").strip(),
             "side": "buy" if "매수" in side else "sell" if "매도" in side else "", "sideNm": side,
             "kind": (r.get("ordr_typ_cd") or "").strip(), "type": (r.get("ordr_ccd") or "").strip(),
@@ -264,6 +264,72 @@ def parse_orders(body, acc_name):
             "remain": _n(r.get("nccls_q")), "fillPrice": _n(r.get("ccls_uprc")), "time": (r.get("ordr_tm") or "").strip(),
         })
     return out
+
+
+def _fetch_orders(acc, date, ccls):
+    """한 계좌의 주문 체결/미체결 (계속조회 최대 5쪽)"""
+    out, key = [], ""
+    for _ in range(5):
+        body = _call(acc, "ssqm2341", {"ccls_clsf": ccls, "ordr_dt": date, "nxt_key": key})
+        out += parse_orders(body, acc["name"], acc["id"])
+        nk = (body.get("nxt_key") or "").strip()
+        if not nk or nk == key or "계속" not in (body.get("o_msg") or ""):
+            break
+        key = nk
+    return out
+
+
+# ---- 주문 취소 (이 앱에서 만든 유일한 주문 기능: 이미 걸린 미체결 주문의 취소만, 신규 주문·정정은 없음) ----
+ORDER_LOG = app_path("order_log.jsonl")
+_cancel_lock = threading.Lock()
+
+
+def order_enabled():
+    """.env 에 KB_ORDER_ENABLED=1 이 있어야 취소 기능이 켜짐 (기본 꺼짐)"""
+    return os.environ.get("KB_ORDER_ENABLED", "").strip() == "1"
+
+
+def _order_log(rec):
+    rec["at"] = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+    try:
+        with open(ORDER_LOG, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception as e:
+        print(f"[KB] 주문 로그 쓰기 실패: {e}", flush=True)
+
+
+def cancel_order(acc_id, order_no, code):
+    """오늘 낸 미체결 주문 1건을 전부 취소 (ssam1806). 화면이 보낸 값을 믿지 않고 KB 에서 그 주문을 다시 조회해
+    '아직 미체결 수량이 남은 원주문'일 때만 취소를 보냄 -> 이미 체결·취소된 주문, 더블탭 재전송은 여기서 걸러짐"""
+    if not order_enabled():
+        raise RuntimeError("주문 기능이 꺼져 있어요 (.env 에 KB_ORDER_ENABLED=1 이 있어야 해요)")
+    acc = next((a for a in ACCOUNTS if a["id"] == str(acc_id)), None)
+    order_no, code = str(order_no or "").strip(), str(code or "").strip()
+    if not acc or not order_no.isdigit() or not code:
+        raise RuntimeError("취소할 주문 정보가 잘못됐어요")
+    with _cancel_lock:
+        rows = _fetch_orders(acc, _kst_today(), "0")
+        me = next((o for o in rows if o["no"] == order_no and o["code"] == code), None)
+        if not me:
+            raise RuntimeError("오늘 낸 그 주문을 KB에서 찾지 못했어요 (목록을 새로고침해 보세요)")
+        if me["amend"] or me["reject"]:
+            raise RuntimeError("취소·정정·거부된 주문 행이라 취소할 수 없어요")
+        if me["remain"] <= 0:
+            raise RuntimeError("미체결 수량이 없어요 (이미 체결됐거나 취소됐어요)")
+        mine = order_no.lstrip("0")
+        if any(o["orgNo"] == mine and "취소" in o["amend"] for o in rows):
+            raise RuntimeError("이미 취소가 접수된 주문이에요")
+        rec = {"act": "cancel", "acc": acc["name"], "orderNo": order_no, "code": code, "name": me["name"], "side": me["sideNm"],
+               "price": me["price"], "qty": me["qty"], "remain": me["remain"]}
+        try:
+            body = _call(acc, "ssam1806", {"is_cd": code, "ordr_q": "", "crct_clsf": "2", "orgn_ordr_no": order_no})
+        except Exception as e:
+            _order_log(dict(rec, ok=False, error=str(e)))
+            raise
+        msg = (body.get("o_msg") or "").strip() or "취소 접수"
+        _order_log(dict(rec, ok=True, msg=msg, newOrderNo=(body.get("ordr_no") or "").strip()))
+        _cache["at"] = 0.0   # 잔고·주문 영향 -> 캐시 무효화
+        return {"ok": True, "message": msg, "name": me["name"]}
 
 
 def get_orders(date=None, ccls="0"):
@@ -277,21 +343,14 @@ def get_orders(date=None, ccls="0"):
     orders, errors = [], []
     for acc in ACCOUNTS:
         try:
-            key = ""
-            for _ in range(5):
-                body = _call(acc, "ssqm2341", {"ccls_clsf": ccls, "ordr_dt": date, "nxt_key": key})
-                orders += parse_orders(body, acc["name"])
-                nk = (body.get("nxt_key") or "").strip()
-                if not nk or nk == key or "계속" not in (body.get("o_msg") or ""):
-                    break
-                key = nk
+            orders += _fetch_orders(acc, date, ccls)
         except Exception as e:
             print(f"[KB] {acc['name']} 주문내역 조회 실패: {type(e).__name__}: {e}", flush=True)
             errors.append({"name": acc["name"], "error": str(e)})
     if not orders and errors and len(errors) == len(ACCOUNTS):
         raise RuntimeError("; ".join(f"{e['name']}: {e['error']}" for e in errors))
     orders.sort(key=lambda o: (o["time"], o["no"]), reverse=True)
-    return {"date": date, "orders": orders, "errors": errors}
+    return {"date": date, "orders": orders, "errors": errors, "cancelEnabled": order_enabled()}
 
 
 def get_balance_raw(acc_id="1"):

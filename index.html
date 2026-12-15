@@ -758,6 +758,7 @@
   .ko-chips { display: flex; flex: none; } .ko-chips button { white-space: nowrap; flex: none; margin-right: 4px; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--faint); font-size: 12px; }
   .ko-chips button.on { color: var(--text); border-color: var(--text); font-weight: 700; }
   .ko-date { min-width: 0; width: 140px; background: none; color: var(--text); border: 1px solid var(--line); border-radius: 6px; font-size: 12px; padding: 2px 4px; }
+  .ko-cancel { margin-top: 6px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--down); background: none; color: var(--down); font-size: 12px; font-weight: 700; }
   .co-side { flex: none; padding: 1px 7px; border-radius: 6px; font-size: 11px; font-weight: 700; }
   .co-side.bid { color: var(--up); background: var(--up-soft); } .co-side.ask { color: var(--down); background: var(--down-soft, rgba(80,130,255,.15)); }
   .kb-sortbar { display: flex; justify-content: space-between; align-items: center; margin: 14px 2px 2px; padding-bottom: 8px; border-bottom: 1px solid var(--line); font-size: 12px; color: var(--faint); }
@@ -2976,19 +2977,35 @@ async function openKo(keep) {
     renderKo(d);
   } catch (e) { $("koBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
+var koList = [], koNote = "";
+function canCancel(o, d) { return d.cancelEnabled && d.date === koToday().replace(/-/g, "") && o.remain > 0 && !o.amend && !o.reject; }
+async function cancelKo(o) {
+  const msg = `이 주문을 취소할까요?\n\n계좌: ${o.acc}\n종목: ${o.name} (${o.code})\n${o.sideNm} ${fmtKrw(o.price)}원 × ${fmtKrw(o.qty)}주 (미체결 ${fmtKrw(o.remain)}주)\n\n미체결 수량이 전부 취소돼요.`;
+  if (!confirm(msg)) return;
+  $("koBody").innerHTML = "취소 요청 중…";
+  try {
+    const r = await fetch("/api/kb-cancel", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accId: o.accId, orderNo: o.no, code: o.code }) });
+    let d; try { d = await r.json(); } catch (_) { throw new Error(`서버 응답을 읽지 못했어요 (HTTP ${r.status})`); }
+    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+    koNote = `${o.name} 취소 접수: ${d.message}`;
+  } catch (e) { alert("취소하지 못했어요: " + (e.message || e)); }
+  openKo(true);   // 결과는 항상 KB 에서 다시 불러와 확인
+}
 function renderKo(d) {
-  const list = d.orders || [];
+  const list = d.orders || []; koList = list;
   const rows = list.map(o => {
     const buy = o.side === "buy", t = o.time.length === 6 ? `${o.time.slice(0, 2)}:${o.time.slice(2, 4)}:${o.time.slice(4)}` : o.time;
     const state = o.reject ? `거부 (${o.reject})` : o.amend ? o.amend : o.remain > 0 ? (o.filled > 0 ? "일부체결" : "미체결") : "체결";
     const fill = o.filled > 0 ? ` · 체결 ${fmtKrw(o.filled)}주${o.fillPrice ? ` @ ${fmtKrw(o.fillPrice)}원` : ""}` : "";
     return `<div class="kb-it co-it num"><span class="kb-logo">${esc((o.name || "?").slice(0, 1))}</span>
       <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${buy ? "bid" : "ask"}">${esc(o.sideNm || (buy ? "매수" : "매도"))}</span></div><div class="kb-q">${fmtKrw(o.qty)}주${o.remain > 0 ? ` (미체결 ${fmtKrw(o.remain)})` : ""}${fill}</div>${d.errors && d.errors.length ? "" : `<div class="kb-q">${esc(o.acc)}</div>`}</div>
-      <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : "시장가"}</div><div class="kb-q">${esc(state)} · ${esc(t)}</div></div></div>`;
+      <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : "시장가"}</div><div class="kb-q">${esc(state)} · ${esc(t)}</div>${canCancel(o, d) ? `<button type="button" class="ko-cancel" data-i="${list.indexOf(o)}">주문 취소</button>` : ""}</div></div>`;
   }).join("");
-  const warn = (d.errors || []).map(e => `<div class="err">${esc(e.name)}: ${esc(e.error)}</div>`).join("");
-  $("koBody").innerHTML = `${warn}<div class="kb-sortbar"><span class="num">${list.length}건 · 최신순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>내역이 없어요</div>"}</div><div class="kb-note">보기 전용이에요 (주문·취소 기능은 없어요). 국내 주식만, 예약주문은 포함되지 않아요.</div>`;
+  const note = koNote ? `<div class="kb-card2">${esc(koNote)}</div>` : ""; koNote = "";
+  const warn = note + (d.errors || []).map(e => `<div class="err">${esc(e.name)}: ${esc(e.error)}</div>`).join("");
+  $("koBody").innerHTML = `${warn}<div class="kb-sortbar"><span class="num">${list.length}건 · 최신순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>내역이 없어요</div>"}</div><div class="kb-note">${d.cancelEnabled ? "오늘 낸 미체결 주문만 취소할 수 있어요 (신규 주문·정정은 없어요)." : "보기 전용이에요."} 국내 주식만, 예약주문은 포함되지 않아요.</div>`;
 }
+$("koBody").addEventListener("click", e => { const b = e.target.closest(".ko-cancel"); if (b) cancelKo(koList[+b.dataset.i]); });
 $("kbOrders").addEventListener("click", () => openKo(false));
 $("koRefresh").addEventListener("click", () => openKo(true));
 $("koChips").addEventListener("click", e => { const b = e.target.closest("button[data-c]"); if (b) { ko.ccls = b.dataset.c; openKo(true); } });

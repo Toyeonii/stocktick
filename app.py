@@ -192,6 +192,7 @@ import kb_client   # KB증권 잔고 조회 (읽기 전용). KB_APP_KEY/KB_APP_S
 if MOCK:
     kb_client.get_balance = mock_kis.get_kb_balance
     kb_client.get_orders = mock_kis.get_kb_orders
+    kb_client.cancel_order = mock_kis.cancel_kb_order
     kb_client.configured = lambda: True
 
 app = Flask(__name__, static_folder=res_path("static"))
@@ -1097,6 +1098,25 @@ def kb_orders():
     except Exception as e:
         print(f"[KB] 주문내역 조회 실패: {type(e).__name__}: {e}", flush=True)
         return jsonify({"error": str(e)}), 502
+
+
+@app.route("/api/kb-cancel", methods=["POST"])
+def kb_cancel():
+    """KB 미체결 주문 취소 (이 앱의 유일한 주문 기능). .env 의 KB_ORDER_ENABLED=1 일 때만, PIN 을 쓰거나 이 PC 에서만"""
+    if not kb_client.order_enabled() and not MOCK:
+        return jsonify({"error": "주문 기능이 꺼져 있어요 (.env 에 KB_ORDER_ENABLED=1 이 있어야 해요)"}), 403
+    if not PIN and not _is_local_request() and not MOCK:
+        return jsonify({"error": "접속 PIN(STOCKTICK_PIN)을 켜지 않으면 이 PC 에서만 취소할 수 있어요"}), 403
+    # 다른 사이트의 폼·스크립트가 몰래 보내는 요청 차단: JSON 본문 + 같은 출처만
+    origin = request.headers.get("Origin")
+    if not request.is_json or (origin and origin.split("://", 1)[-1] != request.host):
+        return jsonify({"error": "잘못된 요청이에요"}), 400
+    d = request.get_json(silent=True) or {}
+    try:
+        return jsonify(kb_client.cancel_order(d.get("accId"), d.get("orderNo"), d.get("code")))
+    except Exception as e:
+        print(f"[KB] 주문 취소 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 400
 
 
 @app.route("/api/upbit-balance")
