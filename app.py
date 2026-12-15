@@ -193,6 +193,7 @@ if MOCK:
     kb_client.get_balance = mock_kis.get_kb_balance
     kb_client.get_orders = mock_kis.get_kb_orders
     kb_client.cancel_order = mock_kis.cancel_kb_order
+    kb_client.amend_order = mock_kis.amend_kb_order
     kb_client.configured = lambda: True
 
 app = Flask(__name__, static_folder=res_path("static"))
@@ -1100,22 +1101,42 @@ def kb_orders():
         return jsonify({"error": str(e)}), 502
 
 
-@app.route("/api/kb-cancel", methods=["POST"])
-def kb_cancel():
-    """KB 미체결 주문 취소 (이 앱의 유일한 주문 기능). .env 의 KB_ORDER_ENABLED=1 일 때만, PIN 을 쓰거나 이 PC 에서만"""
+def _kb_order_guard():
+    """KB 취소·정정 공통 검사: 통과하면 (JSON 본문, None), 막히면 (None, 오류 응답).
+    .env 의 KB_ORDER_ENABLED=1 일 때만, PIN 을 쓰거나 이 PC 에서만, JSON 본문 + 같은 출처만(다른 사이트의 폼·스크립트가 몰래 보내는 요청 차단)"""
     if not kb_client.order_enabled() and not MOCK:
-        return jsonify({"error": "주문 기능이 꺼져 있어요 (.env 에 KB_ORDER_ENABLED=1 이 있어야 해요)"}), 403
+        return None, (jsonify({"error": "주문 기능이 꺼져 있어요 (.env 에 KB_ORDER_ENABLED=1 이 있어야 해요)"}), 403)
     if not PIN and not _is_local_request() and not MOCK:
-        return jsonify({"error": "접속 PIN(STOCKTICK_PIN)을 켜지 않으면 이 PC 에서만 취소할 수 있어요"}), 403
-    # 다른 사이트의 폼·스크립트가 몰래 보내는 요청 차단: JSON 본문 + 같은 출처만
+        return None, (jsonify({"error": "접속 PIN(STOCKTICK_PIN)을 켜지 않으면 이 PC 에서만 취소·정정할 수 있어요"}), 403)
     origin = request.headers.get("Origin")
     if not request.is_json or (origin and origin.split("://", 1)[-1] != request.host):
-        return jsonify({"error": "잘못된 요청이에요"}), 400
-    d = request.get_json(silent=True) or {}
+        return None, (jsonify({"error": "잘못된 요청이에요"}), 400)
+    return (request.get_json(silent=True) or {}), None
+
+
+@app.route("/api/kb-cancel", methods=["POST"])
+def kb_cancel():
+    """KB 미체결 주문 취소 (qty 가 미체결보다 작으면 일부취소)"""
+    d, err = _kb_order_guard()
+    if err:
+        return err
     try:
-        return jsonify(kb_client.cancel_order(d.get("accId"), d.get("orderNo"), d.get("code")))
+        return jsonify(kb_client.cancel_order(d.get("accId"), d.get("orderNo"), d.get("code"), d.get("qty")))
     except Exception as e:
         print(f"[KB] 주문 취소 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 400
+
+
+@app.route("/api/kb-amend", methods=["POST"])
+def kb_amend():
+    """KB 미체결 지정가 주문 정정 (mode all 전부 / part 일부, 가격만 바꿈)"""
+    d, err = _kb_order_guard()
+    if err:
+        return err
+    try:
+        return jsonify(kb_client.amend_order(d.get("accId"), d.get("orderNo"), d.get("code"), d.get("price"), d.get("qty"), d.get("mode") or "all"))
+    except Exception as e:
+        print(f"[KB] 주문 정정 실패: {type(e).__name__}: {e}", flush=True)
         return jsonify({"error": str(e)}), 400
 
 

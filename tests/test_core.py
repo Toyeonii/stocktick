@@ -141,5 +141,55 @@ class KbOrdersTest(unittest.TestCase):
                          ("005930", "삼성전자", "buy", 220000.0, 1.0, 1.0, ""))
 
 
+class KbAmendTest(unittest.TestCase):
+    """정정·일부취소: 가짜 KB 응답으로 보내는 값과 거절 규칙만 확인 (실제 호출 없음)"""
+    def setUp(self):
+        import kb_client as k
+        self.k, self.calls = k, []
+        self._saved = (k.ACCOUNTS, k._call, k._order_log, os.environ.get("KB_ORDER_ENABLED"))
+        k.ACCOUNTS = [{"id": "1", "name": "T"}]
+        os.environ["KB_ORDER_ENABLED"] = "1"
+        row = {"ordr_no": "0000000005", "orgn_ordr_no": "", "stnd_is_no": "A005930", "hngl_shrt_nm": "삼성", "trd_dl_ccd_nm": "매수",
+               "ordr_ccd": "지정가", "ordr_uprc": "76000", "ordr_q": "10", "nccls_q": "10", "tl_ccls_q": "0", "crct_cncl_ccd": "", "ordr_tm": "100000"}
+        def fake(acc, api, params):
+            self.calls.append((api, params))
+            return {"Record1": [row]} if api == "ssqm2341" else {"o_msg": "ok", "ordr_no": "6"}
+        k._call, k._order_log = fake, lambda r: None
+
+    def tearDown(self):
+        k = self.k
+        k.ACCOUNTS, k._call, k._order_log = self._saved[:3]
+        if self._saved[3] is None: os.environ.pop("KB_ORDER_ENABLED", None)
+        else: os.environ["KB_ORDER_ENABLED"] = self._saved[3]
+
+    def sent(self):
+        return [c for c in self.calls if c[0] != "ssqm2341"]
+
+    def test_amend_all_and_part(self):
+        self.k.amend_order("1", "0000000005", "005930", 77000)
+        self.assertEqual(self.sent()[-1], ("ssam1805", {"mkt_tm_clsf": "1", "is_cd": "005930", "ordr_q": "10", "ordr_uprc": "77000", "ordr_ccd": "00", "crct_clsf": "2", "orgn_ordr_no": "0000000005"}))
+        self.k.amend_order("1", "0000000005", "005930", 77000, 4, "part")
+        p = self.sent()[-1][1]
+        self.assertEqual((p["crct_clsf"], p["ordr_q"]), ("1", "4"))
+
+    def test_amend_refused(self):
+        for args in [("1", "0000000005", "005930", 90000), ("1", "0000000005", "005930", 76000), ("1", "0000000005", "005930", 77000, 10, "part"),
+                     ("1", "0000000005", "005930", 77000, 0, "part"), ("1", "0000000005", "000660", 77000), ("9", "0000000005", "005930", 77000)]:
+            with self.assertRaises(RuntimeError):
+                self.k.amend_order(*args)
+        self.assertEqual(self.sent(), [])
+
+    def test_cancel_part_and_disabled(self):
+        self.k.cancel_order("1", "0000000005", "005930", 3)
+        self.assertEqual(self.sent()[-1][1]["crct_clsf"], "1")
+        self.k.cancel_order("1", "0000000005", "005930", 10)   # 미체결 이상이면 전부취소
+        self.assertEqual(self.sent()[-1][1]["crct_clsf"], "2")
+        os.environ["KB_ORDER_ENABLED"] = "0"
+        n = len(self.sent())
+        with self.assertRaises(RuntimeError):
+            self.k.amend_order("1", "0000000005", "005930", 77000)
+        self.assertEqual(len(self.sent()), n)
+
+
 if __name__ == "__main__":
     unittest.main()

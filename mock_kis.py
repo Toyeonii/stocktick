@@ -767,12 +767,17 @@ def get_kb_orders(date=None, ccls="0"):
     if ccls == "1": rows = [r for r in rows if r["filled"] > 0]
     elif ccls == "2": rows = [r for r in rows if r["remain"] > 0]
     import kb_client
-    return {"date": date or kb_client._kst_today(), "orders": rows, "errors": [], "cancelEnabled": True}
+    return {"date": date or kb_client._kst_today(), "orders": rows, "errors": [], "cancelEnabled": True, "amendMaxPct": 10}
 
 
-def cancel_kb_order(acc_id, order_no, code):
+def cancel_kb_order(acc_id, order_no, code, qty=None):
     """데모: 실제로 취소하지 않고 성공 응답만"""
     return {"ok": True, "message": "정상적으로 취소주문 완료되었습니다. (데모)", "name": code}
+
+
+def amend_kb_order(acc_id, order_no, code, price, qty=None, mode="all"):
+    """데모: 실제로 정정하지 않고 성공 응답만"""
+    return {"ok": True, "message": "정상적으로 정정주문 완료되었습니다. (데모)", "name": code}
 
 
 def get_kb_balance(force=False):

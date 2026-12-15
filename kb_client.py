@@ -10,6 +10,7 @@
 """
 import json
 import os
+import re
 import socket
 import threading
 import time
@@ -298,40 +299,110 @@ def _order_log(rec):
         print(f"[KB] 주문 로그 쓰기 실패: {e}", flush=True)
 
 
-def cancel_order(acc_id, order_no, code):
-    """오늘 낸 미체결 주문 1건을 전부 취소 (ssam1806). 화면이 보낸 값을 믿지 않고 KB 에서 그 주문을 다시 조회해
-    '아직 미체결 수량이 남은 원주문'일 때만 취소를 보냄 -> 이미 체결·취소된 주문, 더블탭 재전송은 여기서 걸러짐"""
+def _live_order(acc, order_no, code):
+    """화면이 보낸 값을 믿지 않고 KB 에서 그 주문을 다시 조회해, 취소·정정해도 되는 '미체결 수량이 남은 살아 있는 주문'인지 확인.
+    이미 체결·취소된 주문, 더블탭 재전송은 여기서 걸러짐"""
+    rows = _fetch_orders(acc, _kst_today(), "0")
+    me = next((o for o in rows if o["no"] == order_no and o["code"] == code), None)
+    if not me:
+        raise RuntimeError("오늘 낸 그 주문을 KB에서 찾지 못했어요 (목록을 새로고침해 보세요)")
+    # 정정으로 생긴 주문은 구분 칸에 '11주정완' 같은 글자가 있어도 살아 있는 주문.
+    # 막는 것: 취소 행 자체, 거부된 행, 미체결 0, 이 주문을 가리키는 정정·취소 행이 따로 있는 경우(이미 새 주문으로 바뀜)
+    if "취소" in me["amend"] or me["reject"]:
+        raise RuntimeError("취소 요청 행이거나 거부된 주문이라 취소·정정할 수 없어요")
+    if me["remain"] <= 0:
+        raise RuntimeError("미체결 수량이 없어요 (이미 체결됐거나 취소됐어요)")
+    mine = order_no.lstrip("0")
+    if any(o["orgNo"] == mine and o["amend"] for o in rows):
+        raise RuntimeError("이미 정정·취소가 접수돼 다른 주문으로 바뀐 주문이에요 (목록을 새로고침해 보세요)")
+    return me
+
+
+def _pos_int(v, what):
+    try:
+        n = int(str(v).replace(",", "").strip())
+    except Exception:
+        raise RuntimeError(f"{what}을(를) 숫자로 넣어 주세요")
+    if n <= 0:
+        raise RuntimeError(f"{what}은(는) 1 이상이어야 해요")
+    return n
+
+
+def _prepare(acc_id, order_no, code):
     if not order_enabled():
         raise RuntimeError("주문 기능이 꺼져 있어요 (.env 에 KB_ORDER_ENABLED=1 이 있어야 해요)")
     acc = next((a for a in ACCOUNTS if a["id"] == str(acc_id)), None)
     order_no, code = str(order_no or "").strip(), str(code or "").strip()
     if not acc or not order_no.isdigit() or not code:
-        raise RuntimeError("취소할 주문 정보가 잘못됐어요")
+        raise RuntimeError("주문 정보가 잘못됐어요")
+    return acc, order_no, code
+
+
+def _send(acc, api, params, rec, me):
+    try:
+        body = _call(acc, api, params)
+    except Exception as e:
+        _order_log(dict(rec, ok=False, error=str(e)))
+        raise
+    msg = (body.get("o_msg") or "").strip() or "접수"
+    _order_log(dict(rec, ok=True, msg=msg, newOrderNo=(body.get("ordr_no") or "").strip()))
+    _cache["at"] = 0.0   # 잔고·주문 영향 -> 캐시 무효화
+    return {"ok": True, "message": msg, "name": me["name"]}
+
+
+def cancel_order(acc_id, order_no, code, qty=None):
+    """오늘 낸 미체결 주문 1건을 취소 (ssam1806). qty 가 없거나 미체결 수량 이상이면 전부취소, 그보다 작으면 그 수량만 일부취소
+    (일부취소의 수량 의미는 KB 문서에 없어 '취소할 수량'으로 보냄 -> 첫 실제 사용 때 확인 필요)"""
+    acc, order_no, code = _prepare(acc_id, order_no, code)
     with _cancel_lock:
-        rows = _fetch_orders(acc, _kst_today(), "0")
-        me = next((o for o in rows if o["no"] == order_no and o["code"] == code), None)
-        if not me:
-            raise RuntimeError("오늘 낸 그 주문을 KB에서 찾지 못했어요 (목록을 새로고침해 보세요)")
-        # 정정으로 생긴 주문은 구분 칸에 '11주정정완료' 같은 글자가 있어도 살아 있는 주문이라 취소 가능.
-        # 막는 것: 취소 행 자체, 거부된 행, 미체결 0, 이 주문을 가리키는 정정·취소 행이 따로 있는 경우(이미 새 주문으로 바뀜)
-        if "취소" in me["amend"] or me["reject"]:
-            raise RuntimeError("취소 요청 행이거나 거부된 주문이라 취소할 수 없어요")
-        if me["remain"] <= 0:
-            raise RuntimeError("미체결 수량이 없어요 (이미 체결됐거나 취소됐어요)")
-        mine = order_no.lstrip("0")
-        if any(o["orgNo"] == mine and o["amend"] for o in rows):
-            raise RuntimeError("이미 정정·취소가 접수돼 다른 주문으로 바뀐 주문이에요 (목록을 새로고침해 보세요)")
-        rec = {"act": "cancel", "acc": acc["name"], "orderNo": order_no, "code": code, "name": me["name"], "side": me["sideNm"],
-               "price": me["price"], "qty": me["qty"], "remain": me["remain"]}
-        try:
-            body = _call(acc, "ssam1806", {"is_cd": code, "ordr_q": "", "crct_clsf": "2", "orgn_ordr_no": order_no})
-        except Exception as e:
-            _order_log(dict(rec, ok=False, error=str(e)))
-            raise
-        msg = (body.get("o_msg") or "").strip() or "취소 접수"
-        _order_log(dict(rec, ok=True, msg=msg, newOrderNo=(body.get("ordr_no") or "").strip()))
-        _cache["at"] = 0.0   # 잔고·주문 영향 -> 캐시 무효화
-        return {"ok": True, "message": msg, "name": me["name"]}
+        me = _live_order(acc, order_no, code)
+        part = None
+        if qty not in (None, "", 0, "0"):
+            q = _pos_int(qty, "취소 수량")
+            if q < me["remain"]:
+                part = q
+        rec = {"act": "cancel" if part is None else "cancel_part", "acc": acc["name"], "orderNo": order_no, "code": code, "name": me["name"],
+               "side": me["sideNm"], "price": me["price"], "qty": me["qty"], "remain": me["remain"], "reqQty": part}
+        params = {"is_cd": code, "ordr_q": "" if part is None else str(part), "crct_clsf": "2" if part is None else "1", "orgn_ordr_no": order_no}
+        return _send(acc, "ssam1806", params, rec, me)
+
+
+def amend_max_pct():
+    """정정 가격이 원래 주문 가격에서 벗어날 수 있는 최대 비율(%) — .env KB_AMEND_MAX_PCT, 기본 10"""
+    try:
+        return float(os.environ.get("KB_AMEND_MAX_PCT", "10"))
+    except ValueError:
+        return 10.0
+
+
+def amend_order(acc_id, order_no, code, price, qty=None, mode="all"):
+    """오늘 낸 미체결 지정가 주문의 가격 정정 (ssam1805). mode: all 전부정정(미체결 잔량 전부), part 일부정정(qty 만큼만).
+    안전장치: 주문 기능 켜짐, 서버 재조회, 원래 가격에서 ±KB_AMEND_MAX_PCT% 안의 가격만, 일부정정 수량은 미체결 수량 미만, 시장가·시간외 제외.
+    일부정정 수량 의미(정정할 수량 vs 정정 후 수량)와 전부정정의 ordr_q 는 KB 문서에 없어 '정정할 수량'·미체결 잔량으로 보냄 -> 첫 실제 사용 때 확인 필요"""
+    acc, order_no, code = _prepare(acc_id, order_no, code)
+    if mode not in ("all", "part"):
+        raise RuntimeError("정정 구분이 잘못됐어요")
+    new_price = _pos_int(price, "정정 가격")
+    with _cancel_lock:
+        me = _live_order(acc, order_no, code)
+        if me["price"] <= 0 or (me["type"] or "00") not in ("00", "0", "지정가"):
+            raise RuntimeError("지정가 주문만 정정할 수 있어요 (시장가·시간외·특수 주문 제외)")
+        if int(me["price"]) == new_price:
+            raise RuntimeError("지금 주문 가격과 같아요")
+        lim = amend_max_pct()
+        if abs(new_price - me["price"]) / me["price"] * 100 > lim:
+            raise RuntimeError(f"원래 가격({int(me['price']):,}원)에서 ±{lim:g}% 넘게 벗어나는 가격은 정정할 수 없어요 (한도는 .env KB_AMEND_MAX_PCT)")
+        if mode == "part":
+            q = _pos_int(qty, "정정 수량")
+            if q >= me["remain"]:
+                raise RuntimeError(f"일부정정 수량은 미체결 수량({int(me['remain']):,}주)보다 작아야 해요 (전부 바꾸려면 전부정정)")
+        else:
+            q = int(me["remain"])
+        rec = {"act": "amend_" + mode, "acc": acc["name"], "orderNo": order_no, "code": code, "name": me["name"], "side": me["sideNm"],
+               "price": me["price"], "newPrice": new_price, "qty": me["qty"], "remain": me["remain"], "reqQty": q}
+        params = {"mkt_tm_clsf": "1", "is_cd": code, "ordr_q": str(q), "ordr_uprc": str(new_price), "ordr_ccd": "00",
+                  "crct_clsf": "1" if mode == "part" else "2", "orgn_ordr_no": order_no}
+        return _send(acc, "ssam1805", params, rec, me)
 
 
 def get_orders(date=None, ccls="0"):
@@ -352,7 +423,7 @@ def get_orders(date=None, ccls="0"):
     if not orders and errors and len(errors) == len(ACCOUNTS):
         raise RuntimeError("; ".join(f"{e['name']}: {e['error']}" for e in errors))
     orders.sort(key=lambda o: (o["time"], o["no"]), reverse=True)
-    return {"date": date, "orders": orders, "errors": errors, "cancelEnabled": order_enabled()}
+    return {"date": date, "orders": orders, "errors": errors, "cancelEnabled": order_enabled(), "amendMaxPct": amend_max_pct()}
 
 
 def get_balance_raw(acc_id="1"):
