@@ -2970,7 +2970,8 @@ async function openKo(keep) {
   $("koChips").innerHTML = KO_CHIPS.map(([k, n]) => `<button type="button" data-c="${k}" class="${k === ko.ccls ? "on" : ""}">${n}</button>`).join("");
   $("koBody").innerHTML = "KB증권에서 불러오는 중…";
   try {
-    const r = await fetch(`/api/kb-orders?date=${ko.date.replace(/-/g, "")}&ccls=${ko.ccls}`), d = await r.json();
+    const r = await fetch(`/api/kb-orders?date=${ko.date.replace(/-/g, "")}&ccls=${ko.ccls}`);
+    let d; try { d = await r.json(); } catch (_) { throw new Error(r.status === 404 ? "서버에 주문 내역 기능이 아직 없어요. 집 PC에서 git pull 후 서버를 다시 켜 주세요. (HTTP 404)" : `서버 응답을 읽지 못했어요 (HTTP ${r.status})`); }
     if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
     renderKo(d);
   } catch (e) { $("koBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
