@@ -1319,6 +1319,11 @@
   .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(190px, calc(var(--app-h) * .92 - 460px), 420px); min-height: 190px; }
   .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode):has(.ctrl-row.dates-open) .chart-col .chart-box { height: clamp(190px, calc(var(--app-h) * .92 - 485px), 420px); }   /* 날짜 줄을 열면 그만큼 차트를 줄여 스크롤 없이 */
   @media (min-width: 900px) { .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(220px, calc(100vh - 600px), 520px); } }
+  /* PC 해외 지수: 최대 높이 제한을 없애고, 차트가 남는 높이를 다 쓰고 아래 지수 정보는 차트 바로 아래에 붙음 (큰 화면에서 아래가 비지 않게) */
+  @media (min-width: 900px) and (min-height: 500px) {
+    .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 220px; }
+    .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .idx-info { flex: none; }
+  }
   /* 날짜(조회) 줄을 열어도 차트 높이는 그대로 두고, 대신 아래 지수 정보를 촘촘하게 줄임 */
   .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us { padding: 6px 14px 2px; margin-top: 6px; }
   .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us h4 { display: none; }
