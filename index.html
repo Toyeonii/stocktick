@@ -1124,6 +1124,7 @@
   /* 지수 상세 탭(차트 | 일별 지수) */
   .idx-tabs { display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 3px; margin: 0 0 14px; border-radius: 10px; background: var(--raised); }
   .idx-tabs[hidden], .idx-daily[hidden] { display: none; }
+  .idx-dh { display: none; }   /* PC 2열에서만 보임 */
   .idx-tabs button { background: none; border: none; cursor: pointer; padding: 7px 6px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: var(--dim); }
   .idx-tabs button[aria-selected="true"] { background: var(--bg); color: var(--text); }
   .detail-body.idx-d { overflow: hidden; padding-bottom: 0; }
@@ -1272,11 +1273,17 @@
     .col-split:hover::after, body.col-resizing .col-split::after { background: var(--gold); }
     body.col-resizing { cursor: col-resize; user-select: none; }
     body.col-resizing iframe, body.col-resizing .chart-box { pointer-events: none; }
-    .detail-body.index-mode .col-split { display: none; }
+    /* PC 2열: 지수 상세는 탭 없이 왼쪽 차트 + 오른쪽 일별 지수 표를 한 번에 (표만 안에서 스크롤, 폭은 끌어서 조절) */
+    .detail-body.index-mode .col-split { right: calc(var(--info-w, 380px) - 6px); }
+    .detail-body.index-mode > .idx-tabs { display: none; }
+    .detail-body.index-mode .chart-col { container-type: inline-size; }
+    @container (max-width: 700px) { .idx-info .ii-body { display: block; } }   /* 차트 열이 좁으면 지수 정보·시장 현황을 한 줄 한 칸(위아래)으로 — 오른쪽에 일별 지수 열이 생기면서 좁아짐 */
+    .d-main > .idx-daily:not([hidden]) { min-height: 0; overflow: hidden; display: flex; flex-direction: column; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
+    .d-main > .idx-daily .idx-dh { display: block; flex: none; margin: 2px 0 10px; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
     /* 차트 열은 자체 스크롤: 차트는 화면 높이에 맞춰 적당히, 아래에 시세·투자정보 */
     .chart-col { overflow-y: auto; min-height: 0; padding-right: 6px; }
     .chart-col .chart-box { height: clamp(280px, 42vh, 430px); }
-    .detail-body.index-mode .d-main { grid-template-columns: minmax(0, 1fr); }
+    .detail-body.index-mode .d-main { grid-template-columns: minmax(0, 1fr) var(--info-w, 380px); }
     .detail-body.index-mode .chart-col .chart-box, .detail-body.coin-mode .chart-col .chart-box { height: clamp(320px, 62vh, 680px); }
     .detail-body.fx-mode .chart-col .chart-box { height: clamp(170px, 24vh, 320px); }   /* 환율: 아래 정보가 보이게 낮게 */
     /* PC 코인 상세: 폰처럼 스크롤 없이 한 화면 — 차트가 남는 높이만 쓰고, 아래 24h 거래대금·김치프리미엄·52주 막대는 항상 보이게 */
@@ -1654,6 +1661,7 @@
         <button type="button" role="tab" data-t="daily" aria-selected="false">일별 지수</button>
       </div>
       <div class="idx-daily" id="idxDaily" hidden>
+        <h3 class="idx-dh">일별 지수 <span class="h3-sub">1년</span></h3>
         <div class="dwrap"><div class="dscroll" id="idxDScroll">
           <table class="dtable"><thead><tr><th>날짜</th><th>종가</th><th>전일대비</th><th>등락률</th><th>시가</th><th>고가</th><th>저가</th><th>거래량</th></tr></thead><tbody id="idxDBody"></tbody></table>
         </div></div>
@@ -5501,7 +5509,16 @@ document.addEventListener("keydown", e => {
 });
 
 // 창 크기가 바뀌어 2단 <-> 시트 모드가 전환될 때
-wide2MQ.addEventListener("change", () => { placeInfoGrid(); if (chartState) showTab(curTab); renderStkSum(); });
+// PC 2열(isWide2)에서는 지수 상세의 일별 지수 표를 탭 없이 오른쪽 열(.d-main 안)에 항상 보여줌, 그 밖에는 원래대로 차트 | 일별 지수 탭
+function syncIdxWide() {
+  const d = $("idxDaily"), main = document.querySelector(".d-main"), w2 = isWide2(), isIdx = !!chartState && chartState.kind === "index";
+  if (w2) { if (d.parentElement !== main) main.appendChild(d); }
+  else if (d.parentElement !== detailScrollEl) detailScrollEl.insertBefore(d, main);
+  if (!isIdx) return;
+  if (w2) { detailScrollEl.classList.remove("idx-d"); d.hidden = false; loadIdxDaily(chartState.code); }
+  else setIdxTab("chart");
+}
+wide2MQ.addEventListener("change", () => { placeInfoGrid(); if (chartState) showTab(curTab); renderStkSum(); syncIdxWide(); });
 wideMQ.addEventListener("change", e => {
   placeTabs();
   placeInfoGrid();
@@ -5985,7 +6002,8 @@ function openIndexChart(key) {
   ensureChart();
   normPeriod(false, i.kind === "kr");
   chartState = { code: key, kind: "index", period: currentPeriod, bars: [], includesToday: false };
-  $("idxTabs").hidden = false;   // 차트 | 일별 지수 탭
+  $("idxTabs").hidden = false;   // 차트 | 일별 지수 탭 (PC 2열에서는 CSS로 숨기고 표를 오른쪽에 바로 보임)
+  syncIdxWide();
   if (i.kind === "us") loadUsIdxInfo(key);   // 미국 지수: 차트 아래 지수 정보(시·고·저, 기간별 변동률, 52주)
   updateDetailNav();
   if (!startInput.value || !endInput.value) { startInput.value = kstDate(3); endInput.value = kstDate(); }
