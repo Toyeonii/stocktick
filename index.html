@@ -2999,11 +2999,15 @@ function renderKo(d) {
   const list = d.orders || []; koList = list;
   const rows = list.map(o => {
     const buy = o.side === "buy", t = o.time.length === 6 ? `${o.time.slice(0, 2)}:${o.time.slice(2, 4)}:${o.time.slice(4)}` : o.time;
-    const state = o.reject ? `거부 (${o.reject})` : o.amend ? o.amend : o.remain > 0 ? (o.filled > 0 ? "일부체결" : "미체결") : "체결";
+    // 구분 칸 글자는 '11주취완'·'11주정완'처럼 줄여 와서 풀어 씀. 이 주문을 가리키는 정정·취소 행이 따로 있으면 '취소됨/정정됨'
+    const mine = o.no.replace(/^0+/, ""), child = list.find(r => r.orgNo === mine && r.amend);
+    const isCancelRow = o.amend.includes("취"), isAmendRow = !isCancelRow && o.amend.includes("정");
+    const state = o.reject ? `거부 (${o.reject})` : child ? (o.filled > 0 ? "일부체결 후 " : "") + (child.amend.includes("취") ? "취소됨" : "정정됨")
+      : isCancelRow ? "취소 접수" : o.remain > 0 ? (isAmendRow ? "정정 후 미체결" : o.filled > 0 ? "일부체결" : "미체결") : isAmendRow ? "정정 접수" : o.amend ? o.amend : "체결";
     const fill = o.filled > 0 ? ` · 체결 ${fmtKrw(o.filled)}주${o.fillPrice ? ` @ ${fmtKrw(o.fillPrice)}원` : ""}` : "";
     return `<div class="kb-it co-it num"><span class="kb-logo">${esc((o.name || "?").slice(0, 1))}</span>
       <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${buy ? "bid" : "ask"}">${esc(o.sideNm || (buy ? "매수" : "매도"))}</span></div><div class="kb-q">${fmtKrw(o.qty)}주${o.remain > 0 ? ` (미체결 ${fmtKrw(o.remain)})` : ""}${fill}</div>${d.errors && d.errors.length ? "" : `<div class="kb-q">${esc(o.acc)}</div>`}</div>
-      <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : "시장가"}</div><div class="kb-q">${esc(state)} · ${esc(t)}</div>${canCancel(o, d) ? `<button type="button" class="ko-cancel" data-i="${list.indexOf(o)}">주문 취소</button>` : ""}</div></div>`;
+      <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : isCancelRow ? "-" : "시장가"}</div><div class="kb-q">${esc(state)} · ${esc(t)}</div>${canCancel(o, d) ? `<button type="button" class="ko-cancel" data-i="${list.indexOf(o)}">주문 취소</button>` : ""}</div></div>`;
   }).join("");
   const note = koNote ? `<div class="kb-card2">${esc(koNote)}</div>` : ""; koNote = "";
   const warn = note + (d.errors || []).map(e => `<div class="err">${esc(e.name)}: ${esc(e.error)}</div>`).join("");
