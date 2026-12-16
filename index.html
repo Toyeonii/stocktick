@@ -287,6 +287,24 @@
   .ucell.qqq .ses { margin-left: 4px; font-size: 10.5px; color: var(--gold); }
   .ucell.qqq .qrow { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; }
   .usidx-note { margin-top: 6px; font-size: 10.5px; color: var(--faint); }
+  /* 미국 지수·환율 펼침(.usmore): 글자를 키우고, 지수는 한 줄에 한 칸(윗줄 이름 + 시·고·저, 아랫줄 현재값 + 등락)으로 읽기 쉽게 (2026-12-17) */
+  .usmore .usidx-grid { grid-template-columns: 1fr; gap: 6px; }
+  .usmore .ucell { padding: 7px 12px; }
+  .usmore .ucell .nm { font-size: 13px; }
+  .usmore .ucell .pr { font-size: 18px; margin-top: 1px; }
+  .usmore .ucell .rt, .usmore .fxpair .rt { font-size: 13.5px; }
+  .usmore .ucell.qqq .ses, .usmore .ucell .idx-stale { font-size: 11.5px; }
+  .usmore .qfx-row .qrow { display: block; margin-top: 1px; }   /* QQQ·VIX·환율: 이름 / 현재값 / 등락 세 줄 */
+  .usmore .qfx-row .rt { display: block; margin-top: 1px; }
+  .usmore .qfx-row:has(#nqCell) .qrow { display: flex; align-items: baseline; justify-content: space-between; }   /* 선물은 한 칸 전체 폭이라 현재값 · 등락을 양끝으로 */
+  .usmore .usidx-grid .ucell.has-ohl { display: grid; grid-template-columns: 1fr auto; align-items: baseline; column-gap: 8px; }
+  .usmore .usidx-grid .ucell.has-ohl .nm { padding-right: 0; grid-column: 1; grid-row: 1; }
+  .usmore .usidx-grid .ucell.has-ohl .ohl { position: static; grid-column: 2; grid-row: 1; flex-direction: row; justify-content: flex-end; gap: 9px; margin: 0; font-size: 12px; line-height: 1.3; overflow: visible; }
+  .usmore .usidx-grid .ucell.has-ohl .ohl span { display: inline; }
+  .usmore .usidx-grid .ucell.has-ohl .ohl b { font-size: 12.5px; margin-left: 3px; }
+  .usmore .usidx-grid .ucell.has-ohl .pr { grid-column: 1; grid-row: 2; }
+  .usmore .usidx-grid .ucell.has-ohl .rt, .usmore .usidx-grid .ucell.has-ohl .rt.long { grid-column: 2; grid-row: 2; font-size: 14px; text-align: right; }
+  .usmore .usidx-note { font-size: 12px; margin-top: 8px; }
   /* 시장 현황: 상승·보합·하락 종목 수 + 투자자 순매수 */
   .mkt { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--panel); }
   .mkt + .usidx-grid:not(:empty) { margin-top: 6px; }
@@ -521,6 +539,7 @@
   .detail-body:not(.coin-mode):not(.index-mode):not(.fx-mode) .q-sub { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
   .ord-chip { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); background: transparent; cursor: pointer; white-space: nowrap; }
   .ord-chip[hidden] { display: none; }
+  .ord-chip.fill { border-color: var(--dim); color: var(--text); }   /* 오늘 체결 건수 칩(미체결 칩 옆) */
   #dAfterTag:empty { display: none; }   /* 빈 태그가 flex 간격을 차지하지 않게 */
   .q-sub .tag-close { margin-left: 0; vertical-align: 0; font-size: 11px; padding: 2px 6px; }
   .q-tools { display: flex; gap: 6px; flex: none; align-self: flex-start; margin-top: 2px; }   /* 가격 줄 오른쪽 끝에, 가격 글자 높이에 맞춰 붙임 (아래 줄이 늘어나도 따라 내려가지 않게) */
@@ -1691,7 +1710,7 @@
       <div class="d-quote">
         <div class="q-main">
           <span id="dPrice" class="d-price num">-</span>
-          <div class="q-sub"><span id="dAfterTag"></span><span id="dChange" class="pill big flat num">-</span><span id="liveTag" class="live-tag" hidden>실시간</span><button id="ordChip" class="ord-chip" type="button" hidden></button></div>
+          <div class="q-sub"><span id="dAfterTag"></span><span id="dChange" class="pill big flat num">-</span><span id="liveTag" class="live-tag" hidden>실시간</span><button id="ordChip" class="ord-chip" type="button" hidden></button><button id="fillChip" class="ord-chip fill" type="button" hidden></button></div>
         </div>
         <div class="q-tools">
           <button id="calcBtn" class="q-tool" type="button" aria-label="평단 계산" title="평단 계산: 추가 매수했을 때 평균 매입단가를 계산해요">
@@ -3093,7 +3112,7 @@ function canCancel(o, d) {   // 정정으로 생긴 주문(구분 칸에 '정정
 var ordCache = { t: 0, d: null }, ordLines = [];
 function clearOrdLines() {
   try { ordLines.forEach(l => candleSeries.removePriceLine(l)); } catch (_) {}
-  ordLines = []; const c = $("ordChip"); if (c) c.hidden = true;
+  ordLines = []; ["ordChip", "fillChip"].forEach(id => { const c = $(id); if (c) c.hidden = true; });
 }
 async function loadOrdChip(code, force) {   // 국내 종목 상세만 (KB 조회는 15초 캐시, 키가 없거나 실패하면 조용히 숨김)
   if (!/^[0-9A-Z]{6}$/.test(code || "")) return;
@@ -3108,12 +3127,15 @@ async function loadOrdChip(code, force) {   // 국내 종목 상세만 (KB 조�
   if (!chartState || chartState.code !== code) return;   // 그 사이 다른 종목으로 옮겼으면 버림
   const list = d.orders || [], p = list.filter(o => o.code === code && o.remain > 0 && !o.reject && !/취|해지/.test(o.amend) && !koSuperseded(o, list));
   clearOrdLines();
+  const f = list.filter(o => o.code === code && o.filled > 0 && !o.reject && !/취|해지/.test(o.amend));   // 오늘 체결된 주문 (정정으로 이어진 주문도 체결수량이 있으면 포함)
+  if (f.length) { const fc = $("fillChip"), q = f.reduce((a, o) => a + o.filled, 0); fc.textContent = `체결 ${f.length}건`; fc.title = `오늘 이 종목 체결 ${f.length}건 · 합계 ${fmtKrw(q)}주. 누르면 체결 내역을 보여줘요`; fc.hidden = false; fc.dataset.name = f[0].name; }
   if (!p.length) return;
   const chip = $("ordChip"); chip.textContent = `미체결 ${p.length}건`; chip.title = "누르면 이 종목의 주문 내역을 보여줘요"; chip.hidden = false; chip.dataset.name = p[0].name;
   if (candleSeries) p.forEach(o => { try {
     ordLines.push(candleSeries.createPriceLine({ price: o.price, color: "#e9b949", axisLabelColor: "#e9b949", axisLabelTextColor: "#1a1a1a", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: `${o.side === "buy" ? "매수" : "매도"} ${fmtKrw(o.remain)}주` }));
   } catch (_) {} });
 }
+$("fillChip").addEventListener("click", () => { ko.sym = $("fillChip").dataset.name || ""; ko.acc = ""; ko.ccls = "1"; openKo(false); });
 $("ordChip").addEventListener("click", () => { ko.sym = $("ordChip").dataset.name || ""; ko.acc = ""; ko.ccls = "0"; openKo(false); });
 setInterval(() => { if (chartState && chartState.code && !document.hidden) loadOrdChip(chartState.code); }, 30000);
 var kaLim = null, kaOrder = null, kaMax = 10, kaSt = { m: "amend", r: "all" }, kaBusy = false;
