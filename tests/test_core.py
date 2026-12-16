@@ -206,7 +206,7 @@ class FillNotifierTest(unittest.TestCase):
     def setUp(self):
         import fill_notifier as F
         self.F = F
-        F._state.update(date=None, filled={}, accs=set())
+        F._state.update(date=None, filled={}, accs=set(), seen=set(), near=set(), summary=False)
         F.events.clear()
 
     @staticmethod
@@ -243,7 +243,8 @@ class FillNotifierTest(unittest.TestCase):
     def test_cancel_row_and_late_account_ignored(self):
         sent = []
         self._scan([self._o("1", 0)], sent)
-        self.assertEqual(self._scan([self._o("1", 0), self._o("9", 5, amend="5주취완")], sent)[0], 0)
+        self.assertEqual(self._scan([self._o("1", 0), self._o("9", 5, amend="5주취완")], sent)[0], 1)   # 새 취소 행 → 취소 알림(체결 알림은 아님)
+        self.assertIn("주문 취소", sent[-1])
         self.assertEqual(self._scan([self._o("7", 3, acc="2")], sent, ("1", "2"))[0], 0)   # 2번 계좌는 처음 보는 것 → 기억만
         self.assertEqual(self._scan([self._o("7", 6, acc="2")], sent, ("1", "2"))[0], 1)
 
@@ -254,3 +255,38 @@ class FillNotifierTest(unittest.TestCase):
         last = self.F.get_events()["last"]
         self._scan([self._o("1", 8)], sent)
         self.assertEqual(len(self.F.get_events(last)["events"]), 1)
+
+    def test_new_order_reject_and_amend_messages(self):
+        sent = []
+        self._scan([], sent)
+        self._scan([self._o("1", 0, price=220000.0)], sent)
+        self.assertIn("주문 접수", sent[-1]); self.assertIn("220,000원", sent[-1])
+        self._scan([self._o("1", 0), self._o("2", 0, reject="증거금 부족")], sent)
+        self.assertIn("주문 거부", sent[-1]); self.assertIn("증거금 부족", sent[-1])
+        self._scan([self._o("1", 0), self._o("2", 0), self._o("3", 0, amend="10주정완", price=219000.0, orgNo="1")], sent)
+        self.assertIn("주문 정정", sent[-1])
+
+    def test_near_price_alert_once(self):
+        sent = []
+        px = {"v": 200000.0}
+        fn = lambda codes: {"005930": ("삼성전자", px["v"])}
+        o = self._o("1", 0, price=220000.0, code="005930")
+        run = lambda: self.F.scan_once(lambda: {"date": "20261216", "orders": [o], "okAccIds": ["1"]}, sent.append, now=1.0, price_fn=fn, near_pct=3)
+        run(); self.assertEqual(sent, [])   # 첫 조회(기억만) + 9% 차이
+        px["v"] = 214000.0; run(); self.assertEqual(len(sent), 1); self.assertIn("체결 임박", sent[0])
+        run(); self.assertEqual(len(sent), 1)   # 같은 주문은 한 번만
+        px["v"] = 190000.0; run(); px["v"] = 215000.0; run(); self.assertEqual(len(sent), 2)   # 멀어졌다 다시 가까워지면 또
+
+    def test_close_summary_once(self):
+        import calendar
+        sent = []
+        t = calendar.timegm((2026, 12, 16, 6, 31, 0)) - 0   # 15:31 KST (수요일)
+        o = self._o("1", 4, qty=10, price=220000.0, code="005930")
+        run = lambda: self.F.scan_once(lambda: {"date": "20261216", "orders": [o], "okAccIds": ["1"]}, sent.append, now=t)
+        run(); self.assertEqual(len(sent), 1); self.assertIn("장 마감: 미체결 1건", sent[0]); self.assertIn("6주", sent[0])
+        run(); self.assertEqual(len(sent), 1)
+        done = self._o("1", 10)
+        self.F._state["summary"] = False
+        sent.clear()
+        self.F.scan_once(lambda: {"date": "20261216", "orders": [done], "okAccIds": ["1"]}, sent.append, now=t)
+        self.assertFalse(any("장 마감" in x for x in sent))   # 미체결이 없으면 요약 안 보냄

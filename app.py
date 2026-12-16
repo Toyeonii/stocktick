@@ -1866,7 +1866,7 @@ def telegram_test():
 if not MOCK:
     alert_notifier.start(WATCH_FILE, _alert_prices)
     if kb_client.configured():
-        fill_notifier.start(_fill_fetch, alert_notifier.send if alert_notifier.configured() else None)
+        fill_notifier.start(_fill_fetch, alert_notifier.send if alert_notifier.configured() else None, _alert_prices, float(os.environ.get("FILL_NEAR_PCT", "3") or 0))
     backup.start(WATCH_FILE, app_path("backups"), alert_notifier.file_lock)   # 관심종목 하루 한 번 날짜별 백업 (최근 7개)
     threading.Thread(target=_auto_record_assets, daemon=True, name="asset-recorder").start()   # 전체 자산 하루 한 번 자동 기록
 
