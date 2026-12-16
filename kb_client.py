@@ -439,6 +439,24 @@ def get_orders(date=None, ccls="0"):
     return {"date": date, "orders": orders, "errors": errors, "cancelEnabled": order_enabled(), "amendMaxPct": amend_max_pct()}
 
 
+def get_orders_raw(date=None, ccls="1", acc_id="1"):
+    """진단용(체결 시각 필드 확인): ssqm2341 응답에서 필드 이름 목록과 체결된 행(체결수량>0) 하나의 원본 값만 (acc_id: 1, 2 ... 계좌 순서)"""
+    if not configured():
+        raise RuntimeError("KB_APP_KEY / KB_APP_SECRET 이 .env 에 없어요")
+    acc = next((a for a in ACCOUNTS if a["id"] == str(acc_id)), None)
+    if not acc:
+        raise RuntimeError(f"{acc_id}번 계좌 키가 .env 에 없어요 (있는 계좌: {', '.join(a['id'] for a in ACCOUNTS)})")
+    date = (date or _kst_today()).strip()
+    if len(date) != 8 or not date.isdigit() or ccls not in ("0", "1", "2"):
+        raise RuntimeError("날짜(YYYYMMDD) 또는 구분 값이 잘못됐어요")
+    body = _call(acc, "ssqm2341", {"ccls_clsf": ccls, "ordr_dt": date, "nxt_key": ""})
+    rows = body.get("Record1") or []
+    filled = [r for r in rows if str(r.get("tl_ccls_q") or "0").strip().replace(",", "") not in ("", "0")]
+    sample = filled[0] if filled else (rows[0] if rows else None)
+    return {"date": date, "ccls": ccls, "rows": len(rows), "filledRows": len(filled), "keys": sorted(sample.keys()) if sample else [],
+            "sample(체결된 행 우선)": sample}
+
+
 def get_balance_raw(acc_id="1"):
     """진단용: KB가 준 응답 그대로 (acc_id: 1, 2 ... 계좌 순서)"""
     if not configured():

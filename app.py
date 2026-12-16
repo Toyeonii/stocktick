@@ -246,7 +246,7 @@ def _require_pin():
 # *-debug, rate-test, net-test, kis-restart, kb-raw 같은 확인용 주소는 이 PC(localhost)에서만 열림.
 # 폰·다른 기기에서도 열어야 하면 .env에 STOCKTICK_DEBUG_API=1 (PIN을 켠 경우 PIN 로그인 후에만)
 DEBUG_API = os.environ.get("STOCKTICK_DEBUG_API", "").strip() == "1"
-_DEBUG_PATHS = {"/api/rate-test", "/api/net-test", "/api/kis-restart", "/api/kis-approval-direct-test", "/api/kb-raw", "/api/telegram-test"}
+_DEBUG_PATHS = {"/api/rate-test", "/api/net-test", "/api/kis-restart", "/api/kis-approval-direct-test", "/api/kb-raw", "/api/kb-orders-raw", "/api/telegram-test"}
 
 
 @app.before_request
@@ -1257,6 +1257,17 @@ def kb_raw():
         return jsonify({"error": "데모 모드에서는 KB에 접속하지 않아요"}), 400
     try:
         return jsonify(kb_client.get_balance_raw(request.args.get("acc", "1")))
+    except Exception as e:
+        return jsonify({"error": str(e)}), 502
+
+
+@app.route("/api/kb-orders-raw")
+def kb_orders_raw():
+    """[확인용] KB 주문 체결/미체결(ssqm2341) 응답의 필드 이름과 체결된 행 하나의 원본 (?date=YYYYMMDD&ccls=1&acc=1). 체결 시각 필드 확인용, 이 PC(localhost)에서만 열림"""
+    if MOCK:
+        return jsonify({"error": "데모 모드에서는 KB에 접속하지 않아요"}), 400
+    try:
+        return jsonify(kb_client.get_orders_raw(request.args.get("date"), request.args.get("ccls", "1"), request.args.get("acc", "1")))
     except Exception as e:
         return jsonify({"error": str(e)}), 502
 
