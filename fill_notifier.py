@@ -52,7 +52,7 @@ def _message(o, delta):
 
 
 def _is_cancel(o):
-    return "취" in (o.get("amend") or "")
+    return "취" in (o.get("amend") or "") or "해지" in (o.get("amend") or "")
 
 
 def _live(o, orders):

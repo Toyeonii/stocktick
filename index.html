@@ -3086,7 +3086,7 @@ function koSuperseded(o, list) {   // 이 주문이 이미 다른 주문으로 �
 }
 function canCancel(o, d) {   // 정정으로 생긴 주문(구분 칸에 '정정' 글자)도 취소 가능, 취소 행·거부·이미 다른 주문으로 바뀐 것만 제외 (서버가 다시 한 번 검사)
   const mine = o.no.replace(/^0+/, "");
-  return d.cancelEnabled && d.date === koToday().replace(/-/g, "") && o.remain > 0 && !o.reject && !o.amend.includes("취소")
+  return d.cancelEnabled && d.date === koToday().replace(/-/g, "") && o.remain > 0 && !o.reject && !/취|해지/.test(o.amend)
     && !koSuperseded(o, d.orders || []);
 }
 // ---------- 종목 상세 ↔ 주문 내역 연동: 오늘 이 종목의 미체결 주문을 칩(건수)과 차트 가로선(가격)으로 표시 ----------
@@ -3106,7 +3106,7 @@ async function loadOrdChip(code, force) {   // 국내 종목 상세만 (KB 조�
     } catch (_) { if (chartState && chartState.code === code) clearOrdLines(); return; }
   }
   if (!chartState || chartState.code !== code) return;   // 그 사이 다른 종목으로 옮겼으면 버림
-  const list = d.orders || [], p = list.filter(o => o.code === code && o.remain > 0 && !o.reject && !o.amend.includes("취") && !koSuperseded(o, list));
+  const list = d.orders || [], p = list.filter(o => o.code === code && o.remain > 0 && !o.reject && !/취|해지/.test(o.amend) && !koSuperseded(o, list));
   clearOrdLines();
   if (!p.length) return;
   const chip = $("ordChip"); chip.textContent = `미체결 ${p.length}건`; chip.title = "누르면 이 종목의 주문 내역을 보여줘요"; chip.hidden = false; chip.dataset.name = p[0].name;
@@ -3188,7 +3188,7 @@ function renderKo(d) {
   const syms = [...new Set(list.map(o => o.name))], accs = [...new Map(list.map(o => [o.accId, o.acc])).entries()];
   if (ko.sym && !syms.includes(ko.sym)) ko.sym = ""; if (ko.acc && !accs.some(a => a[0] === ko.acc)) ko.acc = "";
   const view = list.filter(o => (!ko.sym || o.name === ko.sym) && (!ko.acc || o.accId === ko.acc));
-  const pend = view.filter(o => o.remain > 0 && !o.reject && !o.amend.includes("취") && !koSuperseded(o, list)).length;
+  const pend = view.filter(o => o.remain > 0 && !o.reject && !/취|해지/.test(o.amend) && !koSuperseded(o, list)).length;
   const flt = (syms.length > 1 || accs.length > 1) ? `<div class="ko-flt"><select id="koSym" class="${ko.sym ? "on" : ""}"><option value="">종목 전체</option>${syms.map(n => `<option value="${esc(n)}"${n === ko.sym ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>${accs.length > 1 ? `<select id="koAcc" class="${ko.acc ? "on" : ""}"><option value="">계좌 전체</option>${accs.map(([id, nm]) => `<option value="${esc(id)}"${id === ko.acc ? " selected" : ""}>${esc(nm)}</option>`).join("")}</select>` : ""}</div>` : "";
   const rows = view.map(o => {
     const buy = o.side === "buy", t = o.time.length === 6 ? `${o.time.slice(0, 2)}:${o.time.slice(2, 4)}:${o.time.slice(4)}` : o.time;
@@ -3196,7 +3196,7 @@ function renderKo(d) {
     const mine = o.no.replace(/^0+/, ""), child = list.find(r => r.orgNo === mine && r.amend), gone = child && koSuperseded(o, list);
     const isCancelRow = o.amend.includes("취"), isAmendRow = !isCancelRow && o.amend.includes("정");
     const state = o.reject ? `거부 (${o.reject})` : child && o.remain > 0 && !gone ? "일부 " + (child.amend.includes("취") ? "취소" : "정정") + "됨 · 남은 주문" : child ? (o.filled > 0 ? "일부체결 후 " : "") + (child.amend.includes("취") ? "취소됨" : "정정됨")
-      : isCancelRow ? "취소 접수" : o.remain > 0 ? (isAmendRow ? "정정 후 미체결" : o.filled > 0 ? "일부체결" : "미체결") : isAmendRow ? "정정 접수" : o.amend ? o.amend : "체결";
+      : isCancelRow ? "취소 접수" : /해지/.test(o.amend) ? "마감 후 자동 취소" : o.remain > 0 ? (isAmendRow ? "정정 후 미체결" : o.filled > 0 ? "일부체결" : "미체결") : isAmendRow ? "정정 접수" : o.amend ? o.amend : "체결";
     const fill = o.filled > 0 ? ` · 체결 ${fmtKrw(o.filled)}주${o.fillPrice ? ` @ ${fmtKrw(o.fillPrice)}원` : ""}` : "";
     const key = o.accId + ":" + o.no, open = koOpen.has(key);
     const kv = (a, b) => `<span><em>${a}</em><b>${b}</b></span>`;

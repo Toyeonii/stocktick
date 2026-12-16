@@ -308,7 +308,7 @@ def _live_order(acc, order_no, code):
         raise RuntimeError("오늘 낸 그 주문을 KB에서 찾지 못했어요 (목록을 새로고침해 보세요)")
     # 정정으로 생긴 주문은 구분 칸에 '11주정완' 같은 글자가 있어도 살아 있는 주문.
     # 막는 것: 취소 행 자체, 거부된 행, 미체결 0, 이 주문을 가리키는 정정·취소 행이 따로 있는 경우(이미 새 주문으로 바뀜)
-    if "취소" in me["amend"] or me["reject"]:
+    if "취소" in me["amend"] or "해지" in me["amend"] or me["reject"]:
         raise RuntimeError("취소 요청 행이거나 거부된 주문이라 취소·정정할 수 없어요")
     if me["remain"] <= 0:
         raise RuntimeError("미체결 수량이 없어요 (이미 체결됐거나 취소됐어요)")
