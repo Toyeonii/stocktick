@@ -519,6 +519,8 @@
   /* 국내 종목: 윗줄은 가격만, 아랫줄은 (애프터 태그) 등락 실시간 — 가격 길이와 상관없이 항상 같은 모양 */
   .detail-body:not(.coin-mode):not(.index-mode):not(.fx-mode) .q-main { flex-direction: column; align-items: flex-start; flex-wrap: nowrap; gap: 8px; }
   .detail-body:not(.coin-mode):not(.index-mode):not(.fx-mode) .q-sub { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
+  .ord-chip { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); background: transparent; cursor: pointer; white-space: nowrap; }
+  .ord-chip[hidden] { display: none; }
   #dAfterTag:empty { display: none; }   /* 빈 태그가 flex 간격을 차지하지 않게 */
   .q-sub .tag-close { margin-left: 0; vertical-align: 0; font-size: 11px; padding: 2px 6px; }
   .q-tools { display: flex; gap: 6px; flex: none; align-self: flex-start; margin-top: 2px; }   /* 가격 줄 오른쪽 끝에, 가격 글자 높이에 맞춰 붙임 (아래 줄이 늘어나도 따라 내려가지 않게) */
@@ -1689,7 +1691,7 @@
       <div class="d-quote">
         <div class="q-main">
           <span id="dPrice" class="d-price num">-</span>
-          <div class="q-sub"><span id="dAfterTag"></span><span id="dChange" class="pill big flat num">-</span><span id="liveTag" class="live-tag" hidden>실시간</span></div>
+          <div class="q-sub"><span id="dAfterTag"></span><span id="dChange" class="pill big flat num">-</span><span id="liveTag" class="live-tag" hidden>실시간</span><button id="ordChip" class="ord-chip" type="button" hidden></button></div>
         </div>
         <div class="q-tools">
           <button id="calcBtn" class="q-tool" type="button" aria-label="평단 계산" title="평단 계산: 추가 매수했을 때 평균 매입단가를 계산해요">
@@ -3087,6 +3089,33 @@ function canCancel(o, d) {   // 정정으로 생긴 주문(구분 칸에 '정정
   return d.cancelEnabled && d.date === koToday().replace(/-/g, "") && o.remain > 0 && !o.reject && !o.amend.includes("취소")
     && !koSuperseded(o, d.orders || []);
 }
+// ---------- 종목 상세 ↔ 주문 내역 연동: 오늘 이 종목의 미체결 주문을 칩(건수)과 차트 가로선(가격)으로 표시 ----------
+var ordCache = { t: 0, d: null }, ordLines = [];
+function clearOrdLines() {
+  try { ordLines.forEach(l => candleSeries.removePriceLine(l)); } catch (_) {}
+  ordLines = []; const c = $("ordChip"); if (c) c.hidden = true;
+}
+async function loadOrdChip(code, force) {   // 국내 종목 상세만 (KB 조회는 15초 캐시, 키가 없거나 실패하면 조용히 숨김)
+  if (!/^[0-9A-Z]{6}$/.test(code || "")) return;
+  let d = ordCache.d;
+  if (force || !d || Date.now() - ordCache.t > 15000) {
+    try {
+      const r = await fetch(`/api/kb-orders?date=${koToday().replace(/-/g, "")}&ccls=0`);
+      d = await r.json(); if (!r.ok || d.error) throw new Error("x");
+      ordCache = { t: Date.now(), d };
+    } catch (_) { if (chartState && chartState.code === code) clearOrdLines(); return; }
+  }
+  if (!chartState || chartState.code !== code) return;   // 그 사이 다른 종목으로 옮겼으면 버림
+  const list = d.orders || [], p = list.filter(o => o.code === code && o.remain > 0 && !o.reject && !o.amend.includes("취") && !koSuperseded(o, list));
+  clearOrdLines();
+  if (!p.length) return;
+  const chip = $("ordChip"); chip.textContent = `미체결 ${p.length}건`; chip.title = "누르면 이 종목의 주문 내역을 보여줘요"; chip.hidden = false; chip.dataset.name = p[0].name;
+  if (candleSeries) p.forEach(o => { try {
+    ordLines.push(candleSeries.createPriceLine({ price: o.price, color: o.side === "buy" ? "#f04452" : "#3b82f6", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: `${o.side === "buy" ? "매수" : "매도"} ${fmtKrw(o.remain)}주` }));
+  } catch (_) {} });
+}
+$("ordChip").addEventListener("click", () => { ko.sym = $("ordChip").dataset.name || ""; ko.acc = ""; ko.ccls = "0"; openKo(false); });
+setInterval(() => { if (chartState && chartState.code && !document.hidden) loadOrdChip(chartState.code); }, 30000);
 var kaLim = null, kaOrder = null, kaMax = 10, kaSt = { m: "amend", r: "all" }, kaBusy = false;
 function kaSync() {   // 모드·범위에 맞게 입력칸·문구 갱신
   const o = kaOrder, am = kaSt.m === "amend", part = kaSt.r === "part";
@@ -3155,6 +3184,7 @@ async function kaSubmit() {
 }
 function renderKo(d) {
   const list = d.orders || []; koList = list; koData = d;
+  if (d.date === koToday().replace(/-/g, "") && ko.ccls === "0") { ordCache = { t: Date.now(), d }; if (chartState && chartState.code) loadOrdChip(chartState.code); }
   const syms = [...new Set(list.map(o => o.name))], accs = [...new Map(list.map(o => [o.accId, o.acc])).entries()];
   if (ko.sym && !syms.includes(ko.sym)) ko.sym = ""; if (ko.acc && !accs.some(a => a[0] === ko.acc)) ko.acc = "";
   const view = list.filter(o => (!ko.sym || o.name === ko.sym) && (!ko.acc || o.accId === ko.acc));
@@ -5226,6 +5256,7 @@ function startInfo(code) {
 }
 
 function openChart(code) {
+  clearOrdLines();
   const item = watchlist.find(w => w.code === code);
   if (!item) return;
   if (isCoin(code)) { openCoinChart(code); return; }   // 코인: 미국 종목과 같은 틀 (차트 + 현재가)
@@ -5269,6 +5300,7 @@ function openChart(code) {
   candleSeries.setData([]); volSeries.setData([]); renderOhlc(null); renderMAInfo(null);
   MA_DEFS.forEach(({ n }) => { maSeries[n].setData([]); maValues[n] = new Map(); });
   loadHistory();
+  loadOrdChip(code);
 }
 
 function closeChart() {
@@ -6074,6 +6106,7 @@ function renderIndexQuote(i) {
   ch.textContent = i.rate == null ? "-" : `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${i.change == null ? "" : Math.abs(i.change).toFixed(2)}　${fmtRate(i.rate)}`;
 }
 function openIndexChart(key) {
+  clearOrdLines();
   const i = idxData[key]; if (!i) return;
   clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer); stopBook();   // 종목용 갱신 중지
   nxtData = null; expData = null;
@@ -6118,6 +6151,7 @@ function renderUsQuote(q) {
   renderUsLine(q);
 }
 function openUsChart(code) {
+  clearOrdLines();
   const item = watchlist.find(w => w.code === code); if (!item) return;
   clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer); stopBook(); stopMem();   // 국내 종목용 갱신 중지
   nxtData = null; expData = null;
@@ -6249,6 +6283,7 @@ function fitCoinQuote() {   // 금액이 큰 코인(비트코인 등)도 가격�
 }
 addEventListener("resize", () => { if (chartState && chartState.coin) fitCoinQuote(); });
 function openCoinChart(code) {
+  clearOrdLines();
   const item = watchlist.find(w => w.code === code); if (!item) return;
   clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer); stopBook(); stopMem();   // 국내 종목용 갱신 중지
   nxtData = null; expData = null;
@@ -6603,6 +6638,7 @@ function renderFxQuote(q) {
   ch.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${Math.abs(q.change).toFixed(2)}　${fmtRate(q.rate)}`;
 }
 function openFxChart(key) {
+  clearOrdLines();
   clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer); stopBook(); stopMem();
   nxtData = null; expData = null;
   $("nxtLine").hidden = true; $("expLine").hidden = true; $("rcLine").hidden = true; $("liveTag").hidden = true;
