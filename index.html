@@ -193,7 +193,12 @@
   }
   .us-toggle:hover { color: var(--text); }
   .us-toggle .chev { font-size: 10px; color: var(--faint); }
-  .usmore.collapsed { display: none; }
+  /* 미국 지수·환율은 접고 펴는 대신 팝업(아래에서 올라오는 시트)으로 — 펼쳐 두면 관심종목이 가려져서 (2026-12-17) */
+  .usmore { align-items: flex-end; }
+  .us-pop { width: min(440px, 100%); max-height: 88vh; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); overflow: hidden; }
+  .us-pop-head { display: flex; align-items: center; justify-content: space-between; padding: 12px 14px 8px 16px; font-size: 15px; }
+  .us-pop-x { width: 32px; height: 32px; border: 0; border-radius: 50%; background: var(--raised); color: var(--dim); font-size: 14px; cursor: pointer; }
+  .us-pop-body { overflow-y: auto; padding: 0 12px calc(12px + env(safe-area-inset-bottom)); }
   .fold-btn { display: inline-flex; align-items: center; gap: 4px; padding: 0; border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer; }
   .fold-btn:hover { color: var(--text); }
   .fold-btn .chev { font-size: 10px; color: var(--faint); }
@@ -1448,8 +1453,11 @@
 
   <div class="usidx" id="usIdx" hidden>
     <div class="usidx-grid" id="krIdxGrid"></div>
-    <button class="us-toggle" id="usToggle" type="button" aria-expanded="true" title="미국 지수·QQQ·환율을 접거나 펼쳐요"><span class="chev" aria-hidden="true">▾</span>미국 지수 · 환율</button>
-    <div class="usmore" id="usMore">
+    <button class="us-toggle" id="usToggle" type="button" aria-haspopup="dialog" title="미국 지수·QQQ·환율을 팝업으로 크게 봐요"><span class="chev" aria-hidden="true">▸</span>미국 지수 · 환율</button>
+    <div class="usmore sheet-back" id="usMore" hidden>
+    <div class="us-pop" role="dialog" aria-label="미국 지수 · 환율">
+    <div class="us-pop-head"><b>미국 지수 · 환율</b><button class="us-pop-x" id="usClose" type="button" aria-label="닫기">✕</button></div>
+    <div class="us-pop-body">
     <div class="usidx-grid" id="usIdxGrid"></div>
     <div class="qfx-row">
     <div class="ucell qqq num" id="qqqCell" hidden title="나스닥100을 따라가는 ETF. 한국 낮에는 주간거래, 저녁에는 프리마켓, 밤에는 정규장 가격이에요">
@@ -1478,6 +1486,8 @@
     </div>
     </div>
     <div class="usidx-note" id="usIdxNote"></div>
+    </div>
+    </div>
     </div>
   </div>
   <div class="groups" id="groups">
@@ -6485,7 +6495,13 @@ function makeFold(btnId, targetId, key) {
     try { localStorage.setItem(key, fold ? "1" : "0"); } catch (e) {}
   });
 }
-makeFold("usToggle", "usMore", "stocktick_fold_us");
+(function () {   // 미국 지수·환율 팝업: 버튼으로 열고, ✕·바깥·Esc·칸(차트로 이동)을 누르면 닫음
+  const pop = $("usMore"), close = () => { pop.hidden = true; };
+  $("usToggle").addEventListener("click", () => { pop.hidden = false; });
+  $("usClose").addEventListener("click", close);
+  pop.addEventListener("click", e => { if (e.target === pop || e.target.closest(".ucell")) close(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !pop.hidden) close(); });
+})();
 $("dateToggle").addEventListener("click", () => {   // 폰: 날짜로 기간 직접 설정하는 줄을 여닫음
   const open = document.querySelector(".ctrl-row").classList.toggle("dates-open");
   $("dateToggle").setAttribute("aria-expanded", String(open));
