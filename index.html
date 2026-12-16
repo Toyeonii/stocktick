@@ -795,6 +795,31 @@
   .ko-row .ko-det { margin: 0; padding: 10px 12px 12px; border-radius: 0; border-top: 1px solid var(--line); background: rgba(0,0,0,.16); }
   .ko-det span { display: flex; justify-content: space-between; gap: 8px; min-width: 0; }
   .ko-det em { font-style: normal; color: var(--faint); flex: none; } .ko-det b { font-weight: 600; text-align: right; overflow-wrap: anywhere; }
+  .ka-info { margin: 4px 0 12px; padding: 12px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); }
+  .ka-top { display: flex; align-items: center; gap: 10px; }
+  .ka-top .kb-logo { width: 36px; height: 36px; font-size: 15px; }
+  .ka-nm { font-size: 16px; font-weight: 800; color: var(--text); } .ka-nm small { margin-left: 5px; font-size: 11px; font-weight: 400; color: var(--faint); }
+  .ka-acc { margin-top: 2px; font-size: 12px; color: var(--faint); }
+  .ka-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--line); }
+  .ka-stats div { text-align: center; } .ka-stats em { display: block; font-style: normal; font-size: 11px; color: var(--faint); } .ka-stats b { display: block; margin-top: 2px; font-size: 14px; color: var(--text); }
+  .ka-seg { display: flex; padding: 3px; margin: 8px 0; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); }
+  .ka-seg button { flex: 1; padding: 8px 0; border: 0; border-radius: 9px; background: none; color: var(--faint); font-size: 14px; font-weight: 600; }
+  .ka-seg button.on { background: var(--raised); color: var(--text); font-weight: 800; box-shadow: 0 1px 4px rgba(0,0,0,.35); }
+  .ka-seg button:disabled { opacity: .35; }
+  .ka-seg2 { margin-top: 0; } .ka-seg2 button { padding: 6px 0; font-size: 13px; }
+  .ka-f { display: block; margin: 12px 0 8px; font-size: 12px; color: var(--dim); }
+  .ka-inp { position: relative; margin-top: 6px; } .ka-inp span { position: absolute; right: 14px; top: 50%; transform: translateY(-50%); font-size: 15px; color: var(--faint); pointer-events: none; }
+  .ka-inp input { margin-top: 0 !important; padding: 12px 36px 12px 14px !important; font-size: 22px !important; font-weight: 800; text-align: right; border-radius: 12px !important; }
+  .ka-delta { min-height: 18px; margin-top: 6px; text-align: right; font-size: 13px; font-weight: 700; color: var(--dim); }
+  .ka-delta .up { color: var(--up); } .ka-delta .down { color: var(--down); }
+  .ka-lim { margin: 6px 0 4px; padding: 10px 12px; border-radius: 12px; background: var(--bg); border: 1px solid var(--line); font-size: 12px; color: var(--faint); }
+  .ka-lim .cells { display: flex; justify-content: space-between; text-align: center; } .ka-lim em { display: block; font-style: normal; font-size: 11px; color: var(--faint); } .ka-lim b { display: block; margin-top: 1px; font-size: 13px; color: var(--text); }
+  .ka-lim .down b { color: var(--down); } .ka-lim .up b { color: var(--up); }
+  .ka-track { position: relative; height: 4px; margin: 12px 4px 4px; border-radius: 2px; background: var(--line); }
+  .ka-track i { position: absolute; top: -4px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; border: 2px solid var(--bg); box-sizing: border-box; }
+  .ka-track .cur { background: var(--faint); } .ka-track .new { background: var(--gold); }
+  .ka-hint { margin: 6px 2px 4px; font-size: 12px; line-height: 1.5; color: var(--faint); }
+  #koAct .primary.cancel { background: var(--down); color: #fff; }
   .ka-row { margin: 8px 0; }
   .ka-f { display: block; margin: 8px 0; font-size: 13px; color: var(--muted); }
   .ka-f input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; font-size: 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
@@ -1553,12 +1578,12 @@
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="kaTitle">
     <h3 id="kaTitle">주문 정정·취소</h3>
     <div id="kaInfo" class="kb-card2 num"></div>
-    <div class="ko-chips ka-row" id="kaMode"><button type="button" data-m="amend" class="on">정정</button><button type="button" data-m="cancel">취소</button></div>
-    <div class="ko-chips ka-row" id="kaRange"><button type="button" data-r="all" class="on">전부</button><button type="button" data-r="part">일부</button></div>
-    <label class="ka-f" id="kaPriceBox">정정 가격(원)<input type="text" id="kaPrice" inputmode="numeric" autocomplete="off"></label>
+    <div class="ka-seg" id="kaMode"><button type="button" data-m="amend" class="on">정정</button><button type="button" data-m="cancel">취소</button></div>
+    <div class="ka-seg ka-seg2" id="kaRange"><button type="button" data-r="all" class="on">전부</button><button type="button" data-r="part">일부</button></div>
+    <div class="ka-f" id="kaPriceBox"><label for="kaPrice">정정 가격</label><div class="ka-inp"><input type="text" id="kaPrice" inputmode="numeric" autocomplete="off"><span>원</span></div><div class="ka-delta num" id="kaDelta"></div></div>
     <label class="ka-f" id="kaQtyBox" hidden><span id="kaQtyLb">수량(주)</span><input type="text" id="kaQty" inputmode="numeric" autocomplete="off"></label>
-    <div class="kb-note num" id="kaLimit"></div>
-    <div class="kb-note" id="kaHint"></div>
+    <div class="ka-lim num" id="kaLimit"></div>
+    <div class="ka-hint" id="kaHint"></div>
     <div id="kaErr" class="err" hidden></div>
     <div class="hold-actions"><button id="kaCancel" type="button">닫기</button><span class="sp"></span><button id="kaGo" type="button" class="primary">정정하기</button></div>
   </div>
@@ -3071,13 +3096,25 @@ function kaSync() {   // 모드·범위에 맞게 입력칸·문구 갱신
   $("kaQtyLb").textContent = am ? `정정할 수량(주) — 미체결 ${fmtKrw(o.remain)}주 중, 전부보다 적게` : `취소할 수량(주) — 미체결 ${fmtKrw(o.remain)}주 중, 전부보다 적게`;
   $("kaGo").textContent = (am ? "정정" : "취소") + (part ? "(일부)" : "(전부)") + "하기";
   const L = kaLim, lim = L && L.lo && L.hi;
-  $("kaLimit").hidden = !am; $("kaLimit").textContent = !am ? "" : lim ? `하한가 ${fmtKrw(L.lo)}원 ~ 상한가 ${fmtKrw(L.hi)}원 (기준가 ${fmtKrw(L.base)}원)` : "상·하한가를 불러오는 중… (못 불러오면 원래 가격 ±" + kaMax + "% 안만 가능)";
+  $("kaLimit").hidden = !am;
+  $("kaLimit").innerHTML = !am ? "" : lim ? `<div class="cells"><div class="down"><em>하한가</em><b>${fmtKrw(L.lo)}원</b></div><div><em>기준가</em><b>${fmtKrw(L.base)}원</b></div><div class="up"><em>상한가</em><b>${fmtKrw(L.hi)}원</b></div></div><div class="ka-track"><i class="cur" id="kaCur"></i><i class="new" id="kaNew"></i></div>` : "상·하한가를 불러오는 중… (못 불러오면 원래 가격 ±" + kaMax + "% 안만 가능)";
+  $("kaGo").classList.toggle("cancel", !am); kaDelta();
   $("kaHint").textContent = am ? "가격만 바꿔요 (수량 늘리기·시장가 변경 불가). 상·하한가 안에서 호가 단위에 맞는 가격만 가능해요." : "취소한 수량은 되돌릴 수 없어요.";
   $("kaErr").hidden = true;
 }
+function kaDelta() {   // 입력한 가격이 원래 가격 대비 얼마나 바뀌는지, 상·하한가 막대 위 위치
+  const o = kaOrder; if (!o || kaSt.m !== "amend") return;
+  const p = +($("kaPrice").value.replace(/[,\s]/g, "")) || 0, pct = p > 0 ? (p - o.price) / o.price * 100 : 0;
+  $("kaDelta").innerHTML = p > 0 && p !== o.price ? `${fmtKrw(o.price)} → ${fmtKrw(p)}원 <span class="${pct >= 0 ? "up" : "down"}">(${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%)</span>` : "";
+  const L = kaLim, pos = v => Math.max(0, Math.min(100, (v - L.lo) / (L.hi - L.lo) * 100)) + "%";
+  if (L && L.lo && L.hi && $("kaCur")) { $("kaCur").style.left = pos(o.price); $("kaNew").style.left = pos(p > 0 ? p : o.price); }
+}
+$("kaPrice").addEventListener("input", kaDelta);
 function openKoAct(o, d) {
   kaOrder = o; kaMax = d.amendMaxPct || 10; kaSt = { m: "amend", r: "all" }; kaBusy = false;
-  $("kaInfo").innerHTML = `${esc(o.acc)}<br><b>${esc(o.name)}</b> (${esc(o.code)})<br>${esc(o.sideNm)} ${fmtKrw(o.price)}원 × ${fmtKrw(o.qty)}주 · 미체결 ${fmtKrw(o.remain)}주`;
+  const buy = o.side === "buy";
+  $("kaInfo").className = "ka-info num";
+  $("kaInfo").innerHTML = `<div class="ka-top"><span class="kb-logo">${esc((o.name || "?").slice(0, 1))}</span><div><div class="ka-nm">${esc(o.name)}<span class="co-side ${buy ? "bid" : "ask"}" style="margin-left:6px">${esc(o.sideNm || (buy ? "매수" : "매도"))}</span><small>${esc(o.code)}</small></div><div class="ka-acc">${esc(o.acc)}</div></div></div><div class="ka-stats"><div><em>주문가격</em><b>${fmtKrw(o.price)}원</b></div><div><em>주문수량</em><b>${fmtKrw(o.qty)}주</b></div><div><em>미체결</em><b>${fmtKrw(o.remain)}주</b></div></div>`;
   $("kaPrice").value = String(Math.round(o.price)); $("kaQty").value = "";
   $("kaRange").querySelector('[data-r="part"]').disabled = o.remain < 2;
   kaLim = null; kaSync(); $("koAct").hidden = false;
