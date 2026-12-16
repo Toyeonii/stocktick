@@ -301,6 +301,7 @@ def logout():
 import stock_master
 import us_stocks
 import alert_notifier   # 서버 쪽 가격 알림(텔레그램)
+import fill_notifier   # KB 주문 체결 알림(주문 내역을 주기적으로 비교)
 import backup   # 관심종목 하루 한 번 날짜별 백업
 import upbit_client   # 업비트 코인 시세 (공개 시세 API, 키 필요 없음). 코드는 "CR.KRW-BTC" 형식
 
@@ -1836,6 +1837,20 @@ def _alert_prices(codes):
     return {q["code"]: (q.get("name") or q["code"], q.get("price")) for q in data if q.get("price")}
 
 
+@app.route("/api/fill-events")
+def fill_events():
+    """체결 알림 이벤트 (화면이 주기적으로 가져가 토스트로 띄움). since 없으면 마지막 id 만"""
+    since = request.args.get("since", type=int)
+    return jsonify(fill_notifier.get_events(since))
+
+
+def _fill_fetch():
+    """체결 알림용: 오늘 주문 전체와 조회에 성공한 계좌 id"""
+    d = kb_client.get_orders(None, "0")
+    failed = {e["name"] for e in d.get("errors", [])}
+    return {"date": d["date"], "orders": d["orders"], "okAccIds": [a["id"] for a in kb_client.ACCOUNTS if a["name"] not in failed]}
+
+
 @app.route("/api/telegram-test")
 def telegram_test():
     """[확인용] 텔레그램으로 테스트 메시지 한 통 (이 PC에서만)"""
@@ -1850,6 +1865,8 @@ def telegram_test():
 
 if not MOCK:
     alert_notifier.start(WATCH_FILE, _alert_prices)
+    if kb_client.configured():
+        fill_notifier.start(_fill_fetch, alert_notifier.send if alert_notifier.configured() else None)
     backup.start(WATCH_FILE, app_path("backups"), alert_notifier.file_lock)   # 관심종목 하루 한 번 날짜별 백업 (최근 7개)
     threading.Thread(target=_auto_record_assets, daemon=True, name="asset-recorder").start()   # 전체 자산 하루 한 번 자동 기록
 

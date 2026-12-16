@@ -200,3 +200,57 @@ class KbAmendTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FillNotifierTest(unittest.TestCase):
+    def setUp(self):
+        import fill_notifier as F
+        self.F = F
+        F._state.update(date=None, filled={}, accs=set())
+        F.events.clear()
+
+    @staticmethod
+    def _o(no, filled, qty=10, acc="1", **kw):
+        o = {"accId": acc, "no": no, "name": "삼성전자", "side": "buy", "sideNm": "매수", "qty": float(qty), "filled": float(filled),
+             "remain": float(qty - filled), "fillPrice": 184800.0 if filled else 0.0, "amend": "", "reject": ""}
+        o.update(kw)
+        return o
+
+    def _scan(self, orders, sent, acc_ok=("1",)):
+        return self.F.scan_once(lambda: {"date": "20261216", "orders": orders, "okAccIds": list(acc_ok)}, sent.append, now=1.0)
+
+    def test_baseline_then_partial_then_full(self):
+        sent = []
+        self.assertEqual(self._scan([self._o("1", 0)], sent), (0, True))
+        self.assertEqual(self._scan([self._o("1", 4)], sent)[0], 1)
+        self.assertIn("일부 체결", sent[0]); self.assertIn("4주 체결", sent[0])
+        self.assertEqual(self._scan([self._o("1", 4)], sent)[0], 0)   # 변화 없으면 알리지 않음
+        n, pending = self._scan([self._o("1", 10)], sent)
+        self.assertEqual((n, pending), (1, False))
+        self.assertIn("전량 체결", sent[1]); self.assertIn("6주 체결", sent[1])
+        self.assertEqual(len(self.F.get_events(0)["events"]), 2)
+
+    def test_existing_fills_not_announced_on_first_scan(self):
+        sent = []
+        self.assertEqual(self._scan([self._o("1", 10)], sent)[0], 0)
+        self.assertEqual(sent, [])
+
+    def test_new_order_filled_immediately_is_announced(self):
+        sent = []
+        self._scan([], sent)
+        self.assertEqual(self._scan([self._o("2", 10)], sent)[0], 1)
+
+    def test_cancel_row_and_late_account_ignored(self):
+        sent = []
+        self._scan([self._o("1", 0)], sent)
+        self.assertEqual(self._scan([self._o("1", 0), self._o("9", 5, amend="5주취완")], sent)[0], 0)
+        self.assertEqual(self._scan([self._o("7", 3, acc="2")], sent, ("1", "2"))[0], 0)   # 2번 계좌는 처음 보는 것 → 기억만
+        self.assertEqual(self._scan([self._o("7", 6, acc="2")], sent, ("1", "2"))[0], 1)
+
+    def test_events_since(self):
+        sent = []
+        self._scan([self._o("1", 0)], sent); self._scan([self._o("1", 5)], sent)
+        self.assertEqual(self.F.get_events()["events"], [])
+        last = self.F.get_events()["last"]
+        self._scan([self._o("1", 8)], sent)
+        self.assertEqual(len(self.F.get_events(last)["events"]), 1)

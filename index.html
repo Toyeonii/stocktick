@@ -6924,6 +6924,19 @@ async function checkKeyExpiry() {
   } catch (e) { /* 알림 확인 실패는 무시 */ }
 }
 checkKeyExpiry();
+// KB 체결 알림: 서버가 주문 내역을 비교해 쌓은 이벤트를 20초마다 가져와 토스트로 띄움 (KB 호출 없음, 서버 메모리만 읽음)
+var fillLast = null;
+async function pollFills() {
+  if (document.hidden) return;
+  try {
+    const r = await fetch("/api/fill-events" + (fillLast === null ? "" : "?since=" + fillLast));
+    if (!r.ok) return;
+    const d = await r.json();
+    if (fillLast !== null) d.events.forEach(e => { showAlertToast(esc(e.text).replace(/\n/g, "<br>")); if (typeof loadOrdChip === "function" && chartState && chartState.code) loadOrdChip(chartState.code, true); });
+    fillLast = d.last;
+  } catch (e) { /* 무시 */ }
+}
+pollFills(); setInterval(pollFills, 20000);
 
 if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => navigator.serviceWorker.register("/sw.js").catch(e => console.error("SW 등록 실패", e)));
