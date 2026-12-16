@@ -3111,7 +3111,7 @@ async function loadOrdChip(code, force) {   // 국내 종목 상세만 (KB 조�
   if (!p.length) return;
   const chip = $("ordChip"); chip.textContent = `미체결 ${p.length}건`; chip.title = "누르면 이 종목의 주문 내역을 보여줘요"; chip.hidden = false; chip.dataset.name = p[0].name;
   if (candleSeries) p.forEach(o => { try {
-    ordLines.push(candleSeries.createPriceLine({ price: o.price, color: o.side === "buy" ? "#f04452" : "#3b82f6", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: `${o.side === "buy" ? "매수" : "매도"} ${fmtKrw(o.remain)}주` }));
+    ordLines.push(candleSeries.createPriceLine({ price: o.price, color: "#e9b949", axisLabelColor: "#e9b949", axisLabelTextColor: "#1a1a1a", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: `${o.side === "buy" ? "매수" : "매도"} ${fmtKrw(o.remain)}주` }));
   } catch (_) {} });
 }
 $("ordChip").addEventListener("click", () => { ko.sym = $("ordChip").dataset.name || ""; ko.acc = ""; ko.ccls = "0"; openKo(false); });
