@@ -5335,9 +5335,11 @@ function openChart(code) {
   loadOrdChip(code);
 }
 
+let usBack = false;
 function closeChart() {
   if (isWide()) return;
   if (cxBack && cxData) { cxBack = false; $("cxModal").hidden = false; renderCx(); }   // 내 코인 → 현재가로 온 경우: 닫으면 내 코인 목록으로
+  if (usBack) { usBack = false; $("usMore").hidden = false; }   // 미국 지수·환율 팝업에서 차트로 왔으면: 닫을 때 팝업을 다시 띄움
   if (kbBack && kbData) { kbBack = false; $("kbModal").hidden = false; renderKb(); }   // 내 주식 → 현재가로 온 경우: 닫으면 내 주식 목록으로 (다시 불러오지 않고 보던 데이터 그대로)
   detailEl.classList.remove("open");
   detailEl.setAttribute("aria-hidden", "true");
@@ -6496,10 +6498,10 @@ function makeFold(btnId, targetId, key) {
   });
 }
 (function () {   // 미국 지수·환율 팝업: 버튼으로 열고, ✕·바깥·Esc·칸(차트로 이동)을 누르면 닫음
-  const pop = $("usMore"), close = () => { pop.hidden = true; };
+  const pop = $("usMore"), close = () => { pop.hidden = true; usBack = false; };
   $("usToggle").addEventListener("click", () => { pop.hidden = false; });
   $("usClose").addEventListener("click", close);
-  pop.addEventListener("click", e => { if (e.target === pop || e.target.closest(".ucell")) close(); });
+  pop.addEventListener("click", e => { if (e.target === pop) close(); else if (e.target.closest(".ucell")) { close(); usBack = !isWide(); } });   // 칸을 누르면 팝업을 닫고 차트로, 차트를 닫으면 팝업 복귀
   document.addEventListener("keydown", e => { if (e.key === "Escape" && !pop.hidden) close(); });
 })();
 $("dateToggle").addEventListener("click", () => {   // 폰: 날짜로 기간 직접 설정하는 줄을 여닫음
