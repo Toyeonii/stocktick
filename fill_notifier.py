@@ -10,6 +10,7 @@ import time
 
 ACTIVE_SEC = 25
 IDLE_SEC = 300
+START_SEC = 10   # 서버를 켠 직후 첫 조회까지 기다리는 시간(첫 조회는 현재 상태만 기억) — 예전엔 5분(IDLE_SEC)이라 그 사이에 낸·정정한 주문은 알림이 없었음
 MAX_EVENTS = 50
 
 lock = threading.Lock()
@@ -161,7 +162,7 @@ def _secs_to_summary(t):
 def start(fetch, send_fn=None, price_fn=None, near_pct=3.0):
     def loop():
         print("[체결알림] KB 체결·주문 알림 켜짐 (평일 08~20시, 미체결이 있으면 %d초마다 조회, 체결 임박 %.1f%%, 15:30 미체결 요약)" % (ACTIVE_SEC, near_pct), flush=True)
-        wait = IDLE_SEC
+        wait = START_SEC
         while True:
             time.sleep(wait)
             if not _market_hours(time.time()):
