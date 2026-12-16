@@ -193,8 +193,13 @@
   }
   .us-toggle:hover { color: var(--text); }
   .us-toggle .chev { font-size: 10px; color: var(--faint); }
-  .us-peek { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--dim); white-space: nowrap; }   /* 접힌 줄에 나스닥 등락·원/달러 한 줄 미리보기 */
+  .us-peek { flex: 1 1 0; min-width: 0; margin-left: 10px; overflow: hidden; font-size: 12.5px; font-weight: 600; color: var(--dim); white-space: nowrap; text-align: right; -webkit-mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 12px), transparent); mask-image: linear-gradient(90deg, transparent, #000 12px, #000 calc(100% - 12px), transparent); }   /* 접힌 줄에 다우·나스닥·S&P500·원/달러를 왼쪽으로 흐르는 한 줄 */
   .us-peek:empty, .us-toggle.open .us-peek { display: none; }
+  .pk-track { display: inline-flex; }
+  .pk-track.flow { animation: pk-flow linear infinite; will-change: transform; }
+  .pk-seg { display: inline-flex; gap: 14px; padding-right: 28px; }
+  @keyframes pk-flow { to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { .pk-track.flow { animation: none; } }
   .us-peek .up { color: var(--up); } .us-peek .down { color: var(--down); }
   /* 미국 지수·환율은 접고 펴는 대신 팝업(아래에서 올라오는 시트)으로 — 펼쳐 두면 관심종목이 가려져서 (2026-12-17) */
   .usmore { align-items: flex-end; }
@@ -6520,14 +6525,32 @@ function makeFold(btnId, targetId, key) {
     else { pop.classList.remove("collapsed"); pop.hidden = true; btn.removeAttribute("aria-expanded"); btn.querySelector(".chev").textContent = "▸"; btn.setAttribute("aria-haspopup", "dialog"); }
   };
   sync(); wideMQ.addEventListener("change", sync);
-  const peek = () => {   // 접힌 줄 미리보기: 나스닥 등락률 · 원/달러 (이미 그려진 칸 값을 읽음)
-    const cell = [...document.querySelectorAll("#usIdxGrid .ucell")].find(c => /^나스닥/.test(c.querySelector(".nm").textContent));
-    const parts = [];
-    if (cell) { const rt = cell.querySelector(".rt"), m = rt && rt.textContent.match(/\(([^)]+)\)/); if (m) parts.push(`나스닥 <span class="${rt.classList.contains("up") ? "up" : rt.classList.contains("down") ? "down" : ""}">${m[1]}</span>`); }
-    const fx = $("fxPrice").textContent; if (fx && fx !== "-" && !$("fxCell").hidden) parts.push(`USD ${fx}`);
-    const h = parts.join(" · "); if ($("usPeek").innerHTML !== h) $("usPeek").innerHTML = h;
+  let peekKey = "", peekT0 = performance.now();
+  const peek = () => {   // 접힌 줄 미리보기: 다우·나스닥·S&P500 등락률 · 원/달러를 왼쪽으로 흐르게 (이미 그려진 칸 값을 읽음)
+    const cells = [...document.querySelectorAll("#usIdxGrid .ucell")];
+    const item = (re, label) => {
+      const c = cells.find(c => re.test(c.querySelector(".nm").textContent)); if (!c) return "";
+      const rt = c.querySelector(".rt"), m = rt && rt.textContent.match(/\(([^)]+)\)/); if (!m) return "";
+      return `<span class="pk-i">${label} <span class="${rt.classList.contains("up") ? "up" : rt.classList.contains("down") ? "down" : ""}">${m[1]}</span></span>`;
+    };
+    const parts = [item(/^다우/, "다우"), item(/^나스닥/, "나스닥"), item(/^S&P/, "S&P500")].filter(Boolean);
+    const fx = $("fxPrice").textContent; if (fx && fx !== "-" && !$("fxCell").hidden) parts.push(`<span class="pk-i">USD ${fx}</span>`);
+    const seg = parts.join("");
+    const box = $("usPeek");
+    if (seg === peekKey) return;
+    peekKey = seg;
+    if (!seg) { box.innerHTML = ""; return; }
+    box.innerHTML = `<span class="pk-track"><span class="pk-seg">${seg}</span></span>`;
+    const track = box.firstChild, w = track.firstChild.offsetWidth;
+    if (w > box.clientWidth + 1) {   // 칸보다 길면 복사본을 이어 붙여 끊김 없이 흐르게 (값이 바뀌어도 흐르던 위치는 유지)
+      track.insertAdjacentHTML("beforeend", `<span class="pk-seg" aria-hidden="true">${seg}</span>`);
+      const dur = Math.max(8, w / 38);   // 초당 약 38px
+      track.style.animationDuration = dur + "s"; track.style.animationDelay = "-" + (((performance.now() - peekT0) / 1000) % dur).toFixed(2) + "s";
+      track.classList.add("flow");
+    }
   };
   new MutationObserver(peek).observe(pop, { subtree: true, childList: true, characterData: true }); peek();
+  wideMQ.addEventListener("change", () => { peekKey = ""; peek(); });
   $("usToggle").addEventListener("click", () => {
     if (isWide()) { fold = !fold; try { localStorage.setItem(key, fold ? "1" : "0"); } catch (e) {} sync(); }
     else pop.hidden = false;
