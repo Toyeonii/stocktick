@@ -193,6 +193,9 @@
   }
   .us-toggle:hover { color: var(--text); }
   .us-toggle .chev { font-size: 10px; color: var(--faint); }
+  .us-peek { margin-left: auto; font-size: 12.5px; font-weight: 600; color: var(--dim); white-space: nowrap; }   /* 접힌 줄에 나스닥 등락·원/달러 한 줄 미리보기 */
+  .us-peek:empty, .us-toggle.open .us-peek { display: none; }
+  .us-peek .up { color: var(--up); } .us-peek .down { color: var(--down); }
   /* 미국 지수·환율은 접고 펴는 대신 팝업(아래에서 올라오는 시트)으로 — 펼쳐 두면 관심종목이 가려져서 (2026-12-17) */
   .usmore { align-items: flex-end; }
   .us-pop { width: min(440px, 100%); max-height: 88vh; display: flex; flex-direction: column; background: var(--bg); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); overflow: hidden; }
@@ -1463,7 +1466,7 @@
 
   <div class="usidx" id="usIdx" hidden>
     <div class="usidx-grid" id="krIdxGrid"></div>
-    <button class="us-toggle" id="usToggle" type="button" aria-haspopup="dialog" title="미국 지수·QQQ·환율 (폰은 팝업, PC는 접고 펴요)"><span class="chev" aria-hidden="true">▸</span>미국 지수 · 환율</button>
+    <button class="us-toggle" id="usToggle" type="button" aria-haspopup="dialog" title="미국 지수·QQQ·환율 (폰은 팝업, PC는 접고 펴요)"><span class="chev" aria-hidden="true">▸</span>미국 지수 · 환율<span class="us-peek num" id="usPeek"></span></button>
     <div class="usmore sheet-back" id="usMore" hidden>
     <div class="us-pop" role="dialog" aria-label="미국 지수 · 환율">
     <div class="us-pop-head"><b>미국 지수 · 환율</b><button class="us-pop-x" id="usClose" type="button" aria-label="닫기">✕</button></div>
@@ -6512,10 +6515,19 @@ function makeFold(btnId, targetId, key) {
   let fold = false; try { fold = localStorage.getItem(key) === "1"; } catch (e) {}
   const sync = () => {   // 폰↔PC 폭이 바뀔 때 맞춤
     const btn = $("usToggle");
+    btn.classList.toggle("open", isWide() && !fold);   // PC에서 펼쳐져 있으면 값이 다 보이니 미리보기는 숨김
     if (isWide()) { pop.hidden = false; pop.classList.toggle("collapsed", fold); btn.setAttribute("aria-expanded", String(!fold)); btn.querySelector(".chev").textContent = fold ? "▸" : "▾"; btn.removeAttribute("aria-haspopup"); }
     else { pop.classList.remove("collapsed"); pop.hidden = true; btn.removeAttribute("aria-expanded"); btn.querySelector(".chev").textContent = "▸"; btn.setAttribute("aria-haspopup", "dialog"); }
   };
   sync(); wideMQ.addEventListener("change", sync);
+  const peek = () => {   // 접힌 줄 미리보기: 나스닥 등락률 · 원/달러 (이미 그려진 칸 값을 읽음)
+    const cell = [...document.querySelectorAll("#usIdxGrid .ucell")].find(c => /^나스닥/.test(c.querySelector(".nm").textContent));
+    const parts = [];
+    if (cell) { const rt = cell.querySelector(".rt"), m = rt && rt.textContent.match(/\(([^)]+)\)/); if (m) parts.push(`나스닥 <span class="${rt.classList.contains("up") ? "up" : rt.classList.contains("down") ? "down" : ""}">${m[1]}</span>`); }
+    const fx = $("fxPrice").textContent; if (fx && fx !== "-" && !$("fxCell").hidden) parts.push(`USD ${fx}`);
+    const h = parts.join(" · "); if ($("usPeek").innerHTML !== h) $("usPeek").innerHTML = h;
+  };
+  new MutationObserver(peek).observe(pop, { subtree: true, childList: true, characterData: true }); peek();
   $("usToggle").addEventListener("click", () => {
     if (isWide()) { fold = !fold; try { localStorage.setItem(key, fold ? "1" : "0"); } catch (e) {} sync(); }
     else pop.hidden = false;
