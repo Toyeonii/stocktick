@@ -169,7 +169,7 @@
   .us-line { display: none; margin: 8px 0 4px; padding: 10px 12px 8px; background: rgba(255,255,255,.04); border-radius: 12px; font-size: 12.5px; color: var(--dim); }
   .detail-body.us-stock .us-line { display: block; }
   .detail-body.us-stock .coin-line { display: none; }
-  .detail-body.us-stock #infoTabs button[data-tab="book"] { display: none; }
+  .detail-body.us-stock #infoTabs button[data-tab="book"], .detail-body.us-stock #infoTabs button[data-tab="ord"] { display: none; }
   .detail-body.us-stock .seg button.coin-only { display: none; }
   .us-line .ss-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center; }
   .us-line .ss-row span { display: block; font-size: 11px; color: var(--dim); margin-bottom: 2px; }
@@ -562,6 +562,8 @@
   .detail-body:not(.coin-mode):not(.index-mode):not(.fx-mode) .q-sub { display: flex; align-items: center; gap: 8px; white-space: nowrap; }
   .ord-chip { font-size: 11px; font-weight: 700; padding: 3px 8px; border-radius: 999px; border: 1px solid var(--gold); color: var(--gold); background: transparent; cursor: pointer; white-space: nowrap; }
   .ord-chip[hidden] { display: none; }
+  .ord-all { width: 100%; margin-top: 12px; padding: 11px; border-radius: 10px; border: 1px solid var(--line); background: var(--raised); color: var(--dim); font-size: 13px; font-weight: 700; cursor: pointer; }
+  .ord-empty { padding: 18px 8px; text-align: center; color: var(--dim); font-size: 13px; line-height: 1.5; }
   .ord-chip.fill { border-color: var(--dim); color: var(--text); }   /* 오늘 체결 건수 칩(미체결 칩 옆) */
   #dAfterTag:empty { display: none; }   /* 빈 태그가 flex 간격을 차지하지 않게 */
   .q-sub .tag-close { margin-left: 0; vertical-align: 0; font-size: 11px; padding: 2px 6px; }
@@ -1091,6 +1093,8 @@
   .bk-row.bid .bk-e { text-align: right; }
   .bk-hl { display: inline-block; margin-left: 3px; padding: 0 3px; font-style: normal; font-size: 9.5px; font-weight: 800; line-height: 14px; border: 1px solid currentColor; border-radius: 3px; vertical-align: 1px; }   /* 당일 고가·저가 줄 표시 */
   .bk-hl.hi { color: var(--up); } .bk-hl.lo { color: var(--down); }
+  .bk-row.mine { background: rgba(233, 185, 73, .13); box-shadow: inset 0 0 0 1px rgba(233, 185, 73, .55); border-radius: 4px; }   /* 내 미체결 주문가 줄 */
+  .bk-mine { display: inline-block; margin-left: 3px; padding: 0 4px; font-style: normal; font-size: 10px; font-weight: 800; line-height: 15px; white-space: nowrap; color: #1a1a1a; background: var(--gold); border-radius: 3px; vertical-align: 1px; }
   .bk-row.now .bk-p { outline: 1px solid var(--gold); outline-offset: -1px; border-radius: 4px; }   /* 안쪽으로 그려서 옆 체결 칸에 안 가려지게 */
   /* 호가 오른쪽 위 코너 패널 (시가·고가·저가 / 기준가·상한가·하한가 / 상승VI·하락VI).
      호가 영역 폭이 330px 이상이면 매도 호가 오른쪽 칸(위 10줄)에 겹쳐 놓고, 좁으면 호가 위에 시가·고가·저가 한 줄 띠로 */
@@ -1877,6 +1881,7 @@
             <button role="tab" data-tab="info" class="t-info">정보</button>
             <button role="tab" data-tab="inv" title="투자자 매매동향">매매동향</button>
             <button role="tab" data-tab="daily">일별 시세</button>
+            <button role="tab" data-tab="ord" class="t-ord" title="이 종목의 오늘 내 주문·체결 (KB증권)">주문</button>
           </div>
 
           <div class="tab-panel" data-panel="info" hidden></div>   <!-- 폰: 시세정보·투자정보(.info-grid)가 여기로 옮겨 옴 (placeInfoGrid) -->
@@ -1887,6 +1892,14 @@
             <div class="book" id="bookBox"></div>
             <div class="book-sum" id="bookSum"></div>   <!-- 체결강도·총 잔량 막대: 폰에서는 호가만 스크롤되고 이 줄은 아래에 고정 -->
             <p class="info-note" id="bookNote"></p>
+          </section>
+          </div>
+
+          <div class="tab-panel" data-panel="ord" hidden>
+          <section class="info-sec">
+            <h3>내 주문<span class="h3-sub" id="ordSub"></span></h3>
+            <div class="kb-cards" id="ordBody"></div>
+            <button type="button" class="ord-all" id="ordAll">전체 주문 내역 · 다른 날짜 보기</button>
           </section>
           </div>
 
@@ -3137,10 +3150,31 @@ function canCancel(o, d) {   // 정정으로 생긴 주문(구분 칸에 '정정
     && !koSuperseded(o, d.orders || []);
 }
 // ---------- 종목 상세 ↔ 주문 내역 연동: 오늘 이 종목의 미체결 주문을 칩(건수)과 차트 가로선(가격)으로 표시 ----------
-var ordCache = { t: 0, d: null }, ordLines = [];
+var fillMarked = false, ordCache = { t: 0, d: null }, ordLines = [], myOrd = [], ordFail = false, ordNote = "", kaFromOrd = false;   // myOrd: 이 종목의 살아 있는 미체결 (호가 탭에서 내 주문가 줄에 표시)
 function clearOrdLines() {
   try { ordLines.forEach(l => candleSeries.removePriceLine(l)); } catch (_) {}
+  if (fillMarked) { fillMarked = false; try { candleSeries.setMarkers([]); } catch (_) {} }
   ordLines = []; ["ordChip", "fillChip"].forEach(id => { const c = $(id); if (c) c.hidden = true; });
+  if (myOrd.length) { myOrd = []; if (typeof bookData !== "undefined" && bookData) renderBook(); }
+}
+function paintFillMarks() {   // 차트에 오늘 내 체결을 매수(▲ 빨강)·매도(▼ 파랑) 마커로 (국내 종목 일·주·월·년봉, 마지막 봉에 찍음 — 일봉은 마지막 봉이 오늘일 때만)
+  const cs = chartState, d = ordCache.d;
+  if (fillMarked) { fillMarked = false; try { candleSeries.setMarkers([]); } catch (_) {} }
+  if (!cs || !d || cs.coin || cs.us || cs.fx || cs.kind === "index" || !/^[0-9A-Z]{6}$/.test(cs.code || "") || isIntra(cs.period) || cs.period === "d1" || !cs.bars || !cs.bars.length) return;
+  const last = cs.bars[cs.bars.length - 1];
+  if (cs.period === "D" && last.time !== kstDate()) return;
+  const agg = { buy: { q: 0, v: 0 }, sell: { q: 0, v: 0 } };
+  (d.orders || []).filter(o => o.code === cs.code && o.filled > 0 && !o.reject && !/취|해지/.test(o.amend)).forEach(o => { const a = agg[o.side === "buy" ? "buy" : "sell"]; a.q += o.filled; a.v += o.filled * (o.fillPrice || o.price || 0); });
+  const marks = [];
+  if (agg.buy.q > 0) marks.push({ time: last.time, position: "belowBar", color: "#ff5b5b", shape: "arrowUp", text: `매수 ${fmtKrw(agg.buy.q)}주` });
+  if (agg.sell.q > 0) marks.push({ time: last.time, position: "aboveBar", color: "#4f8cff", shape: "arrowDown", text: `매도 ${fmtKrw(agg.sell.q)}주` });
+  if (marks.length) { try { candleSeries.setMarkers(marks); fillMarked = true; } catch (_) {} }
+  if (fillMarked) {   // 마지막 봉 마커 글자가 오른쪽 끝에서 안 잘리게, 최신 봉을 보고 있을 때만 오른쪽 여백을 조금 더 둠
+    try {
+      const ts = chart.timeScale(), lr = ts.getVisibleLogicalRange(), li = cs.bars.length - 1;
+      if (lr && lr.to >= li - 0.5) { const need = li + Math.max(2, (lr.to - lr.from) * 0.1); if (lr.to < need) ts.setVisibleLogicalRange({ from: lr.from, to: need }); }
+    } catch (_) {}
+  }
 }
 async function loadOrdChip(code, force) {   // 국내 종목 상세만 (KB 조회는 15초 캐시, 키가 없거나 실패하면 조용히 숨김)
   if (!/^[0-9A-Z]{6}$/.test(code || "")) return;
@@ -3149,20 +3183,42 @@ async function loadOrdChip(code, force) {   // 국내 종목 상세만 (KB 조�
     try {
       const r = await fetch(`/api/kb-orders?date=${koToday().replace(/-/g, "")}&ccls=0`);
       d = await r.json(); if (!r.ok || d.error) throw new Error("x");
-      ordCache = { t: Date.now(), d };
-    } catch (_) { if (chartState && chartState.code === code) clearOrdLines(); return; }
+      ordCache = { t: Date.now(), d }; ordFail = false;
+    } catch (_) { ordFail = true; if (chartState && chartState.code === code) { clearOrdLines(); renderOrdTab(); } return; }
   }
   if (!chartState || chartState.code !== code) return;   // 그 사이 다른 종목으로 옮겼으면 버림
   const list = d.orders || [], p = list.filter(o => o.code === code && o.remain > 0 && !o.reject && !/취|해지/.test(o.amend) && !koSuperseded(o, list));
   clearOrdLines();
   const f = list.filter(o => o.code === code && o.filled > 0 && !o.reject && !/취|해지/.test(o.amend));   // 오늘 체결된 주문 (정정으로 이어진 주문도 체결수량이 있으면 포함)
   if (f.length) { const fc = $("fillChip"), q = f.reduce((a, o) => a + o.filled, 0); fc.textContent = `체결 ${f.length}건`; fc.title = `오늘 이 종목 체결 ${f.length}건 · 합계 ${fmtKrw(q)}주. 누르면 체결 내역을 보여줘요`; fc.hidden = false; fc.dataset.name = f[0].name; }
+  renderOrdTab(); paintFillMarks();
+  myOrd = p; if (typeof bookData !== "undefined" && bookData) renderBook();   // 호가 탭에도 내 주문가 표시
   if (!p.length) return;
   const chip = $("ordChip"); chip.textContent = `미체결 ${p.length}건`; chip.title = "누르면 이 종목의 주문 내역을 보여줘요"; chip.hidden = false; chip.dataset.name = p[0].name;
   if (candleSeries) p.forEach(o => { try {
     ordLines.push(candleSeries.createPriceLine({ price: o.price, color: "#e9b949", axisLabelColor: "#e9b949", axisLabelTextColor: "#1a1a1a", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dashed, axisLabelVisible: true, title: `${o.side === "buy" ? "매수" : "매도"} ${fmtKrw(o.remain)}주` }));
   } catch (_) {} });
 }
+function renderOrdTab() {   // 종목 상세 '주문' 탭: 이 종목의 오늘 주문·체결 카드 (주문 내역 창과 같은 카드, 정정·취소도 여기서)
+  const body = $("ordBody"); if (!body) return;
+  const code = chartState && chartState.code, d = ordCache.d;
+  if (!code || !/^[0-9A-Z]{6}$/.test(code)) return;
+  $("ordSub").textContent = "";
+  if (!d) { body.innerHTML = `<div class="ord-empty">${ordFail ? "KB 주문 내역을 불러오지 못했어요.<br>KB 키가 없거나 연결에 실패했어요." : "KB증권에서 불러오는 중…"}</div>`; return; }
+  const list = d.orders || [], mine = list.filter(o => o.code === code);
+  const pend = mine.filter(o => o.remain > 0 && !o.reject && !/취|해지/.test(o.amend) && !koSuperseded(o, list)).length;
+  const fil = mine.filter(o => o.filled > 0 && !o.reject && !/취|해지/.test(o.amend)).length;
+  $("ordSub").textContent = mine.length ? `오늘 ${mine.length}건 · 미체결 ${pend} · 체결 ${fil}` : "오늘";
+  const note = ordNote ? `<div class="kb-card2">${esc(ordNote)}</div>` : "";
+  body.innerHTML = note + (mine.length ? mine.map(o => koRowHtml(o, d, list)).join("") : `<div class="ord-empty">오늘 이 종목의 주문이 없어요.${ordFail ? "<br>(최근 조회는 실패했어요)" : ""}</div>`);
+}
+$("ordBody").addEventListener("click", e => {
+  const d = ordCache.d; if (!d) return;
+  const b = e.target.closest(".ko-cancel"); if (b) { koList = d.orders || []; koData = d; kaFromOrd = true; openKoAct(koList[+b.dataset.i], d); return; }
+  const row = e.target.closest(".ko-row"); if (!row) return;
+  row.classList.toggle("open"); koOpen[row.classList.contains("open") ? "add" : "delete"](row.dataset.k);
+});
+$("ordAll").addEventListener("click", () => { const o = ordCache.d && (ordCache.d.orders || []).find(o => o.code === (chartState && chartState.code)); ko.sym = o ? o.name : ""; ko.acc = ""; ko.ccls = "0"; kaFromOrd = false; openKo(false); });
 $("fillChip").addEventListener("click", () => { ko.sym = $("fillChip").dataset.name || ""; ko.acc = ""; ko.ccls = "1"; openKo(false); });
 $("ordChip").addEventListener("click", () => { ko.sym = $("ordChip").dataset.name || ""; ko.acc = ""; ko.ccls = "0"; openKo(false); });
 setInterval(() => { if (chartState && chartState.code && !document.hidden) loadOrdChip(chartState.code); }, 30000);
@@ -3227,20 +3283,13 @@ async function kaSubmit() {
     let d; try { d = await r.json(); } catch (_) { throw new Error(`서버 응답을 읽지 못했어요 (HTTP ${r.status})`); }
     if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
     koNote = `${o.name} ${am ? "정정" : "취소"} 접수: ${d.message}`;
-    $("koAct").hidden = true; $("koBody").innerHTML = "목록 새로고침 중…";
-    openKo(true);   // 결과는 항상 KB 에서 다시 불러와 확인
+    $("koAct").hidden = true;
+    if (kaFromOrd) { kaFromOrd = false; ordNote = koNote; koNote = ""; if (chartState && chartState.code) await loadOrdChip(chartState.code, true); setTimeout(() => { ordNote = ""; }, 20000); }   // 종목 상세 '주문' 탭에서 낸 경우: 주문 내역 창을 열지 않고 그 탭만 KB 에서 다시 불러옴
+    else { $("koBody").innerHTML = "목록 새로고침 중…"; openKo(true); }   // 결과는 항상 KB 에서 다시 불러와 확인
   } catch (e) { fail((am ? "정정" : "취소") + "하지 못했어요: " + (e.message || e)); }
   finally { kaBusy = false; $("kaGo").disabled = false; }
 }
-function renderKo(d) {
-  const list = d.orders || []; koList = list; koData = d;
-  if (d.date === koToday().replace(/-/g, "") && ko.ccls === "0") { ordCache = { t: Date.now(), d }; if (chartState && chartState.code) loadOrdChip(chartState.code); }
-  const syms = [...new Set(list.map(o => o.name))], accs = [...new Map(list.map(o => [o.accId, o.acc])).entries()];
-  if (ko.sym && !syms.includes(ko.sym)) ko.sym = ""; if (ko.acc && !accs.some(a => a[0] === ko.acc)) ko.acc = "";
-  const view = list.filter(o => (!ko.sym || o.name === ko.sym) && (!ko.acc || o.accId === ko.acc));
-  const pend = view.filter(o => o.remain > 0 && !o.reject && !/취|해지/.test(o.amend) && !koSuperseded(o, list)).length;
-  const flt = (syms.length > 1 || accs.length > 1) ? `<div class="ko-flt"><select id="koSym" class="${ko.sym ? "on" : ""}"><option value="">종목 전체</option>${syms.map(n => `<option value="${esc(n)}"${n === ko.sym ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>${accs.length > 1 ? `<select id="koAcc" class="${ko.acc ? "on" : ""}"><option value="">계좌 전체</option>${accs.map(([id, nm]) => `<option value="${esc(id)}"${id === ko.acc ? " selected" : ""}>${esc(nm)}</option>`).join("")}</select>` : ""}</div>` : "";
-  const rows = view.map(o => {
+function koRowHtml(o, d, list) {   // 주문 1건 카드 (주문 내역 창과 종목 상세 '주문' 탭이 같이 씀)
     const buy = o.side === "buy", t = o.time.length === 6 ? `${o.time.slice(0, 2)}:${o.time.slice(2, 4)}:${o.time.slice(4)}` : o.time;
     // 구분 칸 글자는 '11주취완'·'11주정완'처럼 줄여 와서 풀어 씀. 이 주문을 가리키는 정정·취소 행이 따로 있으면 '취소됨/정정됨'
     const mine = o.no.replace(/^0+/, ""), child = list.find(r => r.orgNo === mine && r.amend), gone = child && koSuperseded(o, list);
@@ -3254,13 +3303,22 @@ function renderKo(d) {
     return `<div class="ko-row${open ? " open" : ""}" data-k="${esc(key)}"><div class="kb-it co-it num"><span class="kb-logo">${esc((o.name || "?").slice(0, 1))}</span>
       <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${buy ? "bid" : "ask"}">${esc(o.sideNm || (buy ? "매수" : "매도"))}</span><span class="ko-chev">▾</span></div><div class="kb-q">${fmtKrw(o.qty)}주${o.remain > 0 ? ` (미체결 ${fmtKrw(o.remain)})` : ""}${fill}</div>${d.errors && d.errors.length ? "" : `<div class="kb-q">${esc(o.acc)}</div>`}</div>
       <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : isCancelRow ? "-" : "시장가"}</div><div class="kb-q">${esc(state)} · ${esc(t)}</div>${canCancel(o, d) ? `<button type="button" class="ko-cancel" data-i="${list.indexOf(o)}">정정·취소</button>` : ""}</div></div>${det}</div>`;
-  }).join("");
+}
+function renderKo(d) {
+  const list = d.orders || []; koList = list; koData = d;
+  if (d.date === koToday().replace(/-/g, "") && ko.ccls === "0") { ordCache = { t: Date.now(), d }; if (chartState && chartState.code) loadOrdChip(chartState.code); }
+  const syms = [...new Set(list.map(o => o.name))], accs = [...new Map(list.map(o => [o.accId, o.acc])).entries()];
+  if (ko.sym && !syms.includes(ko.sym)) ko.sym = ""; if (ko.acc && !accs.some(a => a[0] === ko.acc)) ko.acc = "";
+  const view = list.filter(o => (!ko.sym || o.name === ko.sym) && (!ko.acc || o.accId === ko.acc));
+  const pend = view.filter(o => o.remain > 0 && !o.reject && !/취|해지/.test(o.amend) && !koSuperseded(o, list)).length;
+  const flt = (syms.length > 1 || accs.length > 1) ? `<div class="ko-flt"><select id="koSym" class="${ko.sym ? "on" : ""}"><option value="">종목 전체</option>${syms.map(n => `<option value="${esc(n)}"${n === ko.sym ? " selected" : ""}>${esc(n)}</option>`).join("")}</select>${accs.length > 1 ? `<select id="koAcc" class="${ko.acc ? "on" : ""}"><option value="">계좌 전체</option>${accs.map(([id, nm]) => `<option value="${esc(id)}"${id === ko.acc ? " selected" : ""}>${esc(nm)}</option>`).join("")}</select>` : ""}</div>` : "";
+  const rows = view.map(o => koRowHtml(o, d, list)).join("");
   const note = koNote ? `<div class="kb-card2">${esc(koNote)}</div>` : ""; koNote = "";
   const warn = note + (d.errors || []).map(e => `<div class="err">${esc(e.name)}: ${esc(e.error)}</div>`).join("");
   $("koBody").innerHTML = `${warn}<div class="kb-sortbar"><span class="num">${view.length === list.length ? list.length + "건" : view.length + " / " + list.length + "건"}${pend ? ` · <b class="ko-pend">미체결 ${pend}건</b>` : ""} · 최신순</span>${flt}</div><div class="kb-cards">${rows || "<div class='kb-card2'>내역이 없어요</div>"}</div><div class="kb-note">${d.cancelEnabled ? "오늘 낸 미체결 주문만 정정(가격)·취소할 수 있어요 (신규 주문은 KB 앱에서)." : "보기 전용이에요."} 국내 주식만, 예약주문은 포함되지 않아요.</div>`;
 }
 $("koBody").addEventListener("click", e => {
-  const b = e.target.closest(".ko-cancel"); if (b) { openKoAct(koList[+b.dataset.i], koData); return; }
+  const b = e.target.closest(".ko-cancel"); if (b) { kaFromOrd = false; openKoAct(koList[+b.dataset.i], koData); return; }
   const row = e.target.closest(".ko-row"); if (!row) return;
   const k = row.dataset.k; row.classList.toggle("open"); koOpen[row.classList.contains("open") ? "add" : "delete"](k);
 });
@@ -5084,12 +5142,13 @@ const syncIdxDNav = makeHScroll($("idxDScroll"), $("idxDNav"));   // 일별 지�
 // ---------- 정보 탭 ----------
 const TAB_KEY = "stocktick_info_tab";
 let activeTab = localStorage.getItem(TAB_KEY);   // PC 2열에서 보는 정보 탭 (book/inv/daily)
-if (activeTab !== "book" && activeTab !== "inv" && activeTab !== "daily" && activeTab !== "info") activeTab = "inv";   // 예전 '시세·투자정보' 탭 저장값 정리
+if (activeTab !== "book" && activeTab !== "inv" && activeTab !== "daily" && activeTab !== "info" && activeTab !== "ord") activeTab = "inv";   // 예전 '시세·투자정보' 탭 저장값 정리
 let curTab = "chart";   // 지금 보는 탭. 폰은 chart 포함, PC는 chart가 없어서 activeTab과 같음. 종목을 넘겨도 유지
 let tabLoaded = {};   // 현재 종목에서 이미 불러온 탭
 function loadTab(tab, code) {
   if (tab === "inv") { loadInvestor(code); loadInvExtra(code); }
   else if (tab === "daily") { loadDaily(code); loadOvtmDaily(code); }
+  else if (tab === "ord") { renderOrdTab(); loadOrdChip(code, true); }
   tabLoaded[tab] = true;
 }
 // 폰: 탭마다 내용 높이가 크게 달라서(불러오는 중 ~200px, 호가 ~600px, 일별 시세 ~1100px) 바꾸는 순간 페이지가 짧아지면
@@ -5434,6 +5493,7 @@ async function loadHistory() {
     areaSeries.applyOptions({ visible: fx });
     chart.priceScale("right").applyOptions({ scaleMargins: fx ? { top: 0.16, bottom: 0.1 } : { top: 0.08, bottom: 0.26 } });
     candleSeries.setData(data.bars.map(b => ({ ...b })));
+    paintFillMarks();
     volCap = computeVolCap(data.bars);
     volSeries.setData(data.bars.map(volBar));
     areaSeries.setData(fx ? data.bars.map(b => ({ time: b.time, value: b.close })) : []);
@@ -5854,13 +5914,16 @@ function renderBook() {
   const pf = coin ? fmtCoin : fmtNum;
   const maxQ = Math.max(1, ...d.asks.map(r => r.qty || 0), ...d.bids.map(r => r.qty || 0));
   const dir = p => (!base || !p ? "" : p > base ? "up" : p < base ? "down" : "");
+  const mine = {};   // 가격 → 내 미체결 (국내 종목만, 같은 가격이면 합침)
+  if (!coin && chartState) myOrd.filter(o => o.code === chartState.code).forEach(o => { const k = mine[o.price] || (mine[o.price] = { buy: 0, sell: 0 }); k[o.side === "buy" ? "buy" : "sell"] += o.remain; });
   const hl = q && q.high > 0 && q.low > 0 && q.high !== q.low ? { [q.high]: ["hi", "고"], [q.low]: ["lo", "저"] } : {};   // 당일 고가·저가와 같은 가격 줄에 표시
-  const rate = p => (base && p ? fmtRate((p - base) / base * 100) : "") + (hl[p] ? `<em class="bk-hl ${hl[p][0]}" title="당일 ${hl[p][1]}가">${hl[p][1]}</em>` : "");
+  const mineTag = p => { const m = mine[p]; return m ? ["buy", "sell"].filter(k => m[k] > 0).map(k => `<em class="bk-mine ${k}" title="내 ${k === "buy" ? "매수" : "매도"} 미체결 ${fmtKrw(m[k])}주">내 ${k === "buy" ? "매수" : "매도"} ${fmtKrw(m[k])}</em>`).join("") : ""; };
+  const rate = p => (base && p ? fmtRate((p - base) / base * 100) : "") + mineTag(p) + (hl[p] ? `<em class="bk-hl ${hl[p][0]}" title="당일 ${hl[p][1]}가">${hl[p][1]}</em>` : "");
   const bar = qty => `<i style="width:${Math.max(2, (qty || 0) / maxQ * 100).toFixed(1)}%"></i>`;
   const dl = r => (r.chg ? `<em class="bk-d ${r.chg > 0 ? "pos" : "neg"}">${r.chg > 0 ? "+" : "-"}${qn(Math.abs(r.chg))}</em>` : "");
   const qtyCell = r => `<span class="bk-q">${r.price ? bar(r.qty) : ""}<b>${r.price ? qn(r.qty) : "-"}</b>${r.price ? dl(r) : ""}</span>`;
   const priceCell = r => `<span class="bk-p ${dir(r.price)}">${r.price ? pf(r.price) : "-"}</span>`;
-  const cls = (side, r) => `bk-row ${side}${now && r.price === now ? " now" : ""}`;
+  const cls = (side, r) => `bk-row ${side}${now && r.price === now ? " now" : ""}${mine[r.price] ? " mine" : ""}`;
   const askRows = d.asks.map(r => `<div class="${cls("ask", r)}">${qtyCell(r)}${priceCell(r)}<span class="bk-e">${rate(r.price)}</span></div>`);
   const bidRows = d.bids.map(r => `<div class="${cls("bid", r)}"><span class="bk-e">${rate(r.price)}</span>${priceCell(r)}${qtyCell(r)}</div>`);
   const sum = rows => rows.reduce((a, r) => a + (r.qty || 0), 0);
