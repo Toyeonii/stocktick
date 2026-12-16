@@ -73,15 +73,24 @@ def _kst(t):
     return time.gmtime(t + 9 * 3600)
 
 
+def _tm(o):
+    """주문 시각 ' (HH:MM:SS)' — 접수·정정·취소 행이 만들어진 시각 (ordr_tm). 없으면 빈 문자열"""
+    t = "".join(c for c in str(o.get("time") or "") if c.isdigit())
+    if len(t) != 6:
+        return ""
+    return f" ({t[:2]}:{t[2:4]}:{t[4:]})"
+
+
 def _status_message(o):
-    """새로 생긴 주문 행의 안내 (접수·정정·취소·거부)"""
+    """새로 생긴 주문 행의 안내 (접수·정정·취소·거부) — 첫 줄 끝에 그 행의 주문 시각"""
+    h = f"{o['name']} {_side(o)}{_tm(o)}"
     if o.get("reject"):
-        return f"주문 거부: {o['name']} {_side(o)}\n{o['reject']}"
+        return f"주문 거부: {h}\n{o['reject']}"
     if _is_cancel(o):
-        return f"주문 취소: {o['name']} {_side(o)}\n{_qty(o['qty'])} 취소"
+        return f"주문 취소: {h}\n{_qty(o['qty'])} 취소"
     if "정" in (o.get("amend") or ""):
-        return f"주문 정정: {o['name']} {_side(o)}\n{_qty(o['qty'])} · {_won(o['price'])}으로 정정"
-    return f"주문 접수: {o['name']} {_side(o)}\n{_qty(o['qty'])} · {_won(o['price'])}"
+        return f"주문 정정: {h}\n{_qty(o['qty'])} · {_won(o['price'])}으로 정정"
+    return f"주문 접수: {h}\n{_qty(o['qty'])} · {_won(o['price'])}"
 
 
 def _send(send_fn, text, now):
