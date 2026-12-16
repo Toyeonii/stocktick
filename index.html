@@ -292,6 +292,7 @@
   .ucell.qqq .ses { margin-left: 4px; font-size: 10.5px; color: var(--gold); }
   .ucell.qqq .qrow { display: flex; align-items: baseline; gap: 10px; margin-top: 2px; }
   .usidx-note { margin-top: 6px; font-size: 10.5px; color: var(--faint); }
+  @media (max-width: 899px), (max-height: 499px) {   /* 폰 */
   /* 미국 지수·환율 펼침(.usmore): 글자를 키우고, 지수는 한 줄에 한 칸(윗줄 이름 + 시·고·저, 아랫줄 현재값 + 등락)으로 읽기 쉽게 (2026-12-17) */
   .usmore .usidx-grid { grid-template-columns: 1fr; gap: 6px; }
   .usmore .ucell { padding: 7px 12px; }
@@ -310,6 +311,15 @@
   .usmore .usidx-grid .ucell.has-ohl .pr { grid-column: 1; grid-row: 2; }
   .usmore .usidx-grid .ucell.has-ohl .rt, .usmore .usidx-grid .ucell.has-ohl .rt.long { grid-column: 2; grid-row: 2; font-size: 14px; text-align: right; }
   .usmore .usidx-note { font-size: 12px; margin-top: 8px; }
+  }
+  @media (min-width: 900px) and (min-height: 500px) {   /* PC: 팝업이 아니라 예전처럼 그룹 위에 접고 펴는 칸 (JS가 collapsed 로 접음) */
+    .usmore.sheet-back { position: static; display: block; padding: 0; background: none; z-index: auto; }   /* .sheet-back 보다 뒤에 정의돼 있지 않으므로 클래스를 겹쳐 우선순위를 높임 */
+    .usmore.sheet-back.collapsed { display: none; }
+    .us-pop { width: auto; max-height: none; background: none; border: 0; border-radius: 0; box-shadow: none; overflow: visible; }
+    .us-pop-head { display: none; }
+    .us-pop-body { overflow: visible; padding: 0; }
+    .us-pop-body > .usidx-grid:first-child { margin-top: 6px; }
+  }
   /* 시장 현황: 상승·보합·하락 종목 수 + 투자자 순매수 */
   .mkt { margin-top: 6px; padding: 8px 10px; border-radius: 10px; background: var(--panel); }
   .mkt + .usidx-grid:not(:empty) { margin-top: 6px; }
@@ -1453,7 +1463,7 @@
 
   <div class="usidx" id="usIdx" hidden>
     <div class="usidx-grid" id="krIdxGrid"></div>
-    <button class="us-toggle" id="usToggle" type="button" aria-haspopup="dialog" title="미국 지수·QQQ·환율을 팝업으로 크게 봐요"><span class="chev" aria-hidden="true">▸</span>미국 지수 · 환율</button>
+    <button class="us-toggle" id="usToggle" type="button" aria-haspopup="dialog" title="미국 지수·QQQ·환율 (폰은 팝업, PC는 접고 펴요)"><span class="chev" aria-hidden="true">▸</span>미국 지수 · 환율</button>
     <div class="usmore sheet-back" id="usMore" hidden>
     <div class="us-pop" role="dialog" aria-label="미국 지수 · 환율">
     <div class="us-pop-head"><b>미국 지수 · 환율</b><button class="us-pop-x" id="usClose" type="button" aria-label="닫기">✕</button></div>
@@ -6497,12 +6507,22 @@ function makeFold(btnId, targetId, key) {
     try { localStorage.setItem(key, fold ? "1" : "0"); } catch (e) {}
   });
 }
-(function () {   // 미국 지수·환율 팝업: 버튼으로 열고, ✕·바깥·Esc·칸(차트로 이동)을 누르면 닫음
-  const pop = $("usMore"), close = () => { pop.hidden = true; usBack = false; };
-  $("usToggle").addEventListener("click", () => { pop.hidden = false; });
+(function () {   // 미국 지수·환율: 폰은 팝업(✕·바깥·Esc·칸을 누르면 닫음), PC(isWide)는 예전처럼 접고 펴는 칸(상태 저장)
+  const pop = $("usMore"), key = "stocktick_fold_us", close = () => { pop.hidden = true; usBack = false; };
+  let fold = false; try { fold = localStorage.getItem(key) === "1"; } catch (e) {}
+  const sync = () => {   // 폰↔PC 폭이 바뀔 때 맞춤
+    const btn = $("usToggle");
+    if (isWide()) { pop.hidden = false; pop.classList.toggle("collapsed", fold); btn.setAttribute("aria-expanded", String(!fold)); btn.querySelector(".chev").textContent = fold ? "▸" : "▾"; btn.removeAttribute("aria-haspopup"); }
+    else { pop.classList.remove("collapsed"); pop.hidden = true; btn.removeAttribute("aria-expanded"); btn.querySelector(".chev").textContent = "▸"; btn.setAttribute("aria-haspopup", "dialog"); }
+  };
+  sync(); wideMQ.addEventListener("change", sync);
+  $("usToggle").addEventListener("click", () => {
+    if (isWide()) { fold = !fold; try { localStorage.setItem(key, fold ? "1" : "0"); } catch (e) {} sync(); }
+    else pop.hidden = false;
+  });
   $("usClose").addEventListener("click", close);
-  pop.addEventListener("click", e => { if (e.target === pop) close(); else if (e.target.closest(".ucell")) { close(); usBack = !isWide(); } });   // 칸을 누르면 팝업을 닫고 차트로, 차트를 닫으면 팝업 복귀
-  document.addEventListener("keydown", e => { if (e.key === "Escape" && !pop.hidden) close(); });
+  pop.addEventListener("click", e => { if (isWide()) return; if (e.target === pop) close(); else if (e.target.closest(".ucell")) { close(); usBack = true; } });   // 폰: 칸을 누르면 팝업을 닫고 차트로, 차트를 닫으면 팝업 복귀
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !isWide() && !pop.hidden) close(); });
 })();
 $("dateToggle").addEventListener("click", () => {   // 폰: 날짜로 기간 직접 설정하는 줄을 여닫음
   const open = document.querySelector(".ctrl-row").classList.toggle("dates-open");
