@@ -3235,12 +3235,14 @@ function renderOrdTab() {   // 종목 상세 '주문' 탭: 이 종목의 오늘 
   if (!code || !/^[0-9A-Z]{6}$/.test(code)) return;
   $("ordSub").textContent = "";
   if (!d) { body.innerHTML = `<div class="ord-empty">${ordFail ? "KB 주문 내역을 불러오지 못했어요.<br>KB 키가 없거나 연결에 실패했어요." : "KB증권에서 불러오는 중…"}</div>`; return; }
-  const list = d.orders || [], mine = list.filter(o => o.code === code);
+  const list = d.orders || [], all = list.filter(o => o.code === code);
+  const byNo = new Set(list.map(o => o.no.replace(/^0+/, "")));
+  const mine = all.filter(o => !(o.amend.includes("취") && byNo.has(o.orgNo)) && !(koSuperseded(o, list) && list.some(r => r.orgNo === o.no.replace(/^0+/, "") && r.amend.includes("정"))));   // 합쳐 보기: 취소 행, 정정으로 새 주문이 생긴 원주문은 숨김
   const pend = mine.filter(o => o.remain > 0 && !o.reject && !/취|해지/.test(o.amend) && !koSuperseded(o, list)).length;
   const fil = mine.filter(o => o.filled > 0 && !o.reject && !/취|해지/.test(o.amend)).length;
   $("ordSub").textContent = mine.length ? `오늘 ${mine.length}건 · 미체결 ${pend} · 체결 ${fil}` : "오늘";
   const note = ordNote ? `<div class="kb-card2">${esc(ordNote)}</div>` : "";
-  body.innerHTML = note + (mine.length ? mine.map(o => koRowHtml(o, d, list)).join("") : `<div class="ord-empty">오늘 이 종목의 주문이 없어요.${ordFail ? "<br>(최근 조회는 실패했어요)" : ""}</div>`);
+  body.innerHTML = note + (mine.length ? mine.map(o => koRowHtml(o, d, list, true)).join("") : `<div class="ord-empty">오늘 이 종목의 주문이 없어요.${ordFail ? "<br>(최근 조회는 실패했어요)" : ""}</div>`);
 }
 $("ordBody").addEventListener("click", e => {
   const d = ordCache.d; if (!d) return;
@@ -3420,20 +3422,26 @@ async function kaSubmit() {
   } catch (e) { fail((am ? "정정" : "취소") + "하지 못했어요: " + (e.message || e)); }
   finally { kaBusy = false; $("kaGo").disabled = false; }
 }
-function koRowHtml(o, d, list) {   // 주문 1건 카드 (주문 내역 창과 종목 상세 '주문' 탭이 같이 씀)
+function koRowHtml(o, d, list, merge) {   // 주문 1건 카드 (주문 내역 창과 종목 상세 '주문' 탭이 같이 씀)
     const buy = o.side === "buy", t = o.time.length === 6 ? `${o.time.slice(0, 2)}:${o.time.slice(2, 4)}:${o.time.slice(4)}` : o.time;
     // 구분 칸 글자는 '11주취완'·'11주정완'처럼 줄여 와서 풀어 씀. 이 주문을 가리키는 정정·취소 행이 따로 있으면 '취소됨/정정됨'
     const mine = o.no.replace(/^0+/, ""), child = list.find(r => r.orgNo === mine && r.amend), gone = child && koSuperseded(o, list);
     const isCancelRow = o.amend.includes("취"), isAmendRow = !isCancelRow && o.amend.includes("정");
     const state = o.reject ? `거부 (${o.reject})` : child && o.remain > 0 && !gone ? "일부 " + (child.amend.includes("취") ? "취소" : "정정") + "됨 · 남은 주문" : child ? (o.filled > 0 ? "일부체결 후 " : "") + (child.amend.includes("취") ? "취소됨" : "정정됨")
       : isCancelRow ? "취소 접수" : /해지/.test(o.amend) ? "마감 후 자동 취소" : o.remain > 0 ? (isAmendRow ? "정정 후 미체결" : o.filled > 0 ? "일부체결" : "미체결") : isAmendRow ? "정정 접수" : o.amend ? o.amend : "체결";
+    let st = state;
+    if (merge) {   // 종목 상세 '주문' 탭: 취소·정정 행을 숨긴 대신 원주문 카드에 이력을 붙임
+      const hm = x => x && x.length === 6 ? `${x.slice(0, 2)}:${x.slice(2, 4)}` : "";
+      if (child && child.amend.includes("취") && hm(child.time)) st += `(${hm(child.time)})`;
+      if (isAmendRow) { const org = list.find(r => r.no.replace(/^0+/, "") === o.orgNo); if (org && org.price && org.price !== o.price) st += ` · ${fmtKrw(org.price)}→${fmtKrw(o.price)}원 정정`; }
+    }
     const fill = o.filled > 0 ? ` · 체결 ${fmtKrw(o.filled)}주${o.fillPrice ? ` @ ${fmtKrw(o.fillPrice)}원` : ""}` : "";
     const key = o.accId + ":" + o.no, open = koOpen.has(key);
     const kv = (a, b) => `<span><em>${a}</em><b>${b}</b></span>`;
     const det = `<div class="ko-det">${kv("주문수량", fmtKrw(o.qty))}${kv("주문가격", fmtKrw(o.price))}${kv("체결수량", fmtKrw(o.filled))}${kv("체결가격", fmtKrw(o.fillPrice))}${kv("미체결량", fmtKrw(o.remain))}${kv("주문구분", esc(o.type || "-"))}${kv("주문유형", esc(o.kind || "-"))}${kv("시장구분", esc(o.route || "-"))}${kv("주문번호", esc(o.no.replace(/^0+/, "") || "-"))}${kv("주문시간", esc(t || "-"))}${kv("정정/취소", esc(o.amend || "-"))}${kv("거부여부", esc(o.reject || "-"))}</div>`;
     return `<div class="ko-row${open ? " open" : ""}" data-k="${esc(key)}"><div class="kb-it co-it num"><span class="kb-logo">${esc((o.name || "?").slice(0, 1))}</span>
       <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${buy ? "bid" : "ask"}">${esc(o.sideNm || (buy ? "매수" : "매도"))}</span><span class="ko-chev">▾</span></div><div class="kb-q">${fmtKrw(o.qty)}주${o.remain > 0 ? ` (미체결 ${fmtKrw(o.remain)})` : ""}${fill}</div>${d.errors && d.errors.length ? "" : `<div class="kb-q">${esc(o.acc)}</div>`}</div>
-      <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : isCancelRow ? "-" : "시장가"}</div><div class="kb-q">${esc(state)} · ${esc(t)}</div>${canCancel(o, d) ? `<button type="button" class="ko-cancel" data-i="${list.indexOf(o)}">정정·취소</button>` : ""}</div></div>${det}</div>`;
+      <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : isCancelRow ? "-" : "시장가"}</div><div class="kb-q">${esc(st)} · ${esc(t)}</div>${canCancel(o, d) ? `<button type="button" class="ko-cancel" data-i="${list.indexOf(o)}">정정·취소</button>` : ""}</div></div>${det}</div>`;
 }
 function renderKo(d) {
   const list = d.orders || []; koList = list; koData = d;
