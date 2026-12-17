@@ -1669,6 +1669,13 @@
     <div class="hold-actions"><button id="nwCancel" type="button">닫기</button><span class="sp"></span><button id="nwGo" type="button" class="primary">매수하기</button></div>
   </div>
 </div>
+<div class="hold-modal" id="ordPick" hidden>
+  <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="opTitle">
+    <h3 id="opTitle">미체결 주문 · 정정·취소</h3>
+    <div id="opBody" class="kb-body"></div>
+    <div class="hold-actions"><span class="sp"></span><button id="opClose" type="button" class="primary">닫기</button></div>
+  </div>
+</div>
 <div class="hold-modal" id="coModal" hidden>
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="coTitle">
     <h3 id="coTitle">미체결 주문</h3>
@@ -1910,7 +1917,7 @@
             <button role="tab" data-tab="info" class="t-info">정보</button>
             <button role="tab" data-tab="inv" title="투자자 매매동향">매매동향</button>
             <button role="tab" data-tab="daily">일별 시세</button>
-            <button role="tab" data-tab="ord" class="t-ord" title="이 종목의 오늘 내 주문·체결 (KB증권)">주문</button>
+            <button role="tab" data-tab="ord" class="t-ord" title="이 종목의 오늘 내 주문·체결 (KB증권)">주문내역</button>
           </div>
 
           <div class="tab-panel" data-panel="info" hidden></div>   <!-- 폰: 시세정보·투자정보(.info-grid)가 여기로 옮겨 옴 (placeInfoGrid) -->
@@ -1926,7 +1933,7 @@
 
           <div class="tab-panel" data-panel="ord" hidden>
           <section class="info-sec">
-            <h3>내 주문<span class="h3-sub" id="ordSub"></span></h3>
+            <h3>주문내역<span class="h3-sub" id="ordSub"></span></h3>
             <div class="kb-cards" id="ordBody"></div>
             <button type="button" class="ord-all" id="ordAll">전체 주문 내역 · 다른 날짜 보기</button>
           </section>
@@ -3252,7 +3259,25 @@ $("ordBody").addEventListener("click", e => {
 });
 $("ordAll").addEventListener("click", () => { const o = ordCache.d && (ordCache.d.orders || []).find(o => o.code === (chartState && chartState.code)); ko.sym = o ? o.name : ""; ko.acc = ""; ko.ccls = "0"; kaFromOrd = false; openKo(false); });
 $("fillChip").addEventListener("click", () => { ko.sym = $("fillChip").dataset.name || ""; ko.acc = ""; ko.ccls = "1"; openKo(false); });
-$("ordChip").addEventListener("click", () => { ko.sym = $("ordChip").dataset.name || ""; ko.acc = ""; ko.ccls = "0"; openKo(false); });
+function ordPending() {   // 이 종목의 살아 있는 미체결 주문
+  const d = ordCache.d, code = chartState && chartState.code; if (!d || !code) return [];
+  const list = d.orders || [];
+  return list.filter(o => o.code === code && canCancel(o, d));
+}
+$("ordChip").addEventListener("click", () => {   // 미체결 칩: 1건이면 바로 정정·취소 창, 여러 건이면 고르는 목록
+  const d = ordCache.d, p = ordPending(); if (!d || !p.length) { ko.sym = $("ordChip").dataset.name || ""; ko.acc = ""; ko.ccls = "0"; openKo(false); return; }
+  koList = d.orders || []; koData = d; kaFromOrd = true;
+  if (p.length === 1) { openKoAct(p[0], d); return; }
+  $("opBody").innerHTML = `<div class="kb-cards">${p.map(o => koRowHtml(o, d, koList)).join("")}</div>`;
+  $("ordPick").hidden = false;
+});
+$("opClose").addEventListener("click", () => { $("ordPick").hidden = true; });
+$("opBody").addEventListener("click", e => {
+  const d = ordCache.d, b = e.target.closest(".ko-cancel");
+  if (b && d) { $("ordPick").hidden = true; koList = d.orders || []; koData = d; kaFromOrd = true; openKoAct(koList[+b.dataset.i], d); return; }
+  const row = e.target.closest(".ko-row"); if (!row) return;
+  row.classList.toggle("open"); koOpen[row.classList.contains("open") ? "add" : "delete"](row.dataset.k);
+});
 setInterval(() => { if (chartState && chartState.code && !document.hidden) loadOrdChip(chartState.code); }, 30000);
 // ---- 신규 주문 팝업 (KB 지정가 매수·매도). 값 검증은 서버가 다시 함, 여기는 입력 편의·확인창 ----
 var nw = { code: "", name: "", side: "buy", cap: {}, busy: false, touched: false, timer: null };
@@ -3441,7 +3466,7 @@ function koRowHtml(o, d, list, merge) {   // 주문 1건 카드 (주문 내역 �
     const det = `<div class="ko-det">${kv("주문수량", fmtKrw(o.qty))}${kv("주문가격", fmtKrw(o.price))}${kv("체결수량", fmtKrw(o.filled))}${kv("체결가격", fmtKrw(o.fillPrice))}${kv("미체결량", fmtKrw(o.remain))}${kv("주문구분", esc(o.type || "-"))}${kv("주문유형", esc(o.kind || "-"))}${kv("시장구분", esc(o.route || "-"))}${kv("주문번호", esc(o.no.replace(/^0+/, "") || "-"))}${kv("주문시간", esc(t || "-"))}${kv("정정/취소", esc(o.amend || "-"))}${kv("거부여부", esc(o.reject || "-"))}</div>`;
     return `<div class="ko-row${open ? " open" : ""}" data-k="${esc(key)}"><div class="kb-it co-it num"><span class="kb-logo">${esc((o.name || "?").slice(0, 1))}</span>
       <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${buy ? "bid" : "ask"}">${esc(o.sideNm || (buy ? "매수" : "매도"))}</span><span class="ko-chev">▾</span></div><div class="kb-q">${fmtKrw(o.qty)}주${o.remain > 0 ? ` (미체결 ${fmtKrw(o.remain)})` : ""}${fill}</div>${d.errors && d.errors.length ? "" : `<div class="kb-q">${esc(o.acc)}</div>`}</div>
-      <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : isCancelRow ? "-" : "시장가"}</div><div class="kb-q">${esc(st)} · ${esc(t)}</div>${canCancel(o, d) ? `<button type="button" class="ko-cancel" data-i="${list.indexOf(o)}">정정·취소</button>` : ""}</div></div>${det}</div>`;
+      <div class="kb-rt"><div class="kb-v">${o.price ? fmtKrw(o.price) + "원" : isCancelRow ? "-" : "시장가"}</div><div class="kb-q">${esc(st)} · ${esc(t)}</div>${!merge && canCancel(o, d) ? `<button type="button" class="ko-cancel" data-i="${list.indexOf(o)}">정정·취소</button>` : ""}</div></div>${det}</div>`;
 }
 function renderKo(d) {
   const list = d.orders || []; koList = list; koData = d;
@@ -3950,7 +3975,7 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
 
 /* 팝업 창을 아래로 쓸어 내리면 닫기 (아이폰 시트처럼). 창 안 목록이 맨 위일 때, 세로로 확실히 내릴 때만 */
 (function () {
-  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", koModal: "koClose", anModal: "anClose", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel", usMore: "usClose", nwOrd: "nwCancel" };
+  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", koModal: "koClose", anModal: "anClose", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel", usMore: "usClose", nwOrd: "nwCancel", ordPick: "opClose" };
   Object.keys(CLOSERS).forEach(id => {
     const modal = $(id), card = modal && modal.querySelector(".hold-card, .us-pop");
     if (!card) return;
