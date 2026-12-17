@@ -194,6 +194,9 @@ if MOCK:
     kb_client.get_orders = mock_kis.get_kb_orders
     kb_client.cancel_order = mock_kis.cancel_kb_order
     kb_client.amend_order = mock_kis.amend_kb_order
+    kb_client.place_order = mock_kis.place_kb_order
+    kb_client.order_capacity = mock_kis.kb_order_capacity
+    kb_client.new_order_enabled = lambda: True
     kb_client.configured = lambda: True
 
 app = Flask(__name__, static_folder=res_path("static"))
@@ -1145,6 +1148,53 @@ def kb_amend():
         return jsonify(kb_client.amend_order(d.get("accId"), d.get("orderNo"), d.get("code"), d.get("price"), d.get("qty"), d.get("mode") or "all", limits))
     except Exception as e:
         print(f"[KB] 주문 정정 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 400
+
+
+def _trading_ok():
+    """평일 08:00~20:00(한국시간), 휴장일 제외 — 그 밖의 시간엔 신규 주문 안 받음"""
+    if MOCK:
+        return True
+    from datetime import datetime, timedelta, timezone
+    k = datetime.now(timezone(timedelta(hours=9)))
+    if k.weekday() >= 5 or not (8 <= k.hour < 20):
+        return False
+    try:
+        return k.strftime("%Y%m%d") not in set(kis_client.get_holidays().get("days") or [])
+    except Exception:
+        return True
+
+
+@app.route("/api/kb-capacity")
+def kb_capacity():
+    """신규 주문 화면용 읽기 전용: 매수는 현금 주문가능 금액, 매도는 매도가능 수량 (?accId&code&side=buy|sell)"""
+    if not kb_client.configured():
+        return jsonify({"error": "KB증권 키가 없어요"}), 503
+    try:
+        return jsonify(kb_client.order_capacity(request.args.get("accId"), request.args.get("code"), request.args.get("side")))
+    except Exception as e:
+        print(f"[KB] 주문가능 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 400
+
+
+@app.route("/api/kb-order", methods=["POST"])
+def kb_order():
+    """KB 신규 지정가 주문(매수·매도). 가드 + 서버가 현재가·상하한가를 직접 조회해 한도 검사"""
+    d, err = _kb_order_guard()
+    if err:
+        return err
+    if not kb_client.new_order_enabled():
+        return jsonify({"error": "신규 주문이 꺼져 있어요 (.env 에 KB_NEW_ORDER_ENABLED=1)"}), 403
+    code = str(d.get("code") or "").strip().upper()
+    try:
+        info = kis_client.get_stock_info(code)
+        nm, ref = _alert_prices([code]).get(code, (None, 0))   # 현재가는 화면 시세와 같은 방법으로 서버가 직접 조회 (화면이 보낸 값은 안 믿음)
+        info = dict(info, name=nm)
+        limits = (info["lower_limit"], info["upper_limit"]) if info.get("lower_limit") and info.get("upper_limit") else None
+        return jsonify(kb_client.place_order(d.get("accId"), d.get("side"), code, d.get("price"), d.get("qty"), d.get("nonce"),
+                                             ref_price=ref, limits=limits, trading_ok=_trading_ok(), pin=d.get("pin"), name=info.get("name")))
+    except Exception as e:
+        print(f"[KB] 신규 주문 실패: {type(e).__name__}: {e}", flush=True)
         return jsonify({"error": str(e)}), 400
 
 

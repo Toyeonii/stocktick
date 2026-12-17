@@ -767,7 +767,9 @@ def get_kb_orders(date=None, ccls="0"):
     if ccls == "1": rows = [r for r in rows if r["filled"] > 0]
     elif ccls == "2": rows = [r for r in rows if r["remain"] > 0]
     import kb_client
-    return {"date": date or kb_client._kst_today(), "orders": rows, "errors": [], "cancelEnabled": True, "amendMaxPct": 10}
+    return {"date": date or kb_client._kst_today(), "orders": rows, "errors": [], "cancelEnabled": True, "amendMaxPct": 10, "newEnabled": True,
+            "orderLimits": {"maxAmt": 3000000, "dayMaxAmt": 10000000, "maxPct": 10, "pinRequired": False},
+            "accounts": [{"id": "1", "name": "KB 주계좌"}, {"id": "2", "name": "KB 가족계좌"}]}
 
 
 def cancel_kb_order(acc_id, order_no, code, qty=None):
@@ -778,6 +780,19 @@ def cancel_kb_order(acc_id, order_no, code, qty=None):
 def amend_kb_order(acc_id, order_no, code, price, qty=None, mode="all", limits=None):
     """데모: 실제로 정정하지 않고 성공 응답만"""
     return {"ok": True, "message": "정상적으로 정정주문 완료되었습니다. (데모)", "name": code}
+
+
+def kb_order_capacity(acc_id, code, side):
+    """데모: 가상 주문가능 (매수 현금 5,000,000원, 매도 보유 10주)"""
+    return {"side": side, "cash": 5_000_000} if side == "buy" else {"side": "sell", "qty": 10}
+
+
+def place_kb_order(acc_id, side, code, price, qty, nonce, ref_price=None, limits=None, trading_ok=True, pin=None, name=None):
+    """데모: 실제로 주문하지 않고 성공 응답만 (한도·PIN 검사는 실제 코드와 같게 확인하려면 kb_client 를 쓰세요)"""
+    p, q = int(price), int(qty)
+    if p * q > 3_000_000:
+        raise RuntimeError("1회 주문금액 한도(3,000,000원)를 넘어요 (데모)")
+    return {"ok": True, "message": f"정상적으로 {'매수' if side == 'buy' else '매도'}주문 완료되었습니다. (데모, 실제 주문 아님)", "name": name or code}
 
 
 def get_kb_balance(force=False):

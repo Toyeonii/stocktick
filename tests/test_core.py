@@ -202,6 +202,116 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class KbNewOrderTest(unittest.TestCase):
+    def setUp(self):
+        import kb_client as k
+        self.k = k
+        self.saved = (k.ACCOUNTS, k._call, k.ORDER_LOG, dict(os.environ))
+        k.ACCOUNTS = [{"id": "1", "name": "주계좌", "key": "x", "secret": "y"}]
+        self.tmp = tempfile.mkdtemp()
+        k.ORDER_LOG = os.path.join(self.tmp, "order_log.jsonl")
+        k._recent_new.clear(); k._pin_fail.update(n=0, until=0.0)
+        os.environ.update(KB_ORDER_ENABLED="1", KB_NEW_ORDER_ENABLED="1")
+        os.environ.pop("KB_ORDER_PIN", None); os.environ.pop("KB_ORDER_MAX_AMT", None); os.environ.pop("KB_ORDER_DAY_MAX_AMT", None)
+        self.sent = []
+
+        def fake(acc, api, body):
+            if api == "ssqm1802":
+                return {"ordr_psbl_csh": "000000001000000"}
+            if api == "ssqm1801":
+                return {"ordr_psbl_q": "10"}
+            self.sent.append((api, body))
+            return {"ordr_no": "0000000123", "o_msg": "정상 접수"}
+        k._call = fake
+
+    def tearDown(self):
+        k = self.k
+        k.ACCOUNTS, k._call, k.ORDER_LOG = self.saved[0], self.saved[1], self.saved[2]
+        os.environ.clear(); os.environ.update(self.saved[3])
+
+    def go(self, side="buy", price=100000, qty=5, nonce="n1", **kw):
+        a = dict(ref_price=100000, limits=(70000, 130000), trading_ok=True)
+        a.update(kw)
+        return self.k.place_order("1", side, "005930", price, qty, nonce, **a)
+
+    def test_buy_ok_and_params(self):
+        self.assertTrue(self.go()["ok"])
+        api, body = self.sent[0]
+        self.assertEqual(api, "ssam1802"); self.assertEqual(body["ordr_q"], "5"); self.assertEqual(body["ordr_ccd"], "00")
+
+    def test_sell_uses_ssam1801(self):
+        self.go("sell", qty=3)
+        self.assertEqual(self.sent[0][0], "ssam1801")
+
+    def test_disabled(self):
+        os.environ.pop("KB_NEW_ORDER_ENABLED")
+        with self.assertRaises(RuntimeError):
+            self.go()
+        self.assertFalse(self.sent)
+
+    def test_limits(self):
+        os.environ["KB_ORDER_MAX_AMT"] = "400000"
+        with self.assertRaises(RuntimeError):
+            self.go(qty=5)                                   # 50만 > 40만
+        with self.assertRaises(RuntimeError):
+            self.go(price=140000, qty=1)                     # 상한가 밖
+        with self.assertRaises(RuntimeError):
+            self.go(price=115000, qty=1, limits=None)        # 현재가 ±10% 밖
+        with self.assertRaises(RuntimeError):
+            self.go(trading_ok=False)
+        self.assertFalse(self.sent)
+
+    def test_cash_and_sell_capacity(self):
+        with self.assertRaises(RuntimeError):
+            self.go(price=100000, qty=11)                    # 현금 100만 원 < 110만 원
+        with self.assertRaises(RuntimeError):
+            self.go("sell", qty=11)                          # 매도가능 10주
+        self.assertFalse(self.sent)
+
+    def test_duplicate_blocked(self):
+        self.go(nonce="a")
+        with self.assertRaises(RuntimeError):
+            self.go(nonce="a")                               # 같은 nonce
+        with self.assertRaises(RuntimeError):
+            self.go(nonce="b")                               # 같은 내용 30초 안
+        self.assertEqual(len(self.sent), 1)
+
+    def test_day_limit(self):
+        os.environ["KB_ORDER_DAY_MAX_AMT"] = "700000"
+        self.go(qty=5, nonce="a")                            # 50만
+        with self.assertRaises(RuntimeError):
+            self.go(qty=3, nonce="b")                        # 누적 80만 > 70만
+
+    def test_pin(self):
+        os.environ["KB_ORDER_PIN"] = "1234"
+        with self.assertRaises(RuntimeError):
+            self.go(pin="0000")
+        self.assertTrue(self.go(pin="1234")["ok"])
+
+    def test_no_retry_on_uncertain(self):
+        def boom(acc, api, body):
+            if api.startswith("ssam"):
+                self.sent.append(api); raise TimeoutError("timeout")
+            return {"ordr_psbl_csh": "1000000"}
+        self.k._call = boom
+        with self.assertRaises(RuntimeError) as cm:
+            self.go(nonce="t")
+        self.assertIn("확인되지 않았어요", str(cm.exception))
+        with self.assertRaises(RuntimeError):
+            self.go(nonce="t2")                              # 같은 내용 재시도 막힘
+        self.assertEqual(len(self.sent), 1)
+
+    def test_kb_reject(self):
+        self.k._call = lambda acc, api, body: ({"ordr_psbl_csh": "1000000"} if api == "ssqm1802" else {"ordr_no": "", "o_msg": "호가단위 오류"})
+        with self.assertRaises(RuntimeError) as cm:
+            self.go()
+        self.assertIn("거절", str(cm.exception))
+
+    def test_tick(self):
+        t = self.k.tick_size
+        self.assertEqual((t(1500), t(4999), t(15000), t(30000), t(100000), t(300000), t(600000)), (1, 5, 10, 50, 100, 500, 1000))
+
+
 class FillNotifierTest(unittest.TestCase):
     def setUp(self):
         import fill_notifier as F

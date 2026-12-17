@@ -418,6 +418,137 @@ def amend_order(acc_id, order_no, code, price, qty=None, mode="all", limits=None
         return _send(acc, "ssam1805", params, rec, me)
 
 
+# ---------------- 신규 주문 (매수 ssam1802 / 매도 ssam1801, 지정가·국내만) ----------------
+_new_lock = threading.Lock()
+_recent_new = {}          # nonce 또는 (계좌,종목,방향,가격,수량) -> 시각 (중복 전송 방지)
+_pin_fail = {"n": 0, "until": 0.0}
+
+
+def new_order_enabled():
+    """신규 주문은 KB_ORDER_ENABLED=1 에 더해 KB_NEW_ORDER_ENABLED=1 도 있어야 켜짐 (기본 꺼짐)"""
+    return order_enabled() and os.environ.get("KB_NEW_ORDER_ENABLED", "").strip() == "1"
+
+
+def _env_num(name, default):
+    try:
+        return float(os.environ.get(name, "").strip() or default)
+    except ValueError:
+        return float(default)
+
+
+def order_limits():
+    return {"maxAmt": int(_env_num("KB_ORDER_MAX_AMT", 3_000_000)), "dayMaxAmt": int(_env_num("KB_ORDER_DAY_MAX_AMT", 10_000_000)),
+            "maxPct": _env_num("KB_NEW_ORDER_MAX_PCT", 10), "pinRequired": bool(os.environ.get("KB_ORDER_PIN", "").strip())}
+
+
+def tick_size(price):
+    """KRX 호가단위(일반 주식). ETF·ETN 등은 다를 수 있어 서버는 검사하지 않고 화면 ± 버튼에만 씀"""
+    for lim, t in ((2000, 1), (5000, 5), (20000, 10), (50000, 50), (200000, 100), (500000, 500)):
+        if price < lim:
+            return t
+    return 1000
+
+
+def _day_total():
+    """오늘 이 앱에서 성공한 신규 주문 금액 합계 (order_log.jsonl)"""
+    today, tot = _kst_today(), 0
+    try:
+        with open(ORDER_LOG, encoding="utf-8") as f:
+            for line in f:
+                try:
+                    r = json.loads(line)
+                except Exception:
+                    continue
+                if r.get("act") == "new" and r.get("ok") and str(r.get("at", ""))[:10].replace("-", "") == today:
+                    tot += int(r.get("price", 0)) * int(r.get("qty", 0))
+    except FileNotFoundError:
+        pass
+    return tot
+
+
+def order_capacity(acc_id, code, side):
+    """읽기 전용: 매수는 현금 주문가능 금액(ssqm1802 ordr_psbl_csh, 미수·담보 제외), 매도는 매도가능 수량(ssqm1801 ordr_psbl_q)"""
+    acc = next((a for a in ACCOUNTS if a["id"] == str(acc_id)), None)
+    code = str(code or "").strip().upper()
+    if not acc or len(code) != 6 or not code.isalnum():
+        raise RuntimeError("계좌 또는 종목 정보가 잘못됐어요")
+    if side == "sell":
+        b = _call(acc, "ssqm1801", {"inq_clsf": "1", "is_no": code, "mkt_tm_ccd": "1", "nxt_key": ""})
+        return {"side": "sell", "qty": int(_n(b.get("ordr_psbl_q")))}
+    if side == "buy":
+        b = _call(acc, "ssqm1802", {"is_no": code})
+        return {"side": "buy", "cash": int(_n(b.get("ordr_psbl_csh")))}
+    raise RuntimeError("매수/매도 구분이 잘못됐어요")
+
+
+def place_order(acc_id, side, code, price, qty, nonce, ref_price=None, limits=None, trading_ok=True, pin=None, name=None):
+    """신규 지정가 주문 1건. 화면 값은 믿지 않고 여기서 전부 다시 검사.
+    ref_price: 서버가 직접 조회한 현재가, limits=(하한가, 상한가). 결과가 불확실하면(타임아웃 등) 자동 재시도하지 않음"""
+    if not new_order_enabled():
+        raise RuntimeError("신규 주문이 꺼져 있어요 (.env 에 KB_ORDER_ENABLED=1 과 KB_NEW_ORDER_ENABLED=1 이 모두 있어야 해요)")
+    acc = next((a for a in ACCOUNTS if a["id"] == str(acc_id)), None)
+    code = str(code or "").strip().upper()
+    if not acc:
+        raise RuntimeError("계좌를 골라 주세요")
+    if side not in ("buy", "sell"):
+        raise RuntimeError("매수/매도 구분이 잘못됐어요")
+    if len(code) != 6 or not code.isalnum():
+        raise RuntimeError("국내 종목(6자리 코드)만 주문할 수 있어요")
+    price, qty = _pos_int(price, "가격"), _pos_int(qty, "수량")
+    nonce = str(nonce or "").strip()
+    if not nonce:
+        raise RuntimeError("주문 식별값이 없어요")
+    if not trading_ok:
+        raise RuntimeError("지금은 주문할 수 있는 시간이 아니에요 (평일 08:00~20:00, 휴장일 제외)")
+    lim = order_limits()
+    # PIN (설정한 경우만): 5번 틀리면 5분 잠금
+    want = os.environ.get("KB_ORDER_PIN", "").strip()
+    if want:
+        now = time.time()
+        if _pin_fail["until"] > now:
+            raise RuntimeError("주문 PIN을 여러 번 틀려서 잠시 잠겼어요 (5분 뒤 다시)")
+        if str(pin or "").strip() != want:
+            _pin_fail["n"] += 1
+            if _pin_fail["n"] >= 5:
+                _pin_fail.update(n=0, until=now + 300)
+            raise RuntimeError("주문 PIN이 달라요")
+        _pin_fail["n"] = 0
+    amt = price * qty
+    if amt > lim["maxAmt"]:
+        raise RuntimeError(f"1회 주문금액 한도({lim['maxAmt']:,}원)를 넘어요 (이 주문 {amt:,}원)")
+    if _day_total() + amt > lim["dayMaxAmt"]:
+        raise RuntimeError(f"오늘 누적 주문금액 한도({lim['dayMaxAmt']:,}원)를 넘어요")
+    lo, hi = (limits or (0, 0))[:2] if limits else (0, 0)
+    if lo and hi and 0 < lo < hi and not lo <= price <= hi:
+        raise RuntimeError(f"하한가({int(lo):,}원) ~ 상한가({int(hi):,}원) 밖의 가격이에요")
+    if not ref_price or ref_price <= 0:
+        raise RuntimeError("현재가를 확인하지 못해서 주문할 수 없어요 (잠시 후 다시)")
+    if abs(price - ref_price) / ref_price * 100 > lim["maxPct"]:
+        raise RuntimeError(f"현재가({int(ref_price):,}원)에서 ±{lim['maxPct']:g}% 넘게 벗어난 가격이에요")
+    with _new_lock:
+        now = time.time()
+        for k in [k for k, t in _recent_new.items() if now - t > 30]:
+            _recent_new.pop(k, None)
+        dup = ("d", acc["id"], code, side, price, qty)
+        if nonce in _recent_new or dup in _recent_new:
+            raise RuntimeError("같은 주문이 방금 접수됐어요 (중복 전송 방지, 주문 내역을 확인하세요)")
+        cap = order_capacity(acc["id"], code, side)
+        if side == "buy" and amt > cap["cash"]:
+            raise RuntimeError(f"현금 주문가능 금액({cap['cash']:,}원)보다 커요 (미수·신용은 쓰지 않아요)")
+        if side == "sell" and qty > cap["qty"]:
+            raise RuntimeError(f"매도가능 수량({cap['qty']:,}주)보다 많아요")
+        _recent_new[nonce] = _recent_new[dup] = now   # 전송 시도 전에 기록 -> 응답이 불확실해도 재전송 안 됨
+        rec = {"act": "new", "acc": acc["name"], "code": code, "name": name or code, "side": side, "price": price, "qty": qty, "ref": ref_price}
+        params = {"ordr_uprc": str(price), "ordr_ccd": "00", "mkt_tm_clsf": "1", "is_cd": code, "ordr_q": str(qty), "sor_ordr_ccd": "S"}
+        try:
+            return _send(acc, "ssam1802" if side == "buy" else "ssam1801", params, rec, {"name": name or code})
+        except Exception as e:
+            if str(e).startswith("KB가 거절했어요"):
+                raise
+            # 연결·응답 오류: KB 에 접수됐는지 모름 -> 절대 자동 재시도 안 함
+            raise RuntimeError("주문이 접수됐는지 확인되지 않았어요. 다시 누르지 말고 주문 내역에서 확인하세요 (" + str(e) + ")")
+
+
 def get_orders(date=None, ccls="0"):
     """국내 주식 주문 체결/미체결 내역 (읽기 전용, ssqm2341). date: YYYYMMDD(기본 오늘), ccls: 0 전체 1 체결 2 미체결.
     계좌마다 조회해 합치고, 계속조회(nxt_key)는 최대 5쪽까지. 한 계좌만 실패하면 errors 에 담음"""
@@ -436,7 +567,7 @@ def get_orders(date=None, ccls="0"):
     if not orders and errors and len(errors) == len(ACCOUNTS):
         raise RuntimeError("; ".join(f"{e['name']}: {e['error']}" for e in errors))
     orders.sort(key=lambda o: (o["time"], o["no"]), reverse=True)
-    return {"date": date, "orders": orders, "errors": errors, "cancelEnabled": order_enabled(), "amendMaxPct": amend_max_pct()}
+    return {"date": date, "orders": orders, "errors": errors, "cancelEnabled": order_enabled(), "amendMaxPct": amend_max_pct(), "newEnabled": new_order_enabled(), "orderLimits": order_limits(), "accounts": [{"id": a["id"], "name": a["name"]} for a in ACCOUNTS]}
 
 
 def get_orders_raw(date=None, ccls="1", acc_id="1"):
