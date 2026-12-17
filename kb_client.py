@@ -539,7 +539,7 @@ def place_order(acc_id, side, code, price, qty, nonce, ref_price=None, limits=No
             raise RuntimeError(f"매도가능 수량({cap['qty']:,}주)보다 많아요")
         _recent_new[nonce] = _recent_new[dup] = now   # 전송 시도 전에 기록 -> 응답이 불확실해도 재전송 안 됨
         rec = {"act": "new", "acc": acc["name"], "code": code, "name": name or code, "side": side, "price": price, "qty": qty, "ref": ref_price}
-        params = {"ordr_uprc": str(price), "ordr_ccd": "00", "mkt_tm_clsf": "1", "is_cd": code, "ordr_q": str(qty), "sor_ordr_ccd": "S"}
+        params = {"ordr_uprc": str(price), "ordr_ccd": "00", "mkt_tm_clsf": "1", "is_cd": code, "ordr_q": str(qty), "sor_ordr_ccd": os.environ.get("KB_SOR_ORDR_CCD", "").strip() or "S"}
         try:
             return _send(acc, "ssam1802" if side == "buy" else "ssam1801", params, rec, {"name": name or code})
         except Exception as e:
