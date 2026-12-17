@@ -544,6 +544,7 @@ def place_order(acc_id, side, code, price, qty, nonce, ref_price=None, limits=No
             return _send(acc, "ssam1802" if side == "buy" else "ssam1801", params, rec, {"name": name or code})
         except Exception as e:
             if str(e).startswith("KB가 거절했어요"):
+                _recent_new.pop(nonce, None); _recent_new.pop(dup, None)   # KB가 분명히 거절한 주문은 접수된 게 아니므로 바로 다시 시도할 수 있게
                 raise
             # 연결·응답 오류: KB 에 접수됐는지 모름 -> 절대 자동 재시도 안 함
             raise RuntimeError("주문이 접수됐는지 확인되지 않았어요. 다시 누르지 말고 주문 내역에서 확인하세요 (" + str(e) + ")")

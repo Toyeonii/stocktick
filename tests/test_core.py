@@ -306,6 +306,8 @@ class KbNewOrderTest(unittest.TestCase):
         with self.assertRaises(RuntimeError) as cm:
             self.go()
         self.assertIn("거절", str(cm.exception))
+        self.k._call = lambda acc, api, body: ({"ordr_psbl_csh": "1000000"} if api == "ssqm1802" else {"ordr_no": "1", "o_msg": "정상"})
+        self.assertTrue(self.go()["ok"])   # 거절된 주문은 같은 내용으로 바로 재시도 가능
 
     def test_tick(self):
         t = self.k.tick_size
