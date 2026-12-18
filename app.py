@@ -249,7 +249,7 @@ def _require_pin():
 # *-debug, rate-test, net-test, kis-restart, kb-raw 같은 확인용 주소는 이 PC(localhost)에서만 열림.
 # 폰·다른 기기에서도 열어야 하면 .env에 STOCKTICK_DEBUG_API=1 (PIN을 켠 경우 PIN 로그인 후에만)
 DEBUG_API = os.environ.get("STOCKTICK_DEBUG_API", "").strip() == "1"
-_DEBUG_PATHS = {"/api/rate-test", "/api/net-test", "/api/kis-restart", "/api/kis-approval-direct-test", "/api/kb-raw", "/api/kb-orders-raw", "/api/telegram-test"}
+_DEBUG_PATHS = {"/api/rate-test", "/api/net-test", "/api/kis-restart", "/api/kis-approval-direct-test", "/api/kb-raw", "/api/kb-orders-raw", "/api/telegram-test", "/api/daily-report-test"}
 
 
 @app.before_request
@@ -1898,6 +1898,22 @@ def _alert_prices(codes):
     return {q["code"]: (q.get("name") or q["code"], q.get("price")) for q in data if q.get("price")}
 
 
+def _report_quotes(codes):
+    """일일 리포트용: {코드: {price, change}} (화면 시세와 같은 방법, change는 전일 종가 대비 금액)"""
+    with app.test_request_context("/api/quotes", query_string={"codes": ",".join(codes)}):
+        data = quotes().get_json()
+    return {q["code"]: {"price": q.get("price"), "change": q.get("change")} for q in data}
+
+
+def _is_trade_day_kst():
+    from datetime import datetime, timedelta, timezone
+    k = datetime.now(timezone(timedelta(hours=9)))
+    try:
+        return k.strftime("%Y%m%d") not in set(kis_client.get_holidays().get("days") or [])
+    except Exception:
+        return True
+
+
 @app.route("/api/fill-events")
 def fill_events():
     """체결 알림 이벤트 (화면이 주기적으로 가져가 토스트로 띄움). since 없으면 마지막 id 만"""
@@ -1910,6 +1926,23 @@ def _fill_fetch():
     d = kb_client.get_orders(None, "0")
     failed = {e["name"] for e in d.get("errors", [])}
     return {"date": d["date"], "orders": d["orders"], "okAccIds": [a["id"] for a in kb_client.ACCOUNTS if a["name"] not in failed]}
+
+
+@app.route("/api/daily-report-test")
+def daily_report_test():
+    """[확인용] 장 마감 수익률 리포트를 시간·하루 한 번 제한 없이 지금 만들어 보여 줌 (이 PC에서만). ?send=1 이면 텔레그램으로도 전송"""
+    import daily_report
+    try:
+        bal = kb_client.get_balance(force=True)
+        codes = sorted({h["code"] for a in bal.get("accounts", []) for h in a.get("holdings") or []})
+        text = daily_report.build_message(bal.get("accounts", []), _report_quotes(codes) if codes else {}, bal.get("errors"), time.strftime("%m/%d %H:%M"))
+        if text and request.args.get("send") == "1":
+            if not alert_notifier.configured():
+                return jsonify({"ok": False, "error": ".env에 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID가 없어요", "text": text}), 400
+            alert_notifier.send(text)
+        return jsonify({"ok": True, "sent": bool(text) and request.args.get("send") == "1", "text": text})
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"{type(e).__name__}: {e}"}), 502
 
 
 @app.route("/api/telegram-test")
@@ -1928,6 +1961,9 @@ if not MOCK:
     alert_notifier.start(WATCH_FILE, _alert_prices)
     if kb_client.configured():
         fill_notifier.start(_fill_fetch, alert_notifier.send if alert_notifier.configured() else None, _alert_prices, float(os.environ.get("FILL_NEAR_PCT", "3") or 0))
+    if kb_client.configured() and alert_notifier.configured() and os.environ.get("DAILY_REPORT", "1").strip() != "0":
+        import daily_report   # 장 마감(15:40) 계좌별·종목별 오늘 수익률을 텔레그램으로
+        daily_report.start(lambda: kb_client.get_balance(force=True), _report_quotes, alert_notifier.send, app_path("daily_report.json"), _is_trade_day_kst)
     backup.start(WATCH_FILE, app_path("backups"), alert_notifier.file_lock)   # 관심종목 하루 한 번 날짜별 백업 (최근 7개)
     threading.Thread(target=_auto_record_assets, daemon=True, name="asset-recorder").start()   # 전체 자산 하루 한 번 자동 기록
 

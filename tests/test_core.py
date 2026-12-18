@@ -402,3 +402,63 @@ class FillNotifierTest(unittest.TestCase):
         sent.clear()
         self.F.scan_once(lambda: {"date": "20261216", "orders": [done], "okAccIds": ["1"]}, sent.append, now=t)
         self.assertFalse(any("장 마감" in x for x in sent))   # 미체결이 없으면 요약 안 보냄
+
+
+class DailyReportTest(unittest.TestCase):
+    ACCS = [{"name": "KB 주계좌", "holdings": [{"code": "005930", "name": "삼성전자", "qty": 10}, {"code": "000660", "name": "SK하이닉스", "qty": 2}]},
+            {"name": "KB 가족계좌", "holdings": [{"code": "005930", "name": "삼성전자", "qty": 5}, {"code": "999999", "name": "없는종목", "qty": 1}]}]
+    Q = {"005930": {"price": 110000, "change": 10000}, "000660": {"price": 190000, "change": -10000}}
+
+    def test_message_per_account_and_stock(self):
+        import daily_report as D
+        m = D.build_message(self.ACCS, self.Q, stamp="12/18 15:40")
+        self.assertIn("[KB 주계좌] 오늘 +80,000원", m)       # 10*10000 + 2*(-10000)
+        self.assertIn("[KB 가족계좌] 오늘 +50,000원", m)     # 5*10000 (시세 없는 종목은 합계에서 제외)
+        self.assertIn("삼성전자 +10,000원 (+10.00%) · 10주 +100,000원", m)
+        self.assertIn("SK하이닉스 -10,000원 (-5.00%) · 2주 -20,000원", m)
+        self.assertIn("없는종목 1주  시세 없음", m)
+        self.assertLess(m.index("삼성전자"), m.index("SK하이닉스"))   # 손익 큰 순
+        self.assertIn("오늘 새로 산", m)
+
+    def test_empty_and_error_note(self):
+        import daily_report as D
+        self.assertIsNone(D.build_message([{"name": "A", "holdings": []}], {}))
+        m = D.build_message(self.ACCS[:1], self.Q, errors=[{"name": "KB 가족계좌", "error": "x"}])
+        self.assertIn("KB 가족계좌 조회 실패", m)
+
+    def test_due_window_and_once_per_day(self):
+        import calendar
+        import daily_report as D
+        def ts(h, mi, d=18):   # 2026-12-18은 금요일 (KST)
+            return calendar.timegm((2026, 12, d, h, mi, 0)) - 9 * 3600
+        self.assertFalse(D.due(ts(15, 39), {}))
+        self.assertTrue(D.due(ts(15, 40), {}))
+        self.assertFalse(D.due(ts(20, 10), {}))
+        self.assertFalse(D.due(ts(16, 0), {"date": "20261218"}))   # 오늘 이미 보냄
+        self.assertFalse(D.due(ts(16, 0, d=19), {}))               # 토요일
+        self.assertFalse(D.due(ts(16, 0), {}, trade_day=False))    # 휴장일
+
+    def test_run_once_sends_and_remembers(self):
+        import calendar
+        import daily_report as D
+        now = calendar.timegm((2026, 12, 18, 15, 41, 0)) - 9 * 3600
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "r.json")
+            sent = []
+            bal = {"accounts": self.ACCS, "errors": []}
+            self.assertTrue(D.run_once(lambda: bal, lambda codes: self.Q, sent.append, path, now=now))
+            self.assertEqual(len(sent), 1)
+            self.assertFalse(D.run_once(lambda: bal, lambda codes: self.Q, sent.append, path, now=now + 60))   # 같은 날 두 번째는 안 보냄
+            self.assertEqual(len(sent), 1)
+
+    def test_send_failure_does_not_mark_sent(self):
+        import calendar
+        import daily_report as D
+        now = calendar.timegm((2026, 12, 18, 15, 41, 0)) - 9 * 3600
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "r.json")
+            def boom(_):
+                raise OSError("net")
+            with self.assertRaises(OSError):
+                D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, boom, path, now=now)
+            self.assertTrue(D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, lambda t: None, path, now=now + 300))
