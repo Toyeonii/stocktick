@@ -52,19 +52,29 @@ def analyze(accounts, quotes):
     return out
 
 
+def _mark(v):
+    """손익 부호 표시 (오르면 빨강 삼각, 내리면 파랑 삼각 — 한국 증권앱 색과 같은 뜻)"""
+    return "🔺" if v > 0 else "🔻" if v < 0 else "➖"
+
+
+def _pl(pnl, rate):
+    return f"{_mark(pnl)} {_sgn(pnl)}원 ({_sgn(rate, '%', 2)})"
+
+
 def build_message(accounts, quotes, errors=None, stamp=""):
-    """텔레그램 짧은 요약: 계좌별 오늘 손익 + 최고·최저 종목 (종목별 상세는 첨부 PDF). 보유가 없으면 None"""
+    """텔레그램 짧은 요약(폰 한 화면): 전체·계좌별 오늘 손익 + 최고·최저 종목 (종목별 상세는 첨부 PDF).
+    이름 줄 + 손익 줄 두 줄씩(폰 텔레그램은 한 줄이 약 20자라 이어 쓰면 꺾임). 보유가 없으면 None"""
     an = analyze(accounts, quotes)
     if not an:
         return None
-    lines = [f"장 마감 수익률 · {stamp}" if stamp else "장 마감 수익률", ""]
+    lines = [f"📊 장 마감 {stamp}".rstrip(), ""]
     if len(an) > 1:
         pnl, base = sum(a["day_pnl"] for a in an), sum(a["base"] for a in an)
-        lines += [f"전체: {_sgn(pnl)}원 ({_sgn(pnl / base * 100 if base > 0 else 0.0, '%', 2)})", ""]
-    for a in an:   # 계좌마다: 오늘 손익 줄 + 총수익률 줄 (한 줄에 이어 쓰면 폰에서 줄이 꺾여 지저분함)
-        lines.append(f"{a['name']}: {_sgn(a['day_pnl'])}원 ({_sgn(a['day_rate'], '%', 2)})")
+        lines += ["전체", _pl(pnl, pnl / base * 100 if base > 0 else 0.0), ""]
+    for a in an:
+        lines += [a["name"], _pl(a["day_pnl"], a["day_rate"])]
         if a.get("cost") and a.get("rate") is not None:
-            lines.append(f"  총수익률 {_sgn(a['rate'], '%', 1)}")
+            lines.append(f"   총수익률 {_sgn(a['rate'], '%', 1)}")
         lines.append("")
     byc = {}   # 같은 종목은 계좌를 합쳐서 최고·최저를 고름
     for a in an:
@@ -74,13 +84,14 @@ def build_message(accounts, quotes, errors=None, stamp=""):
                 c["day"] += r["day"]
     if byc:
         best, worst = max(byc.values(), key=lambda c: c["day"]), min(byc.values(), key=lambda c: c["day"])
-        lines += [f"▲ 최고 {best['name']}", f"   {_sgn(best['day'])}원 ({_sgn(best['rate'], '%', 2)})"]
+        lines += [f"최고 {best['name']}", _pl(best["day"], best["rate"])]
         if worst is not best:
-            lines += [f"▼ 최저 {worst['name']}", f"   {_sgn(worst['day'])}원 ({_sgn(worst['rate'], '%', 2)})"]
+            lines += [f"최저 {worst['name']}", _pl(worst["day"], worst["rate"])]
         lines.append("")
-    lines.append("종목별 상세는 첨부 PDF를 확인하세요.")
-    tail = "\n".join(f"※ {e['name']} 조회 실패" for e in (errors or []))
-    return "\n".join(lines) + ("\n" + tail if tail else "") + "\n\n※ 전일 종가 대비 기준\n※ 오늘 새로 산 종목은 실제 손익과 다를 수 있어요."
+    lines.append("상세는 첨부 PDF 참고")
+    lines += [f"※ {e['name']} 조회 실패" for e in (errors or [])]
+    lines += ["※ 전일 종가 대비", "※ 오늘 산 종목은 실제와 다를 수 있음"]
+    return "\n".join(lines)
 
 
 def _read_state(path):
