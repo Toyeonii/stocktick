@@ -414,8 +414,8 @@ class DailyReportTest(unittest.TestCase):
         m = D.build_message(self.ACCS, self.Q, stamp="12/18 15:40")
         self.assertIn("[KB 주계좌] 오늘 +80,000원", m)       # 10*10000 + 2*(-10000)
         self.assertIn("[KB 가족계좌] 오늘 +50,000원", m)     # 5*10000 (시세 없는 종목은 합계에서 제외)
-        self.assertIn("삼성전자 +10,000원 (+10.00%) · 10주 +100,000원", m)
-        self.assertIn("SK하이닉스 -10,000원 (-5.00%) · 2주 -20,000원", m)
+        self.assertIn("삼성전자 +100,000원\n   +10.00% · 10주", m)
+        self.assertIn("SK하이닉스 -20,000원\n   -5.00% · 2주", m)
         self.assertIn("10주 +100,000원 · 총 +10.0%", m)       # 총수익률(KB 값), 평단 없는 종목은 생략
         self.assertNotIn("2주 -20,000원 · 총", m)
         self.assertIn("[KB 주계좌] 오늘 +80,000원 (+", m)

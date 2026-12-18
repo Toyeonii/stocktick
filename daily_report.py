@@ -41,7 +41,8 @@ def build_message(accounts, quotes, errors=None, stamp=""):
             base += b
             rate = chg / (price - chg) * 100 if price - chg else 0.0
             tot = f" · 총 {_sgn(h['rate'], '%', 1)}" if h.get("avg") and h.get("rate") is not None else ""   # 매입 대비 총수익률(KB 값)
-            rows.append((d, f"· {h['name']} {_sgn(chg)}원 ({_sgn(rate, '%', 2)}) · {h['qty']}주 {_sgn(d)}원{tot}"))
+            # 폰 텔레그램은 한 줄에 약 20자라 종목당 두 줄(좁게): 이름+손익금 / 등락률·수량·총수익률
+            rows.append((d, f"· {h['name']} {_sgn(d)}원\n   {_sgn(rate, '%', 2)} · {h['qty']}주{tot}"))
         if not rows:
             continue
         rows.sort(key=lambda r: (r[0] is None, -(r[0] or 0)))   # 손익 큰 순, 시세 없는 종목은 맨 아래
