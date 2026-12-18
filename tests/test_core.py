@@ -412,9 +412,9 @@ class DailyReportTest(unittest.TestCase):
     def test_message_short_summary(self):
         import daily_report as D
         m = D.build_message(self.ACCS, self.Q, stamp="12/18 15:40")
-        self.assertIn("● 전체: +130,000원", m)               # 80,000 + 50,000
-        self.assertIn("● KB 주계좌: +80,000원", m)           # 10*10000 + 2*(-10000)
-        self.assertIn("● KB 가족계좌: +50,000원", m)         # 5*10000 (시세 없는 종목은 합계에서 제외)
+        self.assertIn("· 전체: +130,000원", m)               # 80,000 + 50,000
+        self.assertIn("· KB 주계좌: +80,000원", m)           # 10*10000 + 2*(-10000)
+        self.assertIn("· KB 가족계좌: +50,000원", m)         # 5*10000 (시세 없는 종목은 합계에서 제외)
         self.assertIn("· 총 +7.5%", m)
         self.assertIn("▲ 최고 삼성전자 +150,000원", m)       # 두 계좌 합침
         self.assertIn("▼ 최저 SK하이닉스 -20,000원", m)

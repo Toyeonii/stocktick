@@ -60,10 +60,10 @@ def build_message(accounts, quotes, errors=None, stamp=""):
     lines = [f"장 마감 수익률{(' · ' + stamp) if stamp else ''} (전일 종가 대비)", ""]
     if len(an) > 1:
         pnl, base = sum(a["day_pnl"] for a in an), sum(a["base"] for a in an)
-        lines.append(f"● 전체: {_sgn(pnl)}원 ({_sgn(pnl / base * 100 if base > 0 else 0.0, '%', 2)})")
+        lines.append(f"· 전체: {_sgn(pnl)}원 ({_sgn(pnl / base * 100 if base > 0 else 0.0, '%', 2)})")
     for a in an:
         tot = f" · 총 {_sgn(a['rate'], '%', 1)}" if a.get("cost") and a.get("rate") is not None else ""
-        lines.append(f"● {a['name']}: {_sgn(a['day_pnl'])}원 ({_sgn(a['day_rate'], '%', 2)}){tot}")
+        lines.append(f"· {a['name']}: {_sgn(a['day_pnl'])}원 ({_sgn(a['day_rate'], '%', 2)}){tot}")
     byc = {}   # 같은 종목은 계좌를 합쳐서 최고·최저를 고름
     for a in an:
         for r in a["rows"]:
