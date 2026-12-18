@@ -409,15 +409,32 @@ def render(path, data):
 
     # ── 코인 ──
     if coin and coin.get("holdings"):
-        d.page("코인 (업비트)", f"평가금액 {_won(coin['total'])}원 · 원화 {_won(coin.get('cash') or 0)}원 · 평가손익 {_sgn(coin.get('pnl') or 0)}원 ({_sgn(coin.get('rate') or 0, '%', 2)})")
-        cols = [("코인", 44, "L"), ("수량", 34, "R"), ("매수평균가", 30, "R"), ("현재가", 30, "R"), ("24h 등락", 22, "R"), ("평가금액", 32, "R"), ("평가손익", 30, "R"), ("수익률", 22, "R")]
+        hs = coin["holdings"]
+        cv = sum(h["val"] for h in hs) or 1
+        d24 = [h["val"] - h["val"] / (1 + (h.get("day_rate") or 0) / 100) for h in hs]   # 24h 손익 = 평가금액 − 24시간 전 평가금액
+        d.page("코인 (업비트)", f"평가금액 {_won(coin['total'])}원 · 원화 {_won(coin.get('cash') or 0)}원 · 평가손익 {_sgn(coin.get('pnl') or 0)}원 ({_sgn(coin.get('rate') or 0, '%', 2)}) · 24h {_sgn(sum(d24))}원")
+        cols = [("코인", 42, "L"), ("수량", 30, "R"), ("매수평균가", 28, "R"), ("현재가", 28, "R"), ("24h 등락", 20, "R"), ("24h 손익", 26, "R"),
+                ("평가금액", 30, "R"), ("평가손익", 28, "R"), ("수익률", 20, "R"), ("비중", 14, "R")]
         rows = []
-        for h in coin["holdings"]:
+        for h, dp in zip(hs, d24):
             rows.append([(f"{h['name']} ({h['sym']})", None, True), f"{h['qty']:,.8g}", _price(h["avg"]) if h["avg"] else "-", _price(h["price"]),
-                         (_sgn(h.get("day_rate") or 0, "%", 2), _col(h.get("day_rate") or 0)), _won(h["val"]),
-                         (_sgn(h["pnl"]), _col(h["pnl"])) if h["avg"] else "-", (_sgn(h["rate"], "%", 1), _col(h["rate"])) if h["avg"] else "-"])
+                         (_sgn(h.get("day_rate") or 0, "%", 2), _col(h.get("day_rate") or 0)), (_sgn(dp), _col(dp), True), _won(h["val"]),
+                         (_sgn(h["pnl"]), _col(h["pnl"])) if h["avg"] else "-", (_sgn(h["rate"], "%", 1), _col(h["rate"])) if h["avg"] else "-",
+                         f"{h['val'] / cv * 100:.1f}%"])
         d.table(cols, rows, row_h=6.6)
-        d.note("24h 등락은 업비트 기준(전일 종가 대비가 아님).")
+        d.note("24h 등락·24h 손익은 업비트 24시간 기준(전일 종가 대비가 아님). 비중은 코인 평가금액 합계 기준.")
+        n = len(hs)
+        if p.get_y() + 12 + n * 6.5 > d.bottom:
+            d.page("코인 (업비트) · 그래프")
+        y0 = p.get_y() + 3
+        d.font(10.5, True, ACCENT)
+        p.set_xy(12, y0)
+        p.cell(130, 6, "코인별 24h 손익 (원)")
+        p.set_xy(152, y0)
+        p.cell(130, 6, "코인 비중 (평가금액 기준)")
+        y = y0 + 8
+        d.hbars(12, y, 134, [(h["name"], dp, _col(dp)) for h, dp in zip(hs, d24)], zero_center=True, fmt=lambda v: _sgn(v))
+        d.hbars(152, y, 133, [(h["name"], h["val"] / cv * 100, (52, 73, 94)) for h in sorted(hs, key=lambda h: -h["val"])], fmt=lambda v: f"{v:.1f}%")
 
     # ── 오늘 주문·체결 ──
     orders = [o for o in (data.get("orders") or []) if o.get("code") and not o.get("reject")]
