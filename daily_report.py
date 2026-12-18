@@ -1,7 +1,7 @@
 """장 마감 일일 수익률 텔레그램 리포트: 평일 15:40 이후 하루 한 번, 계좌별·종목별 '오늘 손익(전일 종가 대비)'을 텔레그램으로 보냄.
 
 - 보유 종목·수량은 KB 잔고(계좌별), 현재가·전일대비는 화면과 같은 시세(/api/quotes 방법). 국내 종목만(해외·코인 제외)
-- 종목 손익 = 수량 × 전일대비, 수익률 = 손익 / (수량 × 전일 종가). 오늘 새로 산 종목은 실제 오늘 손익과 다를 수 있음(화면 합계 막대와 같은 계산)
+- '총'은 KB가 준 매입 대비 평가수익률(KB 앱과 같은 값). 종목 손익 = 수량 × 전일대비, 수익률 = 손익 / (수량 × 전일 종가). 오늘 새로 산 종목은 실제 오늘 손익과 다를 수 있음(화면 합계 막대와 같은 계산)
 - 보낸 날짜는 파일에 기억해서 서버를 다시 켜도 중복으로 안 보냄. 보내기 실패하면 5분 뒤 다시 시도
 - .env의 DAILY_REPORT=0 이면 끔. 텔레그램 설정이 없으면 아무것도 안 함
 """
@@ -40,12 +40,14 @@ def build_message(accounts, quotes, errors=None, stamp=""):
             pnl += d
             base += b
             rate = chg / (price - chg) * 100 if price - chg else 0.0
-            rows.append((d, f"· {h['name']} {_sgn(chg)}원 ({_sgn(rate, '%', 2)}) · {h['qty']}주 {_sgn(d)}원"))
+            tot = f" · 총 {_sgn(h['rate'], '%', 1)}" if h.get("avg") and h.get("rate") is not None else ""   # 매입 대비 총수익률(KB 값)
+            rows.append((d, f"· {h['name']} {_sgn(chg)}원 ({_sgn(rate, '%', 2)}) · {h['qty']}주 {_sgn(d)}원{tot}"))
         if not rows:
             continue
         rows.sort(key=lambda r: (r[0] is None, -(r[0] or 0)))   # 손익 큰 순, 시세 없는 종목은 맨 아래
         rate = pnl / base * 100 if base > 0 else 0.0
-        blocks.append(f"[{acc['name']}] 오늘 {_sgn(pnl)}원 ({_sgn(rate, '%', 2)})\n" + "\n".join(r[1] for r in rows))
+        atot = f" · 총 {_sgn(acc['rate'], '%', 1)}" if acc.get("cost") and acc.get("rate") is not None else ""
+        blocks.append(f"[{acc['name']}] 오늘 {_sgn(pnl)}원 ({_sgn(rate, '%', 2)}){atot}\n" + "\n".join(r[1] for r in rows))
     if not blocks:
         return None
     tail = "\n".join(f"※ {e['name']} 조회 실패" for e in (errors or []))

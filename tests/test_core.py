@@ -405,7 +405,7 @@ class FillNotifierTest(unittest.TestCase):
 
 
 class DailyReportTest(unittest.TestCase):
-    ACCS = [{"name": "KB 주계좌", "holdings": [{"code": "005930", "name": "삼성전자", "qty": 10}, {"code": "000660", "name": "SK하이닉스", "qty": 2}]},
+    ACCS = [{"name": "KB 주계좌", "holdings": [{"code": "005930", "name": "삼성전자", "qty": 10, "avg": 100000.0, "rate": 10.0}, {"code": "000660", "name": "SK하이닉스", "qty": 2}], "cost": 1000000.0, "rate": 7.5},
             {"name": "KB 가족계좌", "holdings": [{"code": "005930", "name": "삼성전자", "qty": 5}, {"code": "999999", "name": "없는종목", "qty": 1}]}]
     Q = {"005930": {"price": 110000, "change": 10000}, "000660": {"price": 190000, "change": -10000}}
 
@@ -416,6 +416,10 @@ class DailyReportTest(unittest.TestCase):
         self.assertIn("[KB 가족계좌] 오늘 +50,000원", m)     # 5*10000 (시세 없는 종목은 합계에서 제외)
         self.assertIn("삼성전자 +10,000원 (+10.00%) · 10주 +100,000원", m)
         self.assertIn("SK하이닉스 -10,000원 (-5.00%) · 2주 -20,000원", m)
+        self.assertIn("10주 +100,000원 · 총 +10.0%", m)       # 총수익률(KB 값), 평단 없는 종목은 생략
+        self.assertNotIn("2주 -20,000원 · 총", m)
+        self.assertIn("[KB 주계좌] 오늘 +80,000원 (+", m)
+        self.assertIn("· 총 +7.5%", m)
         self.assertIn("없는종목 1주  시세 없음", m)
         self.assertLess(m.index("삼성전자"), m.index("SK하이닉스"))   # 손익 큰 순
         self.assertIn("오늘 새로 산", m)
