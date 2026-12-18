@@ -423,18 +423,29 @@ def render(path, data):
                          f"{h['val'] / cv * 100:.1f}%"])
         d.table(cols, rows, row_h=6.6)
         d.note("24h 등락·24h 손익은 업비트 24시간 기준(전일 종가 대비가 아님). 비중은 코인 평가금액 합계 기준.")
-        n = len(hs)
-        if p.get_y() + 12 + n * 6.5 > d.bottom:
+        # 그래프: 표 아래 남은 자리에 맞춰 줄 높이를 줄이고(최소 4.8mm), 그래도 모자라면 큰 것 위주로 보이고 나머지는 '기타 N개'로 합침. 자리가 너무 없으면 새 쪽
+        if p.get_y() + 12 + 4 * 4.8 > d.bottom:
             d.page("코인 (업비트) · 그래프")
         y0 = p.get_y() + 3
+        avail = d.bottom - (y0 + 8)
+        n_fit = max(3, int(avail // 4.8))
+        rh = min(6.5, avail / min(len(hs), n_fit)) if hs else 6.5
+
+        def fold(items, key):   # items: [(이름, 값)] → n_fit줄 안으로 (큰 순, 나머지는 기타)
+            items = sorted(items, key=key)
+            if len(items) <= n_fit:
+                return items
+            rest = items[n_fit - 1:]
+            return items[:n_fit - 1] + [(f"기타 {len(rest)}개", sum(v for _, v in rest))]
+
         d.font(10.5, True, ACCENT)
         p.set_xy(12, y0)
         p.cell(130, 6, "코인별 24h 손익 (원)")
         p.set_xy(152, y0)
         p.cell(130, 6, "코인 비중 (평가금액 기준)")
         y = y0 + 8
-        d.hbars(12, y, 134, [(h["name"], dp, _col(dp)) for h, dp in zip(hs, d24)], zero_center=True, fmt=lambda v: _sgn(v))
-        d.hbars(152, y, 133, [(h["name"], h["val"] / cv * 100, (52, 73, 94)) for h in sorted(hs, key=lambda h: -h["val"])], fmt=lambda v: f"{v:.1f}%")
+        d.hbars(12, y, 134, [(n, v, _col(v)) for n, v in fold([(h["name"], dp) for h, dp in zip(hs, d24)], lambda t: -abs(t[1]))], row_h=rh, zero_center=True, fmt=lambda v: _sgn(v))
+        d.hbars(152, y, 133, [(n, v, (52, 73, 94)) for n, v in fold([(h["name"], h["val"] / cv * 100) for h in hs], lambda t: -t[1])], row_h=rh, fmt=lambda v: f"{v:.1f}%")
 
     # ── 오늘 주문·체결 ──
     orders = [o for o in (data.get("orders") or []) if o.get("code") and not o.get("reject")]
