@@ -123,13 +123,7 @@ def run_once(fetch_balance, quote_fn, send_fn, state_path, now=None, trade_day=T
         try:
             path = pdf_fn(bal, quotes, time.strftime("%m/%d %H:%M", k))
             if path:
-                try:
-                    doc_fn(path, "장 마감 수익률 상세")
-                finally:
-                    try:
-                        os.remove(path)
-                    except OSError:
-                        pass
+                doc_fn(path, "장 마감 수익률 상세")   # 파일은 서버에 남김(reports 폴더, 오래된 것은 app.py가 정리)
         except Exception as e:
             print(f"[일일리포트] PDF 전송 실패(요약은 보냄): {type(e).__name__}: {e}", flush=True)
     return True

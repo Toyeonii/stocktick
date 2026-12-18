@@ -460,7 +460,7 @@ class DailyReportTest(unittest.TestCase):
             self.assertTrue(D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, sent.append, os.path.join(d, "r.json"), now=now, pdf_fn=boom, doc_fn=lambda p, c: None))
             self.assertEqual(len(sent), 1)   # 요약은 나감, 오늘 몫도 기록됨
 
-    def test_pdf_sent_after_summary_and_removed(self):
+    def test_pdf_sent_after_summary_and_kept(self):
         import calendar
         import daily_report as D
         now = calendar.timegm((2026, 12, 18, 15, 41, 0)) - 9 * 3600
@@ -472,7 +472,7 @@ class DailyReportTest(unittest.TestCase):
             D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, lambda t: order.append("text"), os.path.join(d, "r.json"), now=now,
                        pdf_fn=lambda bal, q, stamp: pdf, doc_fn=lambda p, c: order.append("doc"))
             self.assertEqual(order, ["text", "doc"])
-            self.assertFalse(os.path.exists(pdf))   # 보낸 뒤 임시 파일 삭제
+            self.assertTrue(os.path.exists(pdf))    # 보낸 뒤에도 서버에 남김
 
     def test_empty_and_error_note(self):
         import daily_report as D

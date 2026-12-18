@@ -1928,10 +1928,12 @@ def _fill_fetch():
     return {"date": d["date"], "orders": d["orders"], "okAccIds": [a["id"] for a in kb_client.ACCOUNTS if a["name"] not in failed]}
 
 
+REPORT_KEEP = int(os.environ.get("REPORT_KEEP", "90") or 90)   # 서버에 보관할 일일 리포트 PDF 개수
+
+
 def _report_pdf(bal, quotes, stamp, path=None):
     """일일 리포트 PDF를 만들어 파일 경로를 돌려줌 (글꼴·라이브러리가 없으면 예외 -> 호출한 쪽이 요약만 보냄).
     부가 정보(코인·자산 추이·52주·주문·휴장 메모)는 하나가 실패해도 그 부분만 빠짐"""
-    import tempfile
     import daily_report
     import report_pdf
     accounts = daily_report.analyze(bal.get("accounts", []), quotes)
@@ -1964,9 +1966,18 @@ def _report_pdf(bal, quotes, stamp, path=None):
     if upcoming:
         notes.append("다음 평일 휴장일: " + ", ".join(f"{d[4:6]}/{d[6:]}" for d in upcoming[:3]))
     if not path:
-        path = os.path.join(tempfile.gettempdir(), f"StockTick-수익률리포트-{now.strftime('%Y%m%d')}.pdf")
-    return report_pdf.render(path, {"stamp": stamp, "accounts": accounts, "coin": coin, "history": history, "w52": w52,
+        folder = app_path("reports")   # 날짜별로 서버에 보관 (같은 날 다시 만들면 덮어씀)
+        os.makedirs(folder, exist_ok=True)
+        path = os.path.join(folder, f"StockTick-수익률리포트-{now.strftime('%Y%m%d')}.pdf")
+    out = report_pdf.render(path, {"stamp": stamp, "accounts": accounts, "coin": coin, "history": history, "w52": w52,
                                     "orders": orders, "notes": notes, "errors": bal.get("errors") or []})
+    old = sorted(f for f in os.listdir(os.path.dirname(out)) if f.startswith("StockTick-수익률리포트-") and f.endswith(".pdf"))[:-REPORT_KEEP]
+    for f in old:   # 최근 REPORT_KEEP개만 보관
+        try:
+            os.remove(os.path.join(os.path.dirname(out), f))
+        except OSError:
+            pass
+    return out
 
 
 @app.route("/api/daily-report-test")
@@ -1993,11 +2004,6 @@ def daily_report_test():
                     alert_notifier.send_document(path, "장 마감 수익률 상세")
                 except Exception as e:
                     pdf_err = f"{type(e).__name__}: {e}"
-        if path:
-            try:
-                os.remove(path)
-            except OSError:
-                pass
         return jsonify({"ok": True, "sent": send, "text": text, "pdfError": pdf_err})
     except Exception as e:
         return jsonify({"ok": False, "error": f"{type(e).__name__}: {e}"}), 502
