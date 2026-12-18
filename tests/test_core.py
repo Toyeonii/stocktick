@@ -409,20 +409,70 @@ class DailyReportTest(unittest.TestCase):
             {"name": "KB 가족계좌", "holdings": [{"code": "005930", "name": "삼성전자", "qty": 5}, {"code": "999999", "name": "없는종목", "qty": 1}]}]
     Q = {"005930": {"price": 110000, "change": 10000}, "000660": {"price": 190000, "change": -10000}}
 
-    def test_message_per_account_and_stock(self):
+    def test_message_short_summary(self):
         import daily_report as D
         m = D.build_message(self.ACCS, self.Q, stamp="12/18 15:40")
-        self.assertIn("[KB 주계좌] 오늘 +80,000원", m)       # 10*10000 + 2*(-10000)
-        self.assertIn("[KB 가족계좌] 오늘 +50,000원", m)     # 5*10000 (시세 없는 종목은 합계에서 제외)
-        self.assertIn("삼성전자 +100,000원\n   +10.00% · 10주", m)
-        self.assertIn("SK하이닉스 -20,000원\n   -5.00% · 2주", m)
-        self.assertIn("10주 · 총 +10.0%", m)       # 총수익률(KB 값), 평단 없는 종목은 생략
-        self.assertNotIn("2주 -20,000원 · 총", m)
-        self.assertIn("[KB 주계좌] 오늘 +80,000원 (+", m)
+        self.assertIn("● 전체: +130,000원", m)               # 80,000 + 50,000
+        self.assertIn("● KB 주계좌: +80,000원", m)           # 10*10000 + 2*(-10000)
+        self.assertIn("● KB 가족계좌: +50,000원", m)         # 5*10000 (시세 없는 종목은 합계에서 제외)
         self.assertIn("· 총 +7.5%", m)
-        self.assertIn("없는종목 1주  시세 없음", m)
-        self.assertLess(m.index("삼성전자"), m.index("SK하이닉스"))   # 손익 큰 순
+        self.assertIn("▲ 최고 삼성전자 +150,000원", m)       # 두 계좌 합침
+        self.assertIn("▼ 최저 SK하이닉스 -20,000원", m)
+        self.assertIn("첨부 PDF", m)
+        self.assertNotIn("10주", m)                           # 종목별 상세는 PDF로
         self.assertIn("오늘 새로 산", m)
+
+    def test_analyze_rows(self):
+        import daily_report as D
+        an = D.analyze(self.ACCS, self.Q)
+        a = an[0]
+        self.assertEqual([r["code"] for r in a["rows"]], ["005930", "000660"])   # 손익 큰 순
+        r = a["rows"][0]
+        self.assertEqual((r["day"], r["chg"], round(r["rate"], 2), r["total_rate"]), (100000, 10000, 10.0, 10.0))
+        self.assertIsNone(a["rows"][1]["total_rate"])                                # 평단 없으면 총수익률 없음
+        self.assertIsNone(an[1]["rows"][-1]["day"])                                  # 시세 없는 종목은 맨 아래
+        self.assertEqual(a["day_pnl"], 80000)
+
+    def test_pdf_renders(self):
+        import daily_report as D
+        import report_pdf
+        try:
+            report_pdf.find_font()
+            import fpdf  # noqa: F401
+        except (RuntimeError, ImportError):
+            self.skipTest("글꼴 또는 fpdf2 없음")
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "r.pdf")
+            data = {"stamp": "12/18 15:40", "accounts": D.analyze(self.ACCS, self.Q), "coin": None, "history": [], "w52": {"005930": {"high": 120000, "low": 60000}},
+                    "orders": [], "notes": ["메모"], "errors": []}
+            report_pdf.render(path, data)
+            with open(path, "rb") as f:
+                self.assertEqual(f.read(5), b"%PDF-")
+
+    def test_pdf_failure_still_sends_summary(self):
+        import calendar
+        import daily_report as D
+        now = calendar.timegm((2026, 12, 18, 15, 41, 0)) - 9 * 3600
+        with tempfile.TemporaryDirectory() as d:
+            sent = []
+            def boom(*a):
+                raise RuntimeError("글꼴 없음")
+            self.assertTrue(D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, sent.append, os.path.join(d, "r.json"), now=now, pdf_fn=boom, doc_fn=lambda p, c: None))
+            self.assertEqual(len(sent), 1)   # 요약은 나감, 오늘 몫도 기록됨
+
+    def test_pdf_sent_after_summary_and_removed(self):
+        import calendar
+        import daily_report as D
+        now = calendar.timegm((2026, 12, 18, 15, 41, 0)) - 9 * 3600
+        with tempfile.TemporaryDirectory() as d:
+            pdf = os.path.join(d, "x.pdf")
+            with open(pdf, "wb") as f:
+                f.write(b"%PDF-")
+            order = []
+            D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, lambda t: order.append("text"), os.path.join(d, "r.json"), now=now,
+                       pdf_fn=lambda bal, q, stamp: pdf, doc_fn=lambda p, c: order.append("doc"))
+            self.assertEqual(order, ["text", "doc"])
+            self.assertFalse(os.path.exists(pdf))   # 보낸 뒤 임시 파일 삭제
 
     def test_empty_and_error_note(self):
         import daily_report as D

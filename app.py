@@ -1928,6 +1928,47 @@ def _fill_fetch():
     return {"date": d["date"], "orders": d["orders"], "okAccIds": [a["id"] for a in kb_client.ACCOUNTS if a["name"] not in failed]}
 
 
+def _report_pdf(bal, quotes, stamp, path=None):
+    """일일 리포트 PDF를 만들어 파일 경로를 돌려줌 (글꼴·라이브러리가 없으면 예외 -> 호출한 쪽이 요약만 보냄).
+    부가 정보(코인·자산 추이·52주·주문·휴장 메모)는 하나가 실패해도 그 부분만 빠짐"""
+    import tempfile
+    import daily_report
+    import report_pdf
+    accounts = daily_report.analyze(bal.get("accounts", []), quotes)
+
+    def safe(what, fn, default=None):
+        try:
+            return fn()
+        except Exception as e:
+            print(f"[일일리포트] {what} 조회 실패(PDF에서 빠짐): {type(e).__name__}: {e}", flush=True)
+            return default
+
+    coin = safe("코인", lambda: upbit_client.get_balance(force=True)) if upbit_client.configured() else None
+    history = [{"date": d, **v} for d, v in sorted(_read_assets().items())]
+    w52 = {}
+    for code in sorted({r["code"] for a in accounts for r in a["rows"]}):
+        info = safe(f"52주({code})", lambda: kis_client.get_stock_info(code))
+        if info:
+            w52[code] = {"high": info.get("w52_high"), "low": info.get("w52_low")}
+    orders = (safe("주문 내역", lambda: kb_client.get_orders(None, "0")) or {}).get("orders", [])
+    notes = []
+    days = set((safe("휴장일", kis_client.get_holidays) or {}).get("days") or [])
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone(timedelta(hours=9)))
+    nxt = now + timedelta(days=1)
+    if nxt.weekday() >= 5 or nxt.strftime("%Y%m%d") in days:
+        notes.append(f"내일({nxt.strftime('%m/%d')})은 휴장일이에요.")
+    else:
+        notes.append(f"내일({nxt.strftime('%m/%d')})은 정상 개장일이에요.")
+    upcoming = sorted(d for d in days if now.strftime("%Y%m%d") < d <= (now + timedelta(days=45)).strftime("%Y%m%d"))
+    if upcoming:
+        notes.append("다음 평일 휴장일: " + ", ".join(f"{d[4:6]}/{d[6:]}" for d in upcoming[:3]))
+    if not path:
+        path = os.path.join(tempfile.gettempdir(), f"StockTick-수익률리포트-{now.strftime('%Y%m%d')}.pdf")
+    return report_pdf.render(path, {"stamp": stamp, "accounts": accounts, "coin": coin, "history": history, "w52": w52,
+                                    "orders": orders, "notes": notes, "errors": bal.get("errors") or []})
+
+
 @app.route("/api/daily-report-test")
 def daily_report_test():
     """[확인용] 장 마감 수익률 리포트를 시간·하루 한 번 제한 없이 지금 만들어 보여 줌 (이 PC에서만). ?send=1 이면 텔레그램으로도 전송"""
@@ -1936,11 +1977,28 @@ def daily_report_test():
         bal = kb_client.get_balance(force=True)
         codes = sorted({h["code"] for a in bal.get("accounts", []) for h in a.get("holdings") or []})
         text = daily_report.build_message(bal.get("accounts", []), _report_quotes(codes) if codes else {}, bal.get("errors"), time.strftime("%m/%d %H:%M"))
-        if text and request.args.get("send") == "1":
-            if not alert_notifier.configured():
-                return jsonify({"ok": False, "error": ".env에 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID가 없어요", "text": text}), 400
+        send = bool(text) and request.args.get("send") == "1"
+        if send and not alert_notifier.configured():
+            return jsonify({"ok": False, "error": ".env에 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID가 없어요", "text": text}), 400
+        pdf_err, path = None, None
+        if text and request.args.get("pdf", "1") != "0":   # 상세 PDF도 만들어 봄 (?send=1이면 요약 다음에 같이 전송, ?pdf=0이면 건너뜀)
+            try:
+                path = _report_pdf(bal, _report_quotes(codes) if codes else {}, time.strftime("%m/%d %H:%M"))
+            except Exception as e:
+                pdf_err = f"{type(e).__name__}: {e}"
+        if send:
             alert_notifier.send(text)
-        return jsonify({"ok": True, "sent": bool(text) and request.args.get("send") == "1", "text": text})
+            if path:
+                try:
+                    alert_notifier.send_document(path, "장 마감 수익률 상세")
+                except Exception as e:
+                    pdf_err = f"{type(e).__name__}: {e}"
+        if path:
+            try:
+                os.remove(path)
+            except OSError:
+                pass
+        return jsonify({"ok": True, "sent": send, "text": text, "pdfError": pdf_err})
     except Exception as e:
         return jsonify({"ok": False, "error": f"{type(e).__name__}: {e}"}), 502
 
@@ -1963,7 +2021,8 @@ if not MOCK:
         fill_notifier.start(_fill_fetch, alert_notifier.send if alert_notifier.configured() else None, _alert_prices, float(os.environ.get("FILL_NEAR_PCT", "3") or 0))
     if kb_client.configured() and alert_notifier.configured() and os.environ.get("DAILY_REPORT", "1").strip() != "0":
         import daily_report   # 장 마감(15:40) 계좌별·종목별 오늘 수익률을 텔레그램으로
-        daily_report.start(lambda: kb_client.get_balance(force=True), _report_quotes, alert_notifier.send, app_path("daily_report.json"), _is_trade_day_kst)
+        daily_report.start(lambda: kb_client.get_balance(force=True), _report_quotes, alert_notifier.send, app_path("daily_report.json"), _is_trade_day_kst,
+                           pdf_fn=_report_pdf, doc_fn=alert_notifier.send_document)
     backup.start(WATCH_FILE, app_path("backups"), alert_notifier.file_lock)   # 관심종목 하루 한 번 날짜별 백업 (최근 7개)
     threading.Thread(target=_auto_record_assets, daemon=True, name="asset-recorder").start()   # 전체 자산 하루 한 번 자동 기록
 
