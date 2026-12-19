@@ -225,7 +225,7 @@
   .fx-tip .ft-d { color: var(--dim); font-size: 11px; }
   .fx-tip .ft-v { font-size: 15px; font-weight: 700; color: var(--text); }
   .fx-stats { display: none; }
-  .detail-body.fx-mode .fx-stats { display: grid; grid-template-columns: repeat(3, 1fr); margin: 12px 0 4px; padding: 12px 4px; background: rgba(255,255,255,.04); border-radius: 12px; }
+  .detail-body.fx-mode .fx-stats { display: grid; grid-template-columns: repeat(3, 1fr); padding: 2px 0 12px; border-bottom: 1px solid var(--line); }
   /* 폰 종목 상세 차트 탭: 차트 아래 요약 (시·고·저·거래량 / 52주 / 투자자 순매수) */
   .stk-sum { display: none; }
   .detail-body.m-chart:not(.index-mode):not(.coin-mode) .stk-sum:not([hidden]) { display: block; margin: 8px 0 4px; padding: 10px 12px 8px; background: rgba(255,255,255,.04); border-radius: 12px; }
@@ -276,7 +276,12 @@
   .cn-now { position: absolute; bottom: 18px; transform: translateX(-6px); white-space: nowrap; font-size: 13px; font-weight: 800; color: var(--text); }
   .stk-sum .w52-track { height: 8px; border-radius: 4px; margin: 20px 0 6px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }
   .fx-extra { display: none; }
-  .detail-body.fx-mode .fx-extra { display: block; margin: 10px 0 8px; padding: 10px 14px 2px; background: rgba(255,255,255,.04); border-radius: 12px; flex: 0 0 auto; }
+  .detail-body.fx-mode .fx-extra { display: block; padding: 12px 0 2px; }
+  .fx-card { display: none; }
+  .detail-body.fx-mode .fx-card { display: block; margin: 12px 0 8px; padding: 12px 14px 2px; background: rgba(255,255,255,.04); border-radius: 12px; flex: 0 0 auto; }
+  .detail-body.fx-mode .fx-card:has(#fxStats:empty):has(#fxExtra:empty) { display: none; }   /* 값이 오기 전엔 빈 카드를 숨김 */
+  .fx-dh { display: none; }
+  .fx-scroll { display: contents; }   /* 폰·좁은 창: 예전처럼 표 카드 안에서 그대로 스크롤 */
   .fx-table { display: none; }
   .detail-body.fx-mode .fx-table { display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto; margin-bottom: 8px; padding: 0 14px 4px; background: rgba(255,255,255,.04); border-radius: 12px; }
   .fx-table table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
@@ -1401,7 +1406,14 @@
     .chart-col .chart-box { height: clamp(280px, 42vh, 430px); }
     .detail-body.index-mode .d-main { grid-template-columns: minmax(0, 1fr) var(--info-w, 380px); }
     .detail-body.index-mode .chart-col .chart-box, .detail-body.coin-mode .chart-col .chart-box { height: clamp(320px, 62vh, 680px); }
-    .detail-body.fx-mode .chart-col .chart-box { height: clamp(170px, 24vh, 320px); }   /* 환율: 아래 정보가 보이게 낮게 */
+    /* PC 2열 환율 상세: 왼쪽 = 차트 + 아래 변동률·52주 카드, 오른쪽 열 = 일별 환율 표 (지수 상세와 같은 배치) */
+    .detail-body.fx-mode .d-main { gap: 22px; }
+    .detail-body.fx-mode .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 120px; }
+    .detail-body.fx-mode .chart-col .fx-card { flex: none; }
+    .detail-body.fx-mode .d-main > .fx-table { display: flex; flex-direction: column; min-height: 0; overflow: hidden; margin: 0; padding: 0 4px 0 18px; background: none; border-radius: 0; border-left: 1px solid var(--line); }
+    .detail-body.fx-mode .d-main > .fx-table .fx-dh { display: block; flex: none; margin: 2px 0 10px; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
+    .detail-body.fx-mode .d-main > .fx-table .fx-scroll { display: block; flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+    .detail-body.fx-mode .d-main > .fx-table th { background: var(--bg); }
     /* PC 코인 상세: 폰처럼 스크롤 없이 한 화면 — 차트가 남는 높이만 쓰고, 아래 24h 거래대금·김치프리미엄·52주 막대는 항상 보이게 */
     .detail-body.coin-mode:not(.us-stock) .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 150px; }
     .detail-body.coin-mode:not(.us-stock) .chart-col .coin-line { flex: none; margin: 8px 0 0; padding: 8px 12px 6px; display: grid; grid-template-columns: auto 1fr; column-gap: 18px; align-items: baseline; }
@@ -1862,8 +1874,10 @@
             <span id="cnKimp" hidden title="업비트 원화 가격이 해외(바이낸스 USDT 가격 × 원/달러)보다 얼마나 비싼지. 참고용이에요">김치프리미엄<b id="cnKimpV">-</b><i id="cnKimpD"></i></span>
             <div id="cnW52"></div>
           </div>
-          <div class="fx-stats num" id="fxStats"></div>
-          <div class="fx-extra num" id="fxExtra"></div>
+          <div class="fx-card num" id="fxCard">   <!-- 1개월·3개월·1년 변동률 + 52주 최저·최고 한 카드 -->
+            <div class="fx-stats" id="fxStats"></div>
+            <div class="fx-extra" id="fxExtra"></div>
+          </div>
           <div class="fx-table num" id="fxTable"></div>
           <div class="idx-info num" id="idxInfo" hidden></div>
 
@@ -3939,7 +3953,7 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
   const panel = document.querySelector("#detail .detail-panel");
   if (!panel) return;
   let sx = 0, sy = 0, dy = 0, t0 = 0, mode = -1, busy = false;
-  const zone = (el) => el === panel || (el.closest && el.closest(".d-dock, .d-head, .d-quote, #stkSum, #usLine, #coinLine, #idxInfo, #fxStats, #fxExtra") && !el.closest("input, select, textarea"));
+  const zone = (el) => el === panel || (el.closest && el.closest(".d-dock, .d-head, .d-quote, #stkSum, #usLine, #coinLine, #idxInfo, #fxCard") && !el.closest("input, select, textarea"));
   panel.addEventListener("touchstart", (e) => {
     if (busy || isWide() || e.touches.length !== 1 || !zone(e.target)) { mode = -1; return; }
     sx = e.touches[0].clientX; sy = e.touches[0].clientY; dy = 0; t0 = Date.now(); mode = 0;
@@ -5908,7 +5922,13 @@ function syncIdxWide() {
   if (w2) { detailScrollEl.classList.remove("idx-d"); d.hidden = false; loadIdxDaily(chartState.code); }
   else setIdxTab("chart");
 }
-wide2MQ.addEventListener("change", () => { placeInfoGrid(); if (chartState) showTab(curTab); renderStkSum(); syncIdxWide(); });
+// PC 2열(isWide2)에서는 환율 상세의 일별 환율 표를 오른쪽 열(.d-main 안)에 보여주고, 그 밖에는 원래 자리(차트 열 아래)
+function syncFxWide() {
+  const t = $("fxTable"), main = document.querySelector(".d-main"), col = document.querySelector(".chart-col");
+  if (isWide2()) { if (t.parentElement !== main) main.appendChild(t); }
+  else if (t.parentElement !== col) col.insertBefore(t, $("idxInfo"));
+}
+wide2MQ.addEventListener("change", () => { placeInfoGrid(); if (chartState) showTab(curTab); renderStkSum(); syncIdxWide(); syncFxWide(); });
 wideMQ.addEventListener("change", e => {
   placeTabs();
   placeInfoGrid();
@@ -6949,7 +6969,7 @@ async function loadFxStats(key) {
       return `<tr><td>${yymmdd(String(b.time).replaceAll("-", ""))}</td><td>${f2(b.close)}</td><td class="${d}">${d === "up" ? "▲" : d === "down" ? "▼" : ""} ${Math.abs(c).toFixed(2)}</td><td class="${d}">${fmtRate(r)}</td></tr>`;
     }).reverse().join("");
     $("fxExtra").innerHTML = ex;
-    $("fxTable").innerHTML = rows ? `<table><thead><tr><th>날짜</th><th>종가</th><th>전일대비</th><th>등락률</th></tr></thead><tbody>${rows}</tbody></table>` : "";
+    $("fxTable").innerHTML = rows ? `<h3 class="fx-dh">일별 환율 <span class="h3-sub">최근 60일</span></h3><div class="fx-scroll"><table><thead><tr><th>날짜</th><th>종가</th><th>전일대비</th><th>등락률</th></tr></thead><tbody>${rows}</tbody></table></div>` : "";
   } catch (e) { console.error("fx stats failed", e); }
 }
 function renderFxQuote(q) {
@@ -6969,6 +6989,7 @@ function openFxChart(key) {
   $("detailBody").hidden = false;
   $("detailBody").classList.remove("coin-mode", "us-stock");
   $("detailBody").classList.add("index-mode", "fx-mode");
+  syncFxWide();
   $("dName").textContent = FX_LABEL[key];
   $("dCode").innerHTML = `<span>${key === "usd" ? "USD/KRW" : "JPY100/KRW"}</span><span>환율</span>`;
   if (fxData[key]) renderFxQuote(fxData[key]);
