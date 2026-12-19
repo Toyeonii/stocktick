@@ -71,7 +71,8 @@ def render(sm, path):
         ly = y + 66
         lh = pl_line(PAD + 30, ly, g["pnl"], g["rate"], big)
         if g.get("total") is not None:
-            text(PAD + 30 + 50, ly + lh + 2, f"총수익률 {_sgn(g['total'], '%', 1)}", font(28), _p.MUTED)
+            tp = g.get("total_pnl")
+            text(PAD + 30 + 50, ly + lh + 2, f"총수익률 {_sgn(g['total'], '%', 1)}" + (f" ({_sgn(tp)}원)" if tp is not None else ""), font(28), _p.MUTED)
         y += h + 22
 
     for key, label in (("best", "최고"), ("worst", "최저")):

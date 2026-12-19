@@ -80,7 +80,8 @@ def summary(accounts, quotes, errors=None, stamp=""):
         groups.append({"name": "전체", "pnl": pnl, "rate": pnl / base * 100 if base > 0 else 0.0, "total": None})
     for a in an:
         groups.append({"name": a["name"], "pnl": a["day_pnl"], "rate": a["day_rate"],
-                       "total": a["rate"] if a.get("cost") and a.get("rate") is not None else None})
+                       "total": a["rate"] if a.get("cost") and a.get("rate") is not None else None,
+                       "total_pnl": a.get("pnl") if a.get("cost") and a.get("rate") is not None else None})   # KB 평가손익(총수익금)
     byc = {}   # 같은 종목은 계좌를 합쳐서 최고·최저를 고름
     for a in an:
         for r in a["rows"]:
