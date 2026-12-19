@@ -104,8 +104,9 @@ def summary(accounts, quotes, errors=None, stamp="", coin=None):
     for a in an:
         for r in a["rows"]:
             if r["day"] is not None:
-                c = byc.setdefault(r["code"], {"name": r["name"], "pnl": 0.0, "rate": r["rate"]})
+                c = byc.setdefault(r["code"], {"name": r["name"], "pnl": 0.0, "rate": r["rate"], "qty": 0})
                 c["pnl"] += r["day"]
+                c["qty"] += r["qty"]   # 카드 설명용: 오늘 손익 = 주당 변동 × 보유 수량(계좌 합산)
     best = worst = None
     if byc:
         best, worst = max(byc.values(), key=lambda c: c["pnl"]), min(byc.values(), key=lambda c: c["pnl"])

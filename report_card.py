@@ -83,14 +83,18 @@ def render(sm, path):
         s = sm.get(key)
         if not s:
             continue
-        d.rounded_rectangle([PAD * SS, y * SS, (W - PAD) * SS, (y + 160) * SS], radius=22 * SS, fill=_p.CARD_BG)
+        qty = s.get("qty") or 0
+        bh = 160 if not qty else 204
+        d.rounded_rectangle([PAD * SS, y * SS, (W - PAD) * SS, (y + bh) * SS], radius=22 * SS, fill=_p.CARD_BG)
         text(PAD + 30, y + 20, label, font(28, True), _p.MUTED)
         text(PAD + 30 + tw(label, font(28, True)) + 18, y + 20, s["name"], font(32, True), _p.INK)
-        pl_line(PAD + 30, y + 78, s["pnl"], s["rate"], False)
-        y += 160 + 22
+        lh = pl_line(PAD + 30, y + 78, s["pnl"], s["rate"], False)
+        if qty:   # 왜 이 금액인지: 오늘 손익 = 주당 변동 × 보유 수량
+            text(PAD + 30 + 50, y + 78 + lh + 2, f"주당 {_sgn(s['pnl'] / qty)}원 × {qty:,.0f}주", font(28), _p.MUTED)
+        y += bh + 22
 
     y += 4
-    notes = ["상세는 첨부 PDF 참고"] + [f"※ {n} 조회 실패" for n in sm.get("errors") or []] + ["※ 전일 종가 대비" + (" (코인은 24시간 기준)" if any(g["name"].startswith("코인") for g in sm["groups"]) else ""), "※ 오늘 산 종목은 실제와 다를 수 있음"]
+    notes = ["상세는 첨부 PDF 참고"] + [f"※ {n} 조회 실패" for n in sm.get("errors") or []] + ["※ 최고·최저는 오늘 손익 금액(주당 변동 × 보유 수량) 기준"] + ["※ 전일 종가 대비" + (" (코인은 24시간 기준)" if any(g["name"].startswith("코인") for g in sm["groups"]) else ""), "※ 오늘 산 종목은 실제와 다를 수 있음"]
     for n in notes:
         text(PAD, y, n, font(26), _p.MUTED)
         y += 40
