@@ -75,33 +75,30 @@ def _pl(pnl, rate):
 
 def summary(accounts, quotes, errors=None, stamp="", coin=None):
     """텍스트 요약·이미지 카드 공용 요약 값 -> {stamp, groups:[{name, pnl, rate, total, total_pnl, sub}], best, worst, errors:[계좌 이름]}. 보유가 없으면 None
-    coin = 업비트 잔고(upbit_client.get_balance 결과, 없으면 None): 있으면 코인 24h 손익 그룹과 전체 총자산 줄을 더함 (글자 요약에는 안 나옴)"""
+    coin = 업비트 잔고(upbit_client.get_balance 결과, 없으면 None): 있으면 전체 손익에 코인 24h 손익을 더하고, 코인 그룹과 전체 총자산 줄을 더함 (글자 요약에는 안 나옴)"""
     an = analyze(accounts, quotes)
     if not an:
         return None
+    hs = (coin or {}).get("holdings") or []
+    d24 = sum(h["val"] - h["val"] / (1 + (h.get("day_rate") or 0) / 100) for h in hs)   # 코인 24시간 손익 (업비트는 전일 종가 개념이 없음)
+    cv = sum(h["val"] for h in hs)
     groups = []
-    if len(an) > 1:
-        pnl, base = sum(a["day_pnl"] for a in an), sum(a["base"] for a in an)
+    if len(an) > 1 or hs:   # 전체 = 국내 주식 오늘 손익(전일 종가 대비) + 코인 24시간 손익
+        pnl, base = sum(a["day_pnl"] for a in an) + d24, sum(a["base"] for a in an) + (cv - d24 if hs else 0)
         groups.append({"name": "전체", "pnl": pnl, "rate": pnl / base * 100 if base > 0 else 0.0, "total": None})
     for a in an:
         groups.append({"name": a["name"], "pnl": a["day_pnl"], "rate": a["day_rate"],
                        "total": a["rate"] if a.get("cost") and a.get("rate") is not None else None,
                        "total_pnl": a.get("pnl") if a.get("cost") and a.get("rate") is not None else None})   # KB 평가손익(총수익금)
     stock_total = sum(a.get("total") or 0 for a in an)
-    hs = (coin or {}).get("holdings") or []
     coin_total = (coin or {}).get("total") or 0
-    if stock_total > 0 or coin_total > 0:   # 전체 카드 아래 줄: 총자산 (주식 계좌 + 코인)
+    if groups and groups[0]["name"] == "전체" and (stock_total > 0 or coin_total > 0):   # 전체 카드 아래 줄: 총자산 (주식 계좌 + 코인)
         sub = f"총자산 {_won(stock_total + coin_total)}원"
         if stock_total > 0 and coin_total > 0:
             sub += f" (주식 {_won(stock_total)} · 코인 {_won(coin_total)})"
-        for g in groups[:1]:
-            if g["name"] == "전체":
-                g["sub"] = sub
-                g["name"] = "전체 (국내 주식 오늘)" if hs else "전체"
-    if hs:   # 코인: 24시간 기준 손익 (업비트는 전일 종가 개념이 없음)
-        d24 = sum(h["val"] - h["val"] / (1 + (h.get("day_rate") or 0) / 100) for h in hs)
-        v = sum(h["val"] for h in hs)
-        groups.append({"name": "코인 (업비트) · 24시간", "pnl": d24, "rate": d24 / (v - d24) * 100 if v - d24 > 0 else 0.0,
+        groups[0]["sub"] = sub
+    if hs:
+        groups.append({"name": "코인 (업비트) · 24시간", "pnl": d24, "rate": d24 / (cv - d24) * 100 if cv - d24 > 0 else 0.0,
                        "total": coin.get("rate") or 0.0, "total_pnl": coin.get("pnl") or 0.0})
     byc = {}   # 같은 종목은 계좌를 합쳐서 최고·최저를 고름
     for a in an:
