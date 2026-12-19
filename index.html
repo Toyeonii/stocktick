@@ -6972,8 +6972,8 @@ async function loadFxStats(key) {
       yr.forEach(b => { if (b.close > hi.close) hi = b; if (b.close < lo.close) lo = b; });
       const lim = [lo.close, hi.close, now], mn = Math.min(...lim), mx = Math.max(...lim);
       const pct = mx > mn ? (now - mn) / (mx - mn) * 100 : 50, dt = b => yymmdd(String(b.time).replaceAll("-", ""));
-      const last = bars.at(-1), prevC = last.time === kstDate(0) ? (bars.at(-2) || last).close : last.close;
-      ex += w52Html(now, mn, mx, f2, mn === lo.close ? dt(lo) : "", mx === hi.close ? dt(hi) : "", dirOf(now - prevC));
+      const dirNow = dirOf(fxData[key] ? (fxData[key].rate || 0) : 0);   // 헤더 등락과 같은 기준(전일 대비): 상승 빨강 · 하락 파랑
+      ex += w52Html(now, mn, mx, f2, mn === lo.close ? dt(lo) : "", mx === hi.close ? dt(hi) : "", dirNow);
     }
     const rows = bars.slice(-61).map((b, i, a) => {
       const p = i ? a[i - 1].close : null; if (p == null) return "";
