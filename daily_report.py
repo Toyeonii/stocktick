@@ -61,8 +61,8 @@ def analyze(accounts, quotes):
 
 
 def _mark(v):
-    """손익 부호 표시: 상승 빨강, 하락 파랑, 보합 흰색 (한국 증권앱 색. 🔺🔻는 둘 다 빨강이라 원으로 통일)"""
-    return "🔴" if v > 0 else "🔵" if v < 0 else "⚪"
+    """손익 부호 표시: 상승 빨간 삼각형(🔺), 하락 파란 아래 삼각형(🔽 — 🔻는 빨강이라 못 씀), 보합 ➖"""
+    return "🔺" if v > 0 else "🔽" if v < 0 else "➖"
 
 
 def _pl(pnl, rate):
