@@ -60,6 +60,10 @@ def analyze(accounts, quotes):
     return out
 
 
+def _won(v):
+    return f"{v:,.0f}"
+
+
 def _mark(v):
     """손익 부호 표시: 상승 빨간 삼각형(🔺), 하락 파란 아래 삼각형(🔽 — 🔻는 빨강이라 못 씀), 보합 ➖"""
     return "🔺" if v > 0 else "🔽" if v < 0 else "➖"
@@ -69,8 +73,9 @@ def _pl(pnl, rate):
     return f"{_mark(pnl)} {_sgn(pnl)}원 ({_sgn(rate, '%', 2)})"
 
 
-def summary(accounts, quotes, errors=None, stamp=""):
-    """텍스트 요약·이미지 카드 공용 요약 값 -> {stamp, groups:[{name, pnl, rate, total}], best, worst, errors:[계좌 이름]}. 보유가 없으면 None"""
+def summary(accounts, quotes, errors=None, stamp="", coin=None):
+    """텍스트 요약·이미지 카드 공용 요약 값 -> {stamp, groups:[{name, pnl, rate, total, total_pnl, sub}], best, worst, errors:[계좌 이름]}. 보유가 없으면 None
+    coin = 업비트 잔고(upbit_client.get_balance 결과, 없으면 None): 있으면 코인 24h 손익 그룹과 전체 총자산 줄을 더함 (글자 요약에는 안 나옴)"""
     an = analyze(accounts, quotes)
     if not an:
         return None
@@ -82,6 +87,22 @@ def summary(accounts, quotes, errors=None, stamp=""):
         groups.append({"name": a["name"], "pnl": a["day_pnl"], "rate": a["day_rate"],
                        "total": a["rate"] if a.get("cost") and a.get("rate") is not None else None,
                        "total_pnl": a.get("pnl") if a.get("cost") and a.get("rate") is not None else None})   # KB 평가손익(총수익금)
+    stock_total = sum(a.get("total") or 0 for a in an)
+    hs = (coin or {}).get("holdings") or []
+    coin_total = (coin or {}).get("total") or 0
+    if stock_total > 0 or coin_total > 0:   # 전체 카드 아래 줄: 총자산 (주식 계좌 + 코인)
+        sub = f"총자산 {_won(stock_total + coin_total)}원"
+        if stock_total > 0 and coin_total > 0:
+            sub += f" (주식 {_won(stock_total)} · 코인 {_won(coin_total)})"
+        for g in groups[:1]:
+            if g["name"] == "전체":
+                g["sub"] = sub
+                g["name"] = "전체 (국내 주식 오늘)" if hs else "전체"
+    if hs:   # 코인: 24시간 기준 손익 (업비트는 전일 종가 개념이 없음)
+        d24 = sum(h["val"] - h["val"] / (1 + (h.get("day_rate") or 0) / 100) for h in hs)
+        v = sum(h["val"] for h in hs)
+        groups.append({"name": "코인 (업비트) · 24시간", "pnl": d24, "rate": d24 / (v - d24) * 100 if v - d24 > 0 else 0.0,
+                       "total": coin.get("rate") or 0.0, "total_pnl": coin.get("pnl") or 0.0})
     byc = {}   # 같은 종목은 계좌를 합쳐서 최고·최저를 고름
     for a in an:
         for r in a["rows"]:
@@ -147,7 +168,7 @@ def card_caption(sm):
     return f"장 마감 {sm.get('stamp') or ''} · {g['name']} {_sgn(g['pnl'])}원 ({_sgn(g['rate'], '%', 2)})".strip()
 
 
-def run_once(fetch_balance, quote_fn, send_fn, state_path, now=None, trade_day=True, pdf_fn=None, doc_fn=None, card_fn=None, photo_fn=None):
+def run_once(fetch_balance, quote_fn, send_fn, state_path, now=None, trade_day=True, pdf_fn=None, doc_fn=None, card_fn=None, photo_fn=None, coin_fn=None):
     """한 번 확인: 보낼 때면 잔고·시세를 받아 전송. 보냈으면 True"""
     now = now if now is not None else time.time()
     if not due(now, _read_state(state_path), trade_day):
@@ -162,7 +183,13 @@ def run_once(fetch_balance, quote_fn, send_fn, state_path, now=None, trade_day=T
     sent = False
     if card_fn and photo_fn:   # 이미지 카드(삼각형을 빨강·파랑으로 직접 그림) 우선, 못 만들거나 못 보내면 글자 요약
         try:
-            sm = summary(bal.get("accounts", []), quotes, bal.get("errors"), time.strftime("%m/%d %H:%M", k))
+            coin = None
+            if coin_fn:   # 코인 조회가 실패해도 카드는 코인 없이 보냄
+                try:
+                    coin = coin_fn()
+                except Exception as e:
+                    print(f"[일일리포트] 코인 조회 실패(카드에서 빠짐): {type(e).__name__}: {e}", flush=True)
+            sm = summary(bal.get("accounts", []), quotes, bal.get("errors"), time.strftime("%m/%d %H:%M", k), coin)
             photo_fn(card_fn(sm), card_caption(sm))
             sent = True
         except Exception as e:
@@ -180,7 +207,7 @@ def run_once(fetch_balance, quote_fn, send_fn, state_path, now=None, trade_day=T
     return True
 
 
-def start(fetch_balance, quote_fn, send_fn, state_path, trade_day_fn=None, pdf_fn=None, doc_fn=None, card_fn=None, photo_fn=None):
+def start(fetch_balance, quote_fn, send_fn, state_path, trade_day_fn=None, pdf_fn=None, doc_fn=None, card_fn=None, photo_fn=None, coin_fn=None):
     def loop():
         print("[일일리포트] 켜짐 (평일 %02d:%02d 이후 하루 한 번, 계좌별·종목별 오늘 수익률)" % REPORT_HM, flush=True)
         wait = 60
@@ -188,7 +215,7 @@ def start(fetch_balance, quote_fn, send_fn, state_path, trade_day_fn=None, pdf_f
             time.sleep(wait)
             wait = 60
             try:
-                if run_once(fetch_balance, quote_fn, send_fn, state_path, trade_day=(trade_day_fn() if trade_day_fn else True), pdf_fn=pdf_fn, doc_fn=doc_fn, card_fn=card_fn, photo_fn=photo_fn):
+                if run_once(fetch_balance, quote_fn, send_fn, state_path, trade_day=(trade_day_fn() if trade_day_fn else True), pdf_fn=pdf_fn, doc_fn=doc_fn, card_fn=card_fn, photo_fn=photo_fn, coin_fn=coin_fn):
                     print("[일일리포트] 텔레그램으로 보냈어요", flush=True)
             except Exception as e:
                 print(f"[일일리포트] 실패: {type(e).__name__}: {e}", flush=True)

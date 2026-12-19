@@ -62,17 +62,21 @@ def render(sm, path):
     y += 30
 
     for i, g in enumerate(sm["groups"]):
-        big = g["name"] == "전체"
-        h = 168 if g.get("total") is None else 206
-        if big:
-            h = 168
+        big = g["name"].startswith("전체")
+        sub = g.get("sub")
+        if sub is None and g.get("total") is not None:
+            tp = g.get("total_pnl")
+            sub = f"총수익률 {_sgn(g['total'], '%', 1)}" + (f" ({_sgn(tp)}원)" if tp is not None else "")
+        h = 168 if sub is None else 206
         d.rounded_rectangle([PAD * SS, y * SS, (W - PAD) * SS, (y + h) * SS], radius=22 * SS, fill=_p.CARD_BG)
         text(PAD + 30, y + 22, g["name"], font(30, True), _p.MUTED)
         ly = y + 66
         lh = pl_line(PAD + 30, ly, g["pnl"], g["rate"], big)
-        if g.get("total") is not None:
-            tp = g.get("total_pnl")
-            text(PAD + 30 + 50, ly + lh + 2, f"총수익률 {_sgn(g['total'], '%', 1)}" + (f" ({_sgn(tp)}원)" if tp is not None else ""), font(28), _p.MUTED)
+        if sub is not None:
+            fs = 28
+            while fs > 20 and tw(sub, font(fs)) > W - 2 * PAD - 30 - 50 - 20:   # 긴 값이면 줄 안에 들어가게 글자를 조금 줄임
+                fs -= 1
+            text(PAD + 30 + 50, ly + lh + 2, sub, font(fs), _p.MUTED)
         y += h + 22
 
     for key, label in (("best", "최고"), ("worst", "최저")):
@@ -86,7 +90,7 @@ def render(sm, path):
         y += 160 + 22
 
     y += 4
-    notes = ["상세는 첨부 PDF 참고"] + [f"※ {n} 조회 실패" for n in sm.get("errors") or []] + ["※ 전일 종가 대비", "※ 오늘 산 종목은 실제와 다를 수 있음"]
+    notes = ["상세는 첨부 PDF 참고"] + [f"※ {n} 조회 실패" for n in sm.get("errors") or []] + ["※ 전일 종가 대비" + (" (코인은 24시간 기준)" if any(g["name"].startswith("코인") for g in sm["groups"]) else ""), "※ 오늘 산 종목은 실제와 다를 수 있음"]
     for n in notes:
         text(PAD, y, n, font(26), _p.MUTED)
         y += 40
