@@ -6810,8 +6810,9 @@ function makeFold(btnId, targetId, key) {
   };
   new MutationObserver(peek).observe(pop, { subtree: true, childList: true, characterData: true }); peek();
   wideMQ.addEventListener("change", () => { peekKey = ""; peek(); });
+  let peekRz = 0; window.addEventListener("resize", () => { clearTimeout(peekRz); peekRz = setTimeout(() => { peekKey = ""; peek(); }, 150); });   // 창 폭이 바뀌면 흐름 여부 다시 판단
   $("usToggle").addEventListener("click", () => {
-    if (isWide()) { fold = !fold; try { localStorage.setItem(key, fold ? "1" : "0"); } catch (e) {} sync(); }
+    if (isWide()) { fold = !fold; try { localStorage.setItem(key, fold ? "1" : "0"); } catch (e) {} sync(); peekKey = ""; peek(); }   // 접으면 그때 칸 폭을 다시 재서 흐르게 (펼친 동안엔 숨겨져 폭이 0이라 측정이 안 됐음)
     else pop.hidden = false;
   });
   $("usClose").addEventListener("click", close);
