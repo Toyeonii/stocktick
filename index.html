@@ -1399,6 +1399,15 @@
     .detail-body.index-mode > .idx-tabs { display: none; }
     .detail-body.index-mode .chart-col { container-type: inline-size; }
     @container (max-width: 700px) { .idx-info .ii-body { display: block; } }   /* 차트 열이 좁으면 지수 정보·시장 현황을 한 줄 한 칸(위아래)으로 — 오른쪽에 일별 지수 열이 생기면서 좁아짐 */
+    /* 미국 지수 상세(PC 2열): 윗줄 = 시·고·저 + 1·3개월·1년, 아랫줄 = 52주 막대 전체 폭 (국내 지수는 시장 현황이 많아 기존 그대로) */
+    .idx-info.us .ii-body { display: block; }
+    @container (min-width: 520px) {
+      .idx-info.us .ii-a { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 0 10px; }
+      .idx-info.us .ii-a > .mkt-row { display: contents; }
+      .idx-info.us .ii-a .mkt-row > * { text-align: center !important; margin-top: 10px; }
+      .idx-info.us .ii-a .mkt-row .v { font-size: 14px; }
+    }
+    .idx-info.us .ii-b .w52 { margin-top: 10px; }
     .d-main > .idx-daily:not([hidden]) { min-height: 0; overflow: hidden; display: flex; flex-direction: column; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
     .d-main > .idx-daily .idx-dh { display: block; flex: none; margin: 2px 0 10px; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
     /* 차트 열은 자체 스크롤: 차트는 화면 높이에 맞춰 적당히, 아래에 시세·투자정보 */
