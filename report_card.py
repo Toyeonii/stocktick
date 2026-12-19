@@ -44,7 +44,7 @@ def render(sm, path):
 
     def pl_line(x, y, pnl, rate, big):
         """삼각형 + 금액(굵게) + 등락률. 반환: 줄 높이"""
-        fs, fr, ts = (58, 36, 34) if big else (44, 30, 26)
+        fs, fr, ts = (58, 36, 34) if big else (50, 30, 28)
         col = _p._col(pnl)
         tri(x, y + (fs - ts) * 0.45 + 14, ts, pnl)
         ax = x + ts + 16
@@ -63,7 +63,7 @@ def render(sm, path):
 
     for i, g in enumerate(sm["groups"]):
         big = g["name"] == "전체"
-        h = 168 if g.get("total") is None else 200
+        h = 168 if g.get("total") is None else 206
         if big:
             h = 168
         d.rounded_rectangle([PAD * SS, y * SS, (W - PAD) * SS, (y + h) * SS], radius=22 * SS, fill=_p.CARD_BG)
@@ -78,11 +78,11 @@ def render(sm, path):
         s = sm.get(key)
         if not s:
             continue
-        d.rounded_rectangle([PAD * SS, y * SS, (W - PAD) * SS, (y + 150) * SS], radius=22 * SS, fill=_p.CARD_BG)
+        d.rounded_rectangle([PAD * SS, y * SS, (W - PAD) * SS, (y + 160) * SS], radius=22 * SS, fill=_p.CARD_BG)
         text(PAD + 30, y + 20, label, font(28, True), _p.MUTED)
         text(PAD + 30 + tw(label, font(28, True)) + 18, y + 20, s["name"], font(32, True), _p.INK)
-        pl_line(PAD + 30, y + 74, s["pnl"], s["rate"], False)
-        y += 150 + 22
+        pl_line(PAD + 30, y + 78, s["pnl"], s["rate"], False)
+        y += 160 + 22
 
     y += 4
     notes = ["상세는 첨부 PDF 참고"] + [f"※ {n} 조회 실패" for n in sm.get("errors") or []] + ["※ 전일 종가 대비", "※ 오늘 산 종목은 실제와 다를 수 있음"]
