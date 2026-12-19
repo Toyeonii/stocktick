@@ -38,11 +38,19 @@ def analyze(accounts, quotes):
                  "chg": None, "rate": None, "day": None, "val": h.get("val") or 0, "pnl": h.get("pnl"),
                  "total_rate": h.get("rate") if h.get("avg") and h.get("rate") is not None else None}
             if price and chg is not None:
-                r["chg"], r["day"] = chg, h["qty"] * chg
-                r["rate"] = chg / (price - chg) * 100 if price - chg else 0.0
-                r["val"] = h["qty"] * price if not r["val"] else r["val"]
+                prev = price - chg                                   # 전일 종가
+                if h.get("val") and h["qty"] > 0:
+                    # KB 평가금액은 KB의 평가 기준가(정규장 종가)로 계산돼 시세(애프터 포함)와 다를 수 있음 ->
+                    # 현재가·전일대비·오늘 손익을 평가금액과 같은 기준으로 맞춤 (표의 수량×현재가 = 평가금액)
+                    kbp = h["val"] / h["qty"]
+                    chg = kbp - prev
+                    r["price"], r["chg"], r["day"] = kbp, chg, h["val"] - h["qty"] * prev
+                else:
+                    r["chg"], r["day"] = chg, h["qty"] * chg
+                    r["val"] = h["qty"] * price
+                r["rate"] = chg / prev * 100 if prev else 0.0
                 pnl += r["day"]
-                base += h["qty"] * (price - chg)
+                base += h["qty"] * prev
             rows.append(r)
         if not rows:
             continue
