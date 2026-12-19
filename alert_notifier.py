@@ -43,6 +43,16 @@ def send_document(path, caption=""):
         raise RuntimeError(f"텔레그램 파일 전송 응답 {r.status_code}")
 
 
+def send_photo(path, caption=""):
+    """텔레그램으로 사진 한 장 (PNG). 실패하면 예외"""
+    import requests
+    with open(path, "rb") as f:
+        r = requests.post(f"https://api.telegram.org/bot{TOKEN}/sendPhoto", data={"chat_id": CHAT_ID, "caption": caption},
+                          files={"photo": (os.path.basename(path), f)}, timeout=60)
+    if r.status_code != 200:
+        raise RuntimeError(f"텔레그램 사진 전송 응답 {r.status_code}")
+
+
 def _fmt(code, x):
     if code.startswith("US."):
         return f"${x:,.2f}"

@@ -1931,6 +1931,14 @@ def _fill_fetch():
 REPORT_KEEP = int(os.environ.get("REPORT_KEEP", "90") or 90)   # 서버에 보관할 일일 리포트 PDF 개수
 
 
+def _report_card(sm):
+    """장 마감 요약 이미지 카드(PNG)를 만들어 경로를 돌려줌 (reports 폴더의 summary.png, 매번 덮어씀). 실패하면 예외 -> 글자 요약을 대신 보냄"""
+    import report_card
+    folder = app_path("reports")
+    os.makedirs(folder, exist_ok=True)
+    return report_card.render(sm, os.path.join(folder, "summary-card.png"))
+
+
 def _report_pdf(bal, quotes, stamp, path=None):
     """일일 리포트 PDF를 만들어 파일 경로를 돌려줌 (글꼴·라이브러리가 없으면 예외 -> 호출한 쪽이 요약만 보냄).
     부가 정보(코인·자산 추이·52주·주문·휴장 메모)는 하나가 실패해도 그 부분만 빠짐"""
@@ -1997,14 +2005,22 @@ def daily_report_test():
                 path = _report_pdf(bal, _report_quotes(codes) if codes else {}, time.strftime("%m/%d %H:%M"))
             except Exception as e:
                 pdf_err = f"{type(e).__name__}: {e}"
+        card_err = None
         if send:
-            alert_notifier.send(text)
+            try:   # 이미지 카드 우선, 실패하면 글자 요약 (?card=0 이면 글자만)
+                if request.args.get("card", "1") == "0":
+                    raise RuntimeError("card=0")
+                sm = daily_report.summary(bal.get("accounts", []), _report_quotes(codes) if codes else {}, bal.get("errors"), time.strftime("%m/%d %H:%M"))
+                alert_notifier.send_photo(_report_card(sm), daily_report.card_caption(sm))
+            except Exception as e:
+                card_err = f"{type(e).__name__}: {e}"
+                alert_notifier.send(text)
             if path:
                 try:
                     alert_notifier.send_document(path, "장 마감 수익률 상세")
                 except Exception as e:
                     pdf_err = f"{type(e).__name__}: {e}"
-        return jsonify({"ok": True, "sent": send, "text": text, "pdfError": pdf_err})
+        return jsonify({"ok": True, "sent": send, "text": text, "pdfError": pdf_err, "cardError": card_err})
     except Exception as e:
         return jsonify({"ok": False, "error": f"{type(e).__name__}: {e}"}), 502
 
@@ -2028,7 +2044,7 @@ if not MOCK:
     if kb_client.configured() and alert_notifier.configured() and os.environ.get("DAILY_REPORT", "1").strip() != "0":
         import daily_report   # 장 마감(15:40) 계좌별·종목별 오늘 수익률을 텔레그램으로
         daily_report.start(lambda: kb_client.get_balance(force=True), _report_quotes, alert_notifier.send, app_path("daily_report.json"), _is_trade_day_kst,
-                           pdf_fn=_report_pdf, doc_fn=alert_notifier.send_document)
+                           pdf_fn=_report_pdf, doc_fn=alert_notifier.send_document, card_fn=_report_card, photo_fn=alert_notifier.send_photo)
     backup.start(WATCH_FILE, app_path("backups"), alert_notifier.file_lock)   # 관심종목 하루 한 번 날짜별 백업 (최근 7개)
     threading.Thread(target=_auto_record_assets, daemon=True, name="asset-recorder").start()   # 전체 자산 하루 한 번 자동 기록
 

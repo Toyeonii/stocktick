@@ -69,35 +69,51 @@ def _pl(pnl, rate):
     return f"{_mark(pnl)} {_sgn(pnl)}원 ({_sgn(rate, '%', 2)})"
 
 
-def build_message(accounts, quotes, errors=None, stamp=""):
-    """텔레그램 짧은 요약(폰 한 화면): 전체·계좌별 오늘 손익 + 최고·최저 종목 (종목별 상세는 첨부 PDF).
-    이름 줄 + 손익 줄 두 줄씩(폰 텔레그램은 한 줄이 약 20자라 이어 쓰면 꺾임). 보유가 없으면 None"""
+def summary(accounts, quotes, errors=None, stamp=""):
+    """텍스트 요약·이미지 카드 공용 요약 값 -> {stamp, groups:[{name, pnl, rate, total}], best, worst, errors:[계좌 이름]}. 보유가 없으면 None"""
     an = analyze(accounts, quotes)
     if not an:
         return None
-    lines = [f"📊 장 마감 {stamp}".rstrip(), ""]
+    groups = []
     if len(an) > 1:
         pnl, base = sum(a["day_pnl"] for a in an), sum(a["base"] for a in an)
-        lines += ["전체", _pl(pnl, pnl / base * 100 if base > 0 else 0.0), ""]
+        groups.append({"name": "전체", "pnl": pnl, "rate": pnl / base * 100 if base > 0 else 0.0, "total": None})
     for a in an:
-        lines += [a["name"], _pl(a["day_pnl"], a["day_rate"])]
-        if a.get("cost") and a.get("rate") is not None:
-            lines.append(f"   총수익률 {_sgn(a['rate'], '%', 1)}")
-        lines.append("")
+        groups.append({"name": a["name"], "pnl": a["day_pnl"], "rate": a["day_rate"],
+                       "total": a["rate"] if a.get("cost") and a.get("rate") is not None else None})
     byc = {}   # 같은 종목은 계좌를 합쳐서 최고·최저를 고름
     for a in an:
         for r in a["rows"]:
             if r["day"] is not None:
-                c = byc.setdefault(r["code"], {"name": r["name"], "day": 0.0, "rate": r["rate"]})
-                c["day"] += r["day"]
+                c = byc.setdefault(r["code"], {"name": r["name"], "pnl": 0.0, "rate": r["rate"]})
+                c["pnl"] += r["day"]
+    best = worst = None
     if byc:
-        best, worst = max(byc.values(), key=lambda c: c["day"]), min(byc.values(), key=lambda c: c["day"])
-        lines += [f"최고 {best['name']}", _pl(best["day"], best["rate"])]
-        if worst is not best:
-            lines += [f"최저 {worst['name']}", _pl(worst["day"], worst["rate"])]
+        best, worst = max(byc.values(), key=lambda c: c["pnl"]), min(byc.values(), key=lambda c: c["pnl"])
+        if worst is best:
+            worst = None
+    return {"stamp": stamp, "groups": groups, "best": best, "worst": worst, "errors": [e["name"] for e in (errors or [])]}
+
+
+def build_message(accounts, quotes, errors=None, stamp=""):
+    """텔레그램 짧은 요약(폰 한 화면): 전체·계좌별 오늘 손익 + 최고·최저 종목 (종목별 상세는 첨부 PDF).
+    이름 줄 + 손익 줄 두 줄씩(폰 텔레그램은 한 줄이 약 20자라 이어 쓰면 꺾임). 보유가 없으면 None"""
+    sm = summary(accounts, quotes, errors, stamp)
+    if not sm:
+        return None
+    lines = [f"📊 장 마감 {stamp}".rstrip(), ""]
+    for g in sm["groups"]:
+        lines += [g["name"], _pl(g["pnl"], g["rate"])]
+        if g["total"] is not None:
+            lines.append(f"   총수익률 {_sgn(g['total'], '%', 1)}")
+        lines.append("")
+    for label, c in (("최고", sm["best"]), ("최저", sm["worst"])):
+        if c:
+            lines += [f"{label} {c['name']}", _pl(c["pnl"], c["rate"])]
+    if sm["best"]:
         lines.append("")
     lines.append("상세는 첨부 PDF 참고")
-    lines += [f"※ {e['name']} 조회 실패" for e in (errors or [])]
+    lines += [f"※ {n} 조회 실패" for n in sm["errors"]]
     lines += ["※ 전일 종가 대비", "※ 오늘 산 종목은 실제와 다를 수 있음"]
     return "\n".join(lines)
 
@@ -124,7 +140,13 @@ def due(now, state, trade_day=True):
     return trade_day and k.tm_wday < 5 and REPORT_HM <= hm < END_HM and state.get("date") != time.strftime("%Y%m%d", k)
 
 
-def run_once(fetch_balance, quote_fn, send_fn, state_path, now=None, trade_day=True, pdf_fn=None, doc_fn=None):
+def card_caption(sm):
+    """이미지 아래 한 줄 (폰 알림 미리보기에 보이는 글자)"""
+    g = sm["groups"][0]
+    return f"장 마감 {sm.get('stamp') or ''} · {g['name']} {_sgn(g['pnl'])}원 ({_sgn(g['rate'], '%', 2)})".strip()
+
+
+def run_once(fetch_balance, quote_fn, send_fn, state_path, now=None, trade_day=True, pdf_fn=None, doc_fn=None, card_fn=None, photo_fn=None):
     """한 번 확인: 보낼 때면 잔고·시세를 받아 전송. 보냈으면 True"""
     now = now if now is not None else time.time()
     if not due(now, _read_state(state_path), trade_day):
@@ -136,7 +158,16 @@ def run_once(fetch_balance, quote_fn, send_fn, state_path, now=None, trade_day=T
     text = build_message(bal.get("accounts", []), quotes, bal.get("errors"), time.strftime("%m/%d %H:%M", k))
     if not text:
         return False
-    send_fn(text)
+    sent = False
+    if card_fn and photo_fn:   # 이미지 카드(삼각형을 빨강·파랑으로 직접 그림) 우선, 못 만들거나 못 보내면 글자 요약
+        try:
+            sm = summary(bal.get("accounts", []), quotes, bal.get("errors"), time.strftime("%m/%d %H:%M", k))
+            photo_fn(card_fn(sm), card_caption(sm))
+            sent = True
+        except Exception as e:
+            print(f"[일일리포트] 이미지 카드 실패(글자 요약으로 보냄): {type(e).__name__}: {e}", flush=True)
+    if not sent:
+        send_fn(text)
     _write_state(state_path, time.strftime("%Y%m%d", k))   # 요약을 보냈으면 오늘 몫은 끝 (PDF 실패는 다시 시도하지 않고 로그만)
     if pdf_fn and doc_fn:
         try:
@@ -148,7 +179,7 @@ def run_once(fetch_balance, quote_fn, send_fn, state_path, now=None, trade_day=T
     return True
 
 
-def start(fetch_balance, quote_fn, send_fn, state_path, trade_day_fn=None, pdf_fn=None, doc_fn=None):
+def start(fetch_balance, quote_fn, send_fn, state_path, trade_day_fn=None, pdf_fn=None, doc_fn=None, card_fn=None, photo_fn=None):
     def loop():
         print("[일일리포트] 켜짐 (평일 %02d:%02d 이후 하루 한 번, 계좌별·종목별 오늘 수익률)" % REPORT_HM, flush=True)
         wait = 60
@@ -156,7 +187,7 @@ def start(fetch_balance, quote_fn, send_fn, state_path, trade_day_fn=None, pdf_f
             time.sleep(wait)
             wait = 60
             try:
-                if run_once(fetch_balance, quote_fn, send_fn, state_path, trade_day=(trade_day_fn() if trade_day_fn else True), pdf_fn=pdf_fn, doc_fn=doc_fn):
+                if run_once(fetch_balance, quote_fn, send_fn, state_path, trade_day=(trade_day_fn() if trade_day_fn else True), pdf_fn=pdf_fn, doc_fn=doc_fn, card_fn=card_fn, photo_fn=photo_fn):
                     print("[일일리포트] 텔레그램으로 보냈어요", flush=True)
             except Exception as e:
                 print(f"[일일리포트] 실패: {type(e).__name__}: {e}", flush=True)

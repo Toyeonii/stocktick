@@ -1,0 +1,95 @@
+"""장 마감 요약 이미지 카드 (텔레그램 사진). 글자 메시지로는 파란 아래 삼각형을 못 그려서, 빨강(▲)·파랑(▼) 삼각형을 직접 그린 PNG를 만듦.
+
+- 라이브러리: Pillow (fpdf2가 같이 설치함), 글꼴은 PDF와 같은 한글 글꼴(report_pdf.find_font)
+- 만드는 것은 render(summary, path) 하나. summary는 daily_report.summary() 결과. 실패하면 예외 -> 호출한 쪽이 글자 요약을 대신 보냄
+- 색은 한국식: 상승 빨강, 하락 파랑
+"""
+import report_pdf as _p
+
+W = 1080
+PAD = 48
+SS = 2   # 2배로 그린 뒤 줄여서 가장자리를 부드럽게
+BG = (255, 255, 255)
+
+
+def _sgn(v, unit="", dec=0):
+    return _p._sgn(v, unit, dec)
+
+
+def render(sm, path):
+    from PIL import Image, ImageDraw, ImageFont
+    reg, bold = _p.find_font()
+    img = Image.new("RGB", (W * SS, 4000 * SS), BG)
+    d = ImageDraw.Draw(img)
+
+    def font(size, b=False):
+        return ImageFont.truetype(bold if b else reg, int(size * SS))
+
+    def tw(t, f):
+        return d.textlength(t, font=f) / SS
+
+    def text(x, y, t, f, fill):
+        d.text((x * SS, y * SS), t, font=f, fill=fill)
+
+    def tri(x, y, s, v):
+        """x,y = 왼쪽 위, s = 크기. 상승 빨강 ▲, 하락 파랑 ▼, 보합 회색 막대"""
+        if v > 0:
+            pts, c = [(x + s / 2, y), (x, y + s * 0.88), (x + s, y + s * 0.88)], _p.UP
+        elif v < 0:
+            pts, c = [(x, y + s * 0.06), (x + s, y + s * 0.06), (x + s / 2, y + s * 0.94)], _p.DN
+        else:
+            d.rectangle([x * SS, (y + s * 0.4) * SS, (x + s) * SS, (y + s * 0.6) * SS], fill=_p.MUTED)
+            return
+        d.polygon([(a * SS, b * SS) for a, b in pts], fill=c)
+
+    def pl_line(x, y, pnl, rate, big):
+        """삼각형 + 금액(굵게) + 등락률. 반환: 줄 높이"""
+        fs, fr, ts = (58, 36, 34) if big else (44, 30, 26)
+        col = _p._col(pnl)
+        tri(x, y + (fs - ts) * 0.45 + 14, ts, pnl)
+        ax = x + ts + 16
+        amt = f"{_sgn(pnl)}원"
+        text(ax, y, amt, font(fs, True), col)
+        text(ax + tw(amt, font(fs, True)) + 18, y + (fs - fr) * 0.62, f"({_sgn(rate, '%', 2)})", font(fr), col)
+        return fs * 1.25
+
+    y = PAD
+    text(PAD, y, "장 마감 수익률", font(46, True), _p.INK)
+    st = sm.get("stamp") or ""
+    text(W - PAD - tw(st, font(30)), y + 14, st, font(30), _p.MUTED)
+    y += 82
+    d.line([PAD * SS, y * SS, (W - PAD) * SS, y * SS], fill=_p.LINE, width=2 * SS)
+    y += 30
+
+    for i, g in enumerate(sm["groups"]):
+        big = g["name"] == "전체"
+        h = 168 if g.get("total") is None else 200
+        if big:
+            h = 168
+        d.rounded_rectangle([PAD * SS, y * SS, (W - PAD) * SS, (y + h) * SS], radius=22 * SS, fill=_p.CARD_BG)
+        text(PAD + 30, y + 22, g["name"], font(30, True), _p.MUTED)
+        ly = y + 66
+        lh = pl_line(PAD + 30, ly, g["pnl"], g["rate"], big)
+        if g.get("total") is not None:
+            text(PAD + 30 + 50, ly + lh + 2, f"총수익률 {_sgn(g['total'], '%', 1)}", font(28), _p.MUTED)
+        y += h + 22
+
+    for key, label in (("best", "최고"), ("worst", "최저")):
+        s = sm.get(key)
+        if not s:
+            continue
+        d.rounded_rectangle([PAD * SS, y * SS, (W - PAD) * SS, (y + 150) * SS], radius=22 * SS, fill=_p.CARD_BG)
+        text(PAD + 30, y + 20, label, font(28, True), _p.MUTED)
+        text(PAD + 30 + tw(label, font(28, True)) + 18, y + 20, s["name"], font(32, True), _p.INK)
+        pl_line(PAD + 30, y + 74, s["pnl"], s["rate"], False)
+        y += 150 + 22
+
+    y += 4
+    notes = ["상세는 첨부 PDF 참고"] + [f"※ {n} 조회 실패" for n in sm.get("errors") or []] + ["※ 전일 종가 대비", "※ 오늘 산 종목은 실제와 다를 수 있음"]
+    for n in notes:
+        text(PAD, y, n, font(26), _p.MUTED)
+        y += 40
+    y += PAD - 10
+    out = img.crop((0, 0, W * SS, int(y * SS))).resize((W, int(y)), Image.LANCZOS)
+    out.save(path, "PNG")
+    return path
