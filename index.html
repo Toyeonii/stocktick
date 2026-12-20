@@ -6657,6 +6657,29 @@ function updateCoinBar(q) {
   updateMALast();
   if (!hoverTime) { renderOhlc(bar); renderMAInfo(bar.time); }
 }
+// 코인 분·시간봉: 화면이 잠겨 있거나 탭이 백그라운드면 시세가 1분에 한 번 정도만 들어와서, 그동안 새로 만든 봉이 시가=고가=저가=종가인 가로 줄(대시)이 됨
+// → 30초마다, 그리고 화면으로 돌아올 때 서버(업비트) 분봉을 다시 받아 실제 봉으로 교체 (보고 있던 확대·위치는 그대로)
+let coinRefreshBusy = false;
+async function refreshCoinIntra() {
+  if (document.hidden || coinRefreshBusy || !chartState || !chartState.coin) return;
+  const { code, period } = chartState;
+  if (!INTRA_MIN[period]) return;
+  coinRefreshBusy = true;
+  try {
+    const res = await fetch(`/api/coin-history?code=${code}&period=${period}`);
+    const data = await res.json();
+    if (!res.ok || !data.bars || !data.bars.length || !chartState || chartState.code !== code || chartState.period !== period) return;
+    chartState.bars = data.bars;
+    candleSeries.setData(data.bars.map(b => ({ ...b })));
+    volCap = computeVolCap(data.bars);
+    volSeries.setData(data.bars.map(volBar));
+    applyMA();
+    paintFillMarks();
+    if (!hoverTime) { renderOhlc(data.bars.at(-1)); renderMAInfo(data.bars.at(-1).time); }
+  } catch (e) {} finally { coinRefreshBusy = false; }
+}
+setInterval(refreshCoinIntra, 30000);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) refreshCoinIntra(); });
 // 코스피·코스닥 장중: 오늘 봉의 종가·고가·저가를 지수 현재값으로
 function updateIndexBar(i) {
   if (!chartState || chartState.kind !== "index" || chartState.period !== "D" || !chartState.includesToday) return;
