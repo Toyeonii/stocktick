@@ -1240,6 +1240,7 @@
   .seg button.idx-only { display: none; }   /* '1일' 분 차트는 국내 지수 상세에서만 */
   .detail-body.kr-index .seg button.idx-only { display: inline-block; }
   .detail-body.d1 #maSeg, .detail-body.d1 .ma-info { display: none !important; }   /* '1일'은 이동평균 없음 */
+  .detail-body.intra #maSeg, .detail-body.intra .ma-info { display: none !important; }   /* 코인 분·시간봉도 이동평균 없음 (일·주·월·년에만) */
   #d1Type { display: none; }   /* 선 / 캔들 전환: '1일'일 때만 */
   .detail-body.d1 #d1Type { display: inline-flex; }
   #d1Type button { display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; }
@@ -4601,7 +4602,7 @@ function applyMA() {
     const data = computeMA(bars, n);
     maSeries[n].setData(data.map(d => ({ ...d })));
     maValues[n] = new Map(data.map(d => [d.time, d.value]));
-    maSeries[n].applyOptions({ visible: maOn.includes(n) && !(chartState && chartState.fx) });
+    maSeries[n].applyOptions({ visible: maOn.includes(n) && !(chartState && (chartState.fx || isIntra(chartState.period))) });
   });
 }
 function updateMALast() {
