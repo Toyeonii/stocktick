@@ -6594,6 +6594,7 @@ function fitCoinQuote() {   // 금액이 큰 코인(비트코인 등)도 가격�
 }
 addEventListener("resize", () => { if (chartState && chartState.coin) fitCoinQuote(); });
 function openCoinChart(code) {
+  const wasCoin = !!(chartState && chartState.coin);   // 코인→코인 이동이면 고른 봉 단위를 유지
   clearOrdLines();
   const item = watchlist.find(w => w.code === code); if (!item) return;
   clearInterval(infoTimer); clearInterval(nxtTimer); clearInterval(expTimer); stopBook(); stopMem();   // 국내 종목용 갱신 중지
@@ -6612,6 +6613,7 @@ function openCoinChart(code) {
   $("dName").textContent = item.name;
   $("dCode").innerHTML = `<span>${esc(shortCode(code))}</span>${marketSpan(item.market)}`;
   normPeriod(true);
+  if (!wasCoin) setPeriod("m1");   // 코인 상세를 새로 열면 기본은 1분봉 (주식·지수에서 오면 일봉이었어도 1분으로)
   chartState = { code, kind: "index", coin: true, period: currentPeriod, bars: [], includesToday: false };   // 가격 표시(chartNum 등)가 코인 형식이 되도록 먼저 지정
   renderCoinQuote(lastQuotes[code]);
   paintAlertBtn();
