@@ -1240,7 +1240,6 @@
   .seg button.idx-only { display: none; }   /* '1일' 분 차트는 국내 지수 상세에서만 */
   .detail-body.kr-index .seg button.idx-only { display: inline-block; }
   .detail-body.d1 #maSeg, .detail-body.d1 .ma-info { display: none !important; }   /* '1일'은 이동평균 없음 */
-  .detail-body.intra #maSeg, .detail-body.intra .ma-info { display: none !important; }   /* 코인 분·시간봉도 이동평균 없음 (일·주·월·년에만) */
   #d1Type { display: none; }   /* 선 / 캔들 전환: '1일'일 때만 */
   .detail-body.d1 #d1Type { display: inline-flex; }
   #d1Type button { display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; }
@@ -4520,7 +4519,9 @@ const MA_DEFS = [
 ];
 const MA_KEY = "stocktick_ma";
 let hoverTime = null;  // 십자선이 가리키는 봉 (있으면 실시간 갱신이 범례를 덮어쓰지 않음)
-let maOn = JSON.parse(localStorage.getItem(MA_KEY) || "[5,20,60,120]");
+let maDay = JSON.parse(localStorage.getItem(MA_KEY) || "[5,20,60,120]");   // 일·주·월·년(기본 전부 켬)
+let maIntra = JSON.parse(localStorage.getItem(MA_KEY + "_intra") || "[]");   // 코인 분·시간봉(기본 꺼짐, 버튼으로 켬) — 따로 기억
+const maSet = () => (chartState && isIntra(chartState.period) ? maIntra : maDay);
 let maSeries = {};   // n -> 라인 시리즈
 let maValues = {};   // n -> Map(time -> 값)
 // 이동평균 계산용으로 선택 기간보다 앞쪽을 더 받아오는 일수 (120개 봉 이상 확보)
@@ -4541,6 +4542,7 @@ function setPeriod(p) {   // 기간 단위를 바꾸고 버튼·기간 입력 �
   document.querySelectorAll("#periodSeg button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
   $("detailBody").classList.toggle("intra", isIntra(p));
   $("detailBody").classList.toggle("d1", p === "d1");
+  syncMAButtons();   // 분·시간봉과 일봉 이상은 이평 켜짐 설정이 따로라 버튼 표시를 맞춤
   fitIdxSoon();
 }
 // 지수 상세 탭: 차트 | 일별 지수 (표는 1년치 일봉, 60일이 아니라 1년 전부 스크롤)
@@ -4602,7 +4604,7 @@ function applyMA() {
     const data = computeMA(bars, n);
     maSeries[n].setData(data.map(d => ({ ...d })));
     maValues[n] = new Map(data.map(d => [d.time, d.value]));
-    maSeries[n].applyOptions({ visible: maOn.includes(n) && !(chartState && (chartState.fx || isIntra(chartState.period))) });
+    maSeries[n].applyOptions({ visible: maSet().includes(n) && !(chartState && chartState.fx) });
   });
 }
 function updateMALast() {
@@ -4619,13 +4621,13 @@ function updateMALast() {
 function renderMAInfo(time) {
   const el = $("maInfo");
   if (!time || (chartState && chartState.fx)) { el.innerHTML = ""; return; }
-  el.innerHTML = MA_DEFS.filter(d => maOn.includes(d.n)).map(({ n, color }) => {
+  el.innerHTML = MA_DEFS.filter(d => maSet().includes(d.n)).map(({ n, color }) => {
     const v = maValues[n]?.get(time);
     return `<span><span style="color:${color}">${n}</span><b>${v === undefined ? "-" : (chartState && chartState.kind === "index" ? chartNum(v) : fmtNum(Math.round(v)))}</b></span>`;
   }).join("");
 }
 function syncMAButtons() {
-  document.querySelectorAll("#maSeg button").forEach(b => b.classList.toggle("on", maOn.includes(Number(b.dataset.n))));
+  document.querySelectorAll("#maSeg button").forEach(b => b.classList.toggle("on", maSet().includes(Number(b.dataset.n))));
 }
 
 function showChartMsg(text, isErr = false) {
@@ -4695,7 +4697,7 @@ function ensureChart() {
     maSeries[n] = chart.addLineSeries({
       color, lineWidth: 1,
       priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false,
-      visible: maOn.includes(n),
+      visible: maDay.includes(n),
     });
   });
   chart.timeScale().subscribeVisibleLogicalRangeChange(clampRange);
@@ -5907,10 +5909,11 @@ $("periodSeg").addEventListener("click", e => {
 $("maSeg").addEventListener("click", e => {
   const btn = e.target.closest("button"); if (!btn) return;
   const n = Number(btn.dataset.n);
-  maOn = maOn.includes(n) ? maOn.filter(x => x !== n) : [...maOn, n].sort((a, b) => a - b);
-  localStorage.setItem(MA_KEY, JSON.stringify(maOn));
+  const intraNow = !!(chartState && isIntra(chartState.period)), cur = maSet(), nxt = cur.includes(n) ? cur.filter(x => x !== n) : [...cur, n].sort((a, b) => a - b);
+  if (intraNow) maIntra = nxt; else maDay = nxt;
+  localStorage.setItem(intraNow ? MA_KEY + "_intra" : MA_KEY, JSON.stringify(nxt));
   syncMAButtons();
-  if (maSeries[n]) maSeries[n].applyOptions({ visible: maOn.includes(n) });
+  if (maSeries[n]) maSeries[n].applyOptions({ visible: nxt.includes(n) && !(chartState && chartState.fx) });
   renderMAInfo(chartState?.bars.at(-1)?.time);
 });
 syncMAButtons();
@@ -7214,7 +7217,7 @@ function legendForPrint() {
   if (!b) return "";
   const n = v => esc(chartNum(v));
   const line1 = `${esc(barLabel(b.time))} 기준　시가 ${n(b.open)} · 고가 ${n(b.high)} · 저가 ${n(b.low)} · 종가 ${n(b.close)} · 거래량 ${esc(fmtNum(b.volume))}`;
-  const mas = MA_DEFS.filter(d => maOn.includes(d.n)).map(d => {
+  const mas = MA_DEFS.filter(d => maSet().includes(d.n)).map(d => {
     const v = maValues[d.n]?.get(b.time);
     return `<span style="color:${d.color}">■</span> ${d.n}일 ${v === undefined ? "-" : n(chartState.kind === "index" ? v : Math.round(v))}`;
   });
@@ -7227,7 +7230,7 @@ async function printChart() {
   const chEl = $("dChange");
   const chCls = chEl.classList.contains("up") ? "pa-up" : chEl.classList.contains("down") ? "pa-down" : "";
   const periodName = { D: "일봉", W: "주봉", M: "월봉", Y: "연봉" }[chartState.period] || "";
-  const maText = MA_DEFS.filter(d => maOn.includes(d.n)).map(d => d.n).join("/") || "없음";
+  const maText = MA_DEFS.filter(d => maSet().includes(d.n)).map(d => d.n).join("/") || "없음";
   const now = getKST(), p2 = n => String(n).padStart(2, "0");
   const stamp = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`;
   const priceText = $("dPrice").childNodes[0]?.textContent || $("dPrice").textContent;
