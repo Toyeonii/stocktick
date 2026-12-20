@@ -289,6 +289,23 @@ def _kst_epoch(s):
     return calendar.timegm(time.strptime(str(s)[:19], "%Y-%m-%dT%H:%M:%S"))
 
 
+def _fill_gaps(bars, unit):
+    """체결이 없던 분은 업비트가 봉을 안 줘서 빈칸이 생김(저가 코인 1·5·15분봉) → 직전 종가로 채운 평평한 봉(거래량 0)을 넣음.
+    1시간 이상 봉은 그대로 둠. 처음~마지막 봉 사이만 채우고, 마지막 봉 뒤는 건드리지 않음."""
+    if unit > 15 or len(bars) < 2:
+        return bars
+    step, out = unit * 60, [bars[0]]
+    for b in bars[1:]:
+        prev = out[-1]
+        t = prev["time"] + step
+        while t < b["time"]:
+            c = prev["close"]
+            out.append({"time": t, "d": time.strftime("%Y-%m-%d", time.gmtime(t)), "open": c, "high": c, "low": c, "close": c, "volume": 0})
+            t += step
+        out.append(b)
+    return out
+
+
 def get_intraday(code, period):
     """분·시간봉 {"bars": [{time(초), d(YYYY-MM-DD), open, high, low, close, volume}]} 오래된 순. 기간 대신 '최근 N개'"""
     unit, total = INTRA[period]
@@ -327,7 +344,7 @@ def get_intraday(code, period):
         to_s = part[-1]["candle_date_time_kst"] + "+09:00"   # 가장 오래된 봉의 시작 시각 (그 봉은 빼고 그 이전부터)
     bars = [{"time": _kst_epoch(r["candle_date_time_kst"]), "d": _day(r["candle_date_time_kst"]), "open": r["opening_price"], "high": r["high_price"],
              "low": r["low_price"], "close": r["trade_price"], "volume": r["candle_acc_trade_volume"]} for r in rows]
-    return {"bars": sorted({b["time"]: b for b in bars}.values(), key=lambda b: b["time"])}
+    return {"bars": _fill_gaps(sorted({b["time"]: b for b in bars}.values(), key=lambda b: b["time"]), unit)}
 
 
 def get_sparks(codes):
