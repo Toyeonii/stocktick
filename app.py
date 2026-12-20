@@ -305,6 +305,7 @@ import stock_master
 import us_stocks
 import alert_notifier   # 서버 쪽 가격 알림(텔레그램)
 import fill_notifier   # KB 주문 체결 알림(주문 내역을 주기적으로 비교)
+import upbit_notice   # 업비트 새 공지(상장·유의·입출금 중단·점검) 텔레그램 알림 (공지 WebSocket)
 import backup   # 관심종목 하루 한 번 날짜별 백업
 import upbit_client   # 업비트 코인 시세 (공개 시세 API, 키 필요 없음). 코드는 "CR.KRW-BTC" 형식
 
@@ -2034,6 +2035,25 @@ def daily_report_test():
         return jsonify({"ok": False, "error": f"{type(e).__name__}: {e}"}), 502
 
 
+@app.route("/api/upbit-notice-status")
+def upbit_notice_status():
+    """[확인용] 업비트 공지 알림 상태. ?send=1 이면 샘플 공지를 텔레그램으로 한 통 (이 PC에서만)"""
+    if not _is_local_request():
+        return jsonify({"ok": False, "error": "이 PC에서만 볼 수 있어요"}), 403
+    out = {"ok": True, "configured": upbit_client.configured(), "telegram": alert_notifier.configured(),
+           "categories": upbit_notice.categories(), "status": dict(upbit_notice.status)}
+    if request.args.get("send") == "1":
+        if not alert_notifier.configured():
+            return jsonify({"ok": False, "error": ".env에 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID가 없어요"}), 400
+        try:
+            alert_notifier.send(upbit_notice.format_notice({"type": "announcement", "event_type": "CREATED", "category": "trade", "title": "[샘플] 업비트 공지 알림 테스트",
+                                                             "url": "https://upbit.com/service_center/notice", "listed_at": time.strftime("%Y-%m-%dT%H:%M:%S+09:00")}))
+            out["sent"] = True
+        except Exception as e:
+            return jsonify({"ok": False, "error": f"{type(e).__name__}: {e}"}), 502
+    return jsonify(out)
+
+
 @app.route("/api/telegram-test")
 def telegram_test():
     """[확인용] 텔레그램으로 테스트 메시지 한 통 (이 PC에서만)"""
@@ -2054,6 +2074,8 @@ if not MOCK:
         import daily_report   # 장 마감(15:40) 계좌별·종목별 오늘 수익률을 텔레그램으로
         daily_report.start(lambda: kb_client.get_balance(force=True), _report_quotes, alert_notifier.send, app_path("daily_report.json"), _is_trade_day_kst,
                            pdf_fn=_report_pdf, doc_fn=alert_notifier.send_document, card_fn=_report_card, photo_fn=alert_notifier.send_photo, coin_fn=_report_coin)
+    if upbit_client.configured() and alert_notifier.configured():   # 업비트 새 공지 → 텔레그램 (UPBIT_NOTICE=0 이면 끔)
+        upbit_notice.start(upbit_client._jwt, alert_notifier.send)
     backup.start(WATCH_FILE, app_path("backups"), alert_notifier.file_lock)   # 관심종목 하루 한 번 날짜별 백업 (최근 7개)
     threading.Thread(target=_auto_record_assets, daemon=True, name="asset-recorder").start()   # 전체 자산 하루 한 번 자동 기록
 
