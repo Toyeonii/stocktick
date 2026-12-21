@@ -235,25 +235,25 @@
   .stk-sum .ss-row b { font-size: 13px; font-weight: 700; }
   .stk-sum .ss-t { font-size: 11px; color: var(--faint); margin: 10px 0 4px; }
   .stk-sum .up { color: var(--up); } .stk-sum .down { color: var(--down); }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 12px; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .lo, :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .hi { display: flex; flex-direction: column; gap: 1px; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .hi { text-align: right; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 b { font-size: 12.5px; font-weight: 700; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 small, .stk-sum .ss-inv small { font-size: 10.5px; color: var(--faint); }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 small { color: var(--dim); }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .now { grid-column: 2; grid-row: 2; align-self: center; position: relative; height: 0; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .now span { position: absolute; bottom: 9px; white-space: nowrap; font-size: 11.5px; font-weight: 800; color: var(--text); }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .now span.up { color: var(--up); } :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .now span.down { color: var(--down); }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .lo { grid-column: 1; grid-row: 2; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .w52-track { grid-column: 2; grid-row: 2; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .hi { grid-column: 3; grid-row: 2; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .px { display: flex; align-items: baseline; gap: 5px; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .hi .px { justify-content: flex-end; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 em { font-style: normal; font-size: 10.5px; font-weight: 700; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 em.up { color: var(--up); } :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 em.down { color: var(--down); }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .w52-track i.up { background: var(--up); } :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .w52-track i.down { background: var(--down); }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .w52-track { position: relative; height: 6px; margin: 0; }
-  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra) .ss-52 .w52-track i { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--panel); transform: translate(-50%, -50%); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 12px; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .lo, :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .hi { display: flex; flex-direction: column; gap: 1px; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .hi { text-align: right; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 b { font-size: 12.5px; font-weight: 700; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 small, .stk-sum .ss-inv small { font-size: 10.5px; color: var(--faint); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 small { color: var(--dim); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .now { grid-column: 2; grid-row: 2; align-self: center; position: relative; height: 0; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .now span { position: absolute; bottom: 9px; white-space: nowrap; font-size: 11.5px; font-weight: 800; color: var(--text); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .now span.up { color: var(--up); } :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .now span.down { color: var(--down); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .lo { grid-column: 1; grid-row: 2; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .w52-track { grid-column: 2; grid-row: 2; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .hi { grid-column: 3; grid-row: 2; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .px { display: flex; align-items: baseline; gap: 5px; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .hi .px { justify-content: flex-end; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 em { font-style: normal; font-size: 10.5px; font-weight: 700; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 em.up { color: var(--up); } :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 em.down { color: var(--down); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .w52-track i.up { background: var(--up); } :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .w52-track i.down { background: var(--down); }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .w52-track { position: relative; height: 6px; margin: 0; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 .w52-track i { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: #fff; border: 2px solid var(--panel); transform: translate(-50%, -50%); }
   .stk-sum .ss-inv { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; margin-top: 8px; font-size: 11.5px; color: var(--dim); }
   .stk-sum .ss-inv b { font-size: 12.5px; font-weight: 700; margin-left: 3px; }
   .stk-sum .ss-row + .ss-52, .us-line .ss-row + .ss-52 { margin-top: 18px; }
@@ -293,6 +293,9 @@
   .detail-body.fx-mode .d-main { flex: 1 1 auto; min-height: 0; gap: 0; }
   .detail-body.fx-mode .chart-col { flex: 1 1 auto; min-height: 0; overflow: hidden; padding-right: 0; }
   .fx-extra .ss-52 { margin-top: 6px; }
+  #w52Block .ss-52 { padding-top: 18px; }   /* 정보 탭 52주 막대: 차트 아래 요약과 같은 모양 (점 위에 현재가, 양 끝에 가격·%·날짜) */
+  #w52Block .ss-52 .w52-track { margin: 0 !important; height: 6px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }
+  #w52Block .ss-52 b { font-size: 13px; }
   .fx-extra .ss-52 .w52-track { margin: 0 !important; height: 6px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }
   .fx-extra .ss-52 b { font-size: 13px; }
   .fx-extra .w52-title { font-size: 11.5px; color: var(--faint); }
@@ -1896,13 +1899,7 @@
           <div class="info-grid num">
           <section class="info-sec">
             <h3>시세정보</h3>
-            <div class="w52" id="w52Block" hidden>
-              <div class="w52-track"><span class="w52-now" id="w52Now">-</span></div>
-              <div class="w52-labels">
-                <div><span>52주 최저</span><b id="w52Low">-</b><small id="w52LowDate"></small></div>
-                <div class="r"><span>52주 최고</span><b id="w52High">-</b><small id="w52HighDate"></small></div>
-              </div>
-            </div>
+            <div class="w52" id="w52Block" hidden></div>   <!-- renderW52가 차트 아래 요약과 같은 막대(w52Html)로 채움 -->
             <dl class="kv">
               <div><dt>기준가</dt><dd id="iBase">-</dd></div>
               <div><dt>시가</dt><dd id="iOpen">-</dd></div>
@@ -4835,14 +4832,9 @@ function renderW52(price) {
   const blk = $("w52Block");
   if (!stockInfo || !stockInfo.w52_high || !stockInfo.w52_low || !price) { blk.hidden = true; return; }
   blk.hidden = false;
-  const lo = stockInfo.w52_low, hi = stockInfo.w52_high;
-  $("w52Low").textContent = fmtNum(lo); $("w52High").textContent = fmtNum(hi);
-  $("w52LowDate").textContent = yymmdd(stockInfo.w52_low_date); $("w52HighDate").textContent = yymmdd(stockInfo.w52_high_date);
-  // 말풍선이 양 끝에서 잘리지 않게 8~92% 안에서 위치
-  const pct = hi > lo ? (price - lo) / (hi - lo) * 100 : 50;
-  const el = $("w52Now");
-  el.textContent = fmtNum(price);
-  el.style.left = Math.min(92, Math.max(8, pct)) + "%";
+  const q = chartState && lastQuotes[chartState.code];
+  const h = w52Html(price, stockInfo.w52_low, stockInfo.w52_high, fmtNum, yymmdd(stockInfo.w52_low_date), yymmdd(stockInfo.w52_high_date), dirOf((q && q.change) || 0));
+  if (blk.innerHTML !== h) blk.innerHTML = h;
 }
 function renderInfo() {
   const i = stockInfo || {};
@@ -7238,7 +7230,7 @@ async function printChart() {
   if (!isIndex) {
     tables = `<div class="pa-tables">
       <div><h3>시세정보</h3><table>
-        <tr><td>52주 최저 / 최고</td><td>${esc($("w52Low").textContent)} / ${esc($("w52High").textContent)}</td></tr>
+        <tr><td>52주 최저 / 최고</td><td>${stockInfo && stockInfo.w52_low ? esc(fmtNum(stockInfo.w52_low)) + " / " + esc(fmtNum(stockInfo.w52_high)) : "-"}</td></tr>
         ${kvRows([["기준가", "iBase"], ["시가", "iOpen"], ["고가", "iHigh"], ["저가", "iLow"], ["거래량", "iVol"], ["거래대금", "iAmt"]])}
       </table></div>
       <div><h3>투자정보</h3><table>
