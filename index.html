@@ -1387,11 +1387,11 @@
   /* 아주 넓은 창: 정보 열을 차트 오른쪽에 고정하고 차트가 높이를 꽉 채움 */
   @media (min-width: 1180px) and (min-height: 500px) {
     .detail-body { overflow: hidden; }
-    .d-main { display: grid; grid-template-columns: minmax(0, 1fr) var(--info-w, 370px); gap: 22px; flex: 1 1 auto; min-height: 0; position: relative; }
+    .d-main { display: grid; grid-template-columns: minmax(0, 1fr) max(var(--info-w, 370px), 370px); gap: 22px; flex: 1 1 auto; min-height: 0; position: relative; }
     /* 차트와 오른쪽 탭 사이 경계: 끌어서 폭 조절, 더블클릭하면 기본 폭 */
     .col-split {
       display: block; position: absolute; top: 0; bottom: 0; width: 12px; z-index: 5;
-      right: calc(var(--info-w, 370px) - 6px); cursor: col-resize;   /* 오른쪽 칸의 왼쪽 테두리 위 */
+      right: calc(max(var(--info-w, 370px), 370px) - 6px); cursor: col-resize;   /* 오른쪽 칸의 왼쪽 테두리 위 */
     }
     .col-split::after {
       content: ""; position: absolute; top: 0; bottom: 0; left: 50%; width: 2px; transform: translateX(-50%);
@@ -1401,7 +1401,7 @@
     body.col-resizing { cursor: col-resize; user-select: none; }
     body.col-resizing iframe, body.col-resizing .chart-box { pointer-events: none; }
     /* PC 2열: 지수 상세는 탭 없이 왼쪽 차트 + 오른쪽 일별 지수 표를 한 번에 (표만 안에서 스크롤, 폭은 끌어서 조절) */
-    .detail-body.index-mode .col-split { right: calc(var(--info-w, 380px) - 6px); }
+    .detail-body.index-mode .col-split { right: calc(max(var(--info-w, 380px), 380px) - 6px); }
     .detail-body.index-mode > .idx-tabs { display: none; }
     .detail-body.index-mode .chart-col { container-type: inline-size; }
     @container (max-width: 700px) { .idx-info .ii-body { display: block; } }   /* 차트 열이 좁으면 지수 정보·시장 현황을 한 줄 한 칸(위아래)으로 — 오른쪽에 일별 지수 열이 생기면서 좁아짐 */
@@ -1419,7 +1419,7 @@
     /* 차트 열은 자체 스크롤: 차트는 화면 높이에 맞춰 적당히, 아래에 시세·투자정보 */
     .chart-col { overflow-y: auto; min-height: 0; padding-right: 6px; }
     .chart-col .chart-box { height: clamp(280px, 42vh, 430px); }
-    .detail-body.index-mode .d-main { grid-template-columns: minmax(0, 1fr) var(--info-w, 380px); }
+    .detail-body.index-mode .d-main { grid-template-columns: minmax(0, 1fr) max(var(--info-w, 380px), 380px); }
     .detail-body.index-mode .chart-col .chart-box, .detail-body.coin-mode .chart-col .chart-box { height: clamp(320px, 62vh, 680px); }
     /* PC 2열 환율 상세: 왼쪽 = 차트 + 아래 변동률·52주 카드, 오른쪽 열 = 일별 환율 표 (지수 상세와 같은 배치) */
     .detail-body.fx-mode .d-main { gap: 22px; }
@@ -7109,10 +7109,11 @@ setInterval(loadJpy, 60000);
 // ---------- 차트 | 오른쪽 탭 경계 끌어서 폭 조절 ----------
 (() => {
   const split = $("colSplit"), main = document.querySelector(".d-main");
-  const KEY = "stocktick_info_w", MIN = 260, DEF = 370;
-  const clampW = w => Math.round(Math.max(MIN, Math.min(w, main.getBoundingClientRect().width * 0.5)));
+  const KEY = "stocktick_info_w", DEF = 370;
+  const minW = () => ($("detailBody").classList.contains("index-mode") ? 380 : 370);   // 최소 폭 = 기본 폭 (종목·코인 370, 지수·환율 380) — 더 좁게는 못 줄임. CSS도 max()로 같은 값을 보장
+  const clampW = w => Math.round(Math.max(minW(), Math.min(w, main.getBoundingClientRect().width * 0.5)));
   const apply = w => main.style.setProperty("--info-w", w + "px");
-  try { const saved = Number(localStorage.getItem(KEY)); if (saved >= MIN) apply(saved); } catch (e) {}
+  try { const saved = Number(localStorage.getItem(KEY)); if (saved >= DEF) apply(saved); } catch (e) {}
   let dragging = false;
   split.addEventListener("pointerdown", e => {
     dragging = true; split.setPointerCapture(e.pointerId);
