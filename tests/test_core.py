@@ -412,15 +412,15 @@ class DailyReportTest(unittest.TestCase):
     def test_message_short_summary(self):
         import daily_report as D
         m = D.build_message(self.ACCS, self.Q, stamp="12/18 15:40")
-        self.assertIn("전체: +130,000원", m)               # 80,000 + 50,000
-        self.assertIn("KB 주계좌: +80,000원", m)           # 10*10000 + 2*(-10000)
-        self.assertIn("KB 가족계좌: +50,000원", m)         # 5*10000 (시세 없는 종목은 합계에서 제외)
-        self.assertIn("총수익률 +7.5%", m)
-        self.assertIn("▲ 최고 삼성전자\n   +150,000원", m)       # 두 계좌 합침
-        self.assertIn("▼ 최저 SK하이닉스\n   -20,000원", m)
-        self.assertIn("첨부 PDF", m)
-        self.assertNotIn("10주", m)                           # 종목별 상세는 PDF로
-        self.assertIn("오늘 새로 산", m)
+        self.assertTrue(m.startswith("📊 장 마감 12/18 15:40"))
+        self.assertIn("전체\n🔺 +130,000원 (+6.84%)", m)             # 80,000 + 50,000, 기준 = 전일 종가 평가 190만
+        self.assertIn("KB 주계좌\n🔺 +80,000원 (+5.71%)\n   총수익률 +7.5%", m)
+        self.assertIn("KB 가족계좌\n🔺 +50,000원 (+10.00%)", m)       # 시세 없는 종목은 합계에서 제외
+        self.assertIn("최고 삼성전자\n🔺 +150,000원", m)              # 두 계좌 합침
+        self.assertIn("최저 SK하이닉스\n🔽 -20,000원 (-5.00%)", m)     # 하락은 🔽 (🔻는 빨강이라 안 씀)
+        self.assertIn("상세는 첨부 PDF 참고", m)
+        self.assertNotIn("10주", m)                                      # 종목별 상세는 PDF로
+        self.assertIn("※ 오늘 산 종목은 실제와 다를 수 있음", m)
 
     def test_analyze_rows(self):
         import daily_report as D
@@ -478,7 +478,131 @@ class DailyReportTest(unittest.TestCase):
         import daily_report as D
         self.assertIsNone(D.build_message([{"name": "A", "holdings": []}], {}))
         m = D.build_message(self.ACCS[:1], self.Q, errors=[{"name": "KB 가족계좌", "error": "x"}])
-        self.assertIn("KB 가족계좌 조회 실패", m)
+        self.assertIn("※ KB 가족계좌 조회 실패", m)
+
+    def test_analyze_uses_kb_valuation_basis(self):
+        """KB 평가금액이 있으면 현재가=평가금액/수량, 오늘 손익=평가금액-수량×전일 종가 (KIS 시세가 달라도 표가 맞음)"""
+        import daily_report as D
+        acc = [{"name": "A", "holdings": [{"code": "005380", "name": "현대차", "qty": 18, "avg": 200000.0, "val": 4950000.0, "pnl": 1.0, "rate": 3.0}]}]
+        r = D.analyze(acc, {"005380": {"price": 274500, "change": 2000}})[0]["rows"][0]   # 전일 종가 272,500
+        self.assertEqual(r["price"], 275000)                      # 4,950,000 / 18
+        self.assertEqual(r["chg"], 2500)
+        self.assertEqual(r["day"], 4950000 - 18 * 272500)         # 45,000
+        self.assertAlmostEqual(r["rate"], 2500 / 272500 * 100)
+        self.assertEqual(r["val"], 4950000)
+        r2 = D.analyze([{"name": "A", "holdings": [{"code": "005380", "name": "현대차", "qty": 18}]}], {"005380": {"price": 274500, "change": 2000}})[0]["rows"][0]
+        self.assertEqual((r2["day"], r2["val"]), (36000, 18 * 274500))   # 평가금액이 없으면 시세 기준
+
+    def test_summary_with_coin(self):
+        import daily_report as D
+        accs = [{**self.ACCS[0], "total": 5000000.0, "pnl": 100000.0}]
+        coin = {"total": 10000000.0, "rate": 5.0, "pnl": 400000.0, "holdings": [{"val": 10000000.0, "day_rate": 10.0}]}
+        sm = D.summary(accs, self.Q, coin=coin)
+        d24 = 10000000 - 10000000 / 1.1
+        names = [g["name"] for g in sm["groups"]]
+        self.assertEqual(names[0], "전체")                       # 계좌가 하나여도 코인이 있으면 전체 카드
+        self.assertTrue(names[-1].startswith("코인"))
+        self.assertAlmostEqual(sm["groups"][0]["pnl"], 80000 + d24)
+        self.assertAlmostEqual(sm["groups"][-1]["pnl"], d24)
+        self.assertEqual(sm["groups"][-1]["total_pnl"], 400000.0)
+        self.assertEqual(sm["groups"][0]["sub"], "총자산 15,000,000원 (주식 5,000,000 · 코인 10,000,000)")
+        self.assertEqual(sm["groups"][1]["total_pnl"], 100000.0)  # 계좌 카드의 총수익금(KB 평가손익)
+        self.assertNotIn("코인", D.build_message(accs, self.Q))   # 글자 요약에는 코인 없음
+
+    def test_summary_without_coin_and_best_worst_qty(self):
+        import daily_report as D
+        sm = D.summary(self.ACCS, self.Q)
+        self.assertEqual([g["name"] for g in sm["groups"]], ["전체", "KB 주계좌", "KB 가족계좌"])
+        self.assertNotIn("sub", sm["groups"][0])                  # 총자산 값이 없으면 줄 없음
+        self.assertEqual((sm["best"]["name"], sm["best"]["pnl"], sm["best"]["qty"]), ("삼성전자", 150000, 15))   # 설명용: 주당 변동 × 수량(합산)
+        self.assertEqual((sm["worst"]["name"], sm["worst"]["qty"]), ("SK하이닉스", 2))
+        single = D.summary(self.ACCS[:1], {"005930": {"price": 110000, "change": 10000}})
+        self.assertEqual([g["name"] for g in single["groups"]], ["KB 주계좌"])   # 계좌 하나·코인 없음이면 전체 카드 없음
+        self.assertIsNone(single["worst"])                         # 종목이 하나뿐이면 최저는 안 보임
+
+    def test_card_caption(self):
+        import daily_report as D
+        sm = D.summary(self.ACCS, self.Q, stamp="12/18 15:40")
+        self.assertEqual(D.card_caption(sm), "장 마감 12/18 15:40 · 전체 +130,000원 (+6.84%)")
+
+    def test_card_renders_png(self):
+        import daily_report as D
+        import report_card
+        import report_pdf
+        try:
+            report_pdf.find_font()
+            import PIL  # noqa: F401
+        except (RuntimeError, ImportError):
+            self.skipTest("글꼴 또는 Pillow 없음")
+        coin = {"total": 10000000.0, "rate": 5.0, "pnl": 400000.0, "holdings": [{"val": 10000000.0, "day_rate": -3.0}]}
+        sm = D.summary(self.ACCS, self.Q, errors=[{"name": "KB 가족계좌", "error": "x"}], stamp="12/18 15:40", coin=coin)
+        with tempfile.TemporaryDirectory() as d:
+            path = report_card.render(sm, os.path.join(d, "c.png"))
+            from PIL import Image
+            with Image.open(path) as im:
+                self.assertEqual(im.format, "PNG")
+                self.assertEqual(im.width, report_card.W)
+                self.assertGreater(im.height, 600)               # 카드 여러 장 + 안내 줄
+
+    def test_run_once_sends_card_then_pdf_not_text(self):
+        import calendar
+        import daily_report as D
+        now = calendar.timegm((2026, 12, 18, 15, 41, 0)) - 9 * 3600
+        with tempfile.TemporaryDirectory() as d:
+            pdf = os.path.join(d, "x.pdf")
+            with open(pdf, "wb") as f:
+                f.write(b"%PDF-")
+            order, seen = [], {}
+            def card(sm):
+                seen["sm"] = sm
+                return "card.png"
+            ok = D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, lambda t: order.append("text"), os.path.join(d, "r.json"), now=now,
+                            pdf_fn=lambda bal, q, stamp: pdf, doc_fn=lambda p, c: order.append("doc"),
+                            card_fn=card, photo_fn=lambda p, cap: order.append("photo:" + cap), coin_fn=lambda: {"total": 1.0, "holdings": []})
+            self.assertTrue(ok)
+            self.assertEqual(order, ["photo:장 마감 12/18 15:41 · 전체 +130,000원 (+6.84%)", "doc"])   # 글자 요약은 안 보냄
+            self.assertEqual(seen["sm"]["stamp"], "12/18 15:41")
+
+    def test_card_failure_falls_back_to_text(self):
+        import calendar
+        import daily_report as D
+        now = calendar.timegm((2026, 12, 18, 15, 41, 0)) - 9 * 3600
+        with tempfile.TemporaryDirectory() as d:
+            order = []
+            def boom(sm):
+                raise RuntimeError("글꼴 없음")
+            state = os.path.join(d, "r.json")
+            self.assertTrue(D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, lambda t: order.append(t[:6]), state, now=now,
+                                       card_fn=boom, photo_fn=lambda p, c: order.append("photo")))
+            self.assertEqual(order, ["📊 장 마감"])                  # 사진은 안 나가고 글자만
+            self.assertFalse(D.due(now + 60, D._read_state(state)))   # 그래도 오늘 몫은 기록
+
+    def test_photo_send_failure_falls_back_to_text(self):
+        import calendar
+        import daily_report as D
+        now = calendar.timegm((2026, 12, 18, 15, 41, 0)) - 9 * 3600
+        with tempfile.TemporaryDirectory() as d:
+            order = []
+            def bad_photo(p, c):
+                raise OSError("net")
+            D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, lambda t: order.append("text"), os.path.join(d, "r.json"), now=now,
+                       card_fn=lambda sm: "c.png", photo_fn=bad_photo)
+            self.assertEqual(order, ["text"])
+
+    def test_coin_failure_still_sends_card_without_coin(self):
+        import calendar
+        import daily_report as D
+        now = calendar.timegm((2026, 12, 18, 15, 41, 0)) - 9 * 3600
+        with tempfile.TemporaryDirectory() as d:
+            seen = {}
+            def coin_boom():
+                raise RuntimeError("업비트 오류")
+            def card(sm):
+                seen["names"] = [g["name"] for g in sm["groups"]]
+                return "c.png"
+            D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, lambda t: None, os.path.join(d, "r.json"), now=now,
+                       card_fn=card, photo_fn=lambda p, c: None, coin_fn=coin_boom)
+            self.assertFalse(any(n.startswith("코인") for n in seen["names"]))
 
     def test_due_window_and_once_per_day(self):
         import calendar
@@ -516,3 +640,85 @@ class DailyReportTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, boom, path, now=now)
             self.assertTrue(D.run_once(lambda: {"accounts": self.ACCS}, lambda c: self.Q, lambda t: None, path, now=now + 300))
+
+
+class UpbitGapTest(unittest.TestCase):
+    def bars(self, *ts):
+        return [{"time": s, "d": "x", "open": 1, "high": 2, "low": 0.5, "close": float(i + 10), "volume": 5} for i, s in enumerate(ts)]
+
+    def test_fills_minutes_with_flat_bars(self):
+        import upbit_client
+        out = upbit_client._fill_gaps(self.bars(0, 240), 1)
+        self.assertEqual([b["time"] for b in out], [0, 60, 120, 180, 240])
+        for b in out[1:4]:
+            self.assertEqual((b["open"], b["high"], b["low"], b["close"], b["volume"]), (10.0, 10.0, 10.0, 10.0, 0))   # 직전 종가로 평평하게
+        self.assertEqual(out[4]["close"], 11.0)                       # 원래 봉은 그대로
+        self.assertEqual(out[1]["d"], "1970-01-01")
+
+    def test_unit_step_and_no_gap(self):
+        import upbit_client
+        out = upbit_client._fill_gaps(self.bars(0, 900, 1800), 15)
+        self.assertEqual([b["time"] for b in out], [0, 900, 1800])    # 빈칸 없으면 그대로
+        out = upbit_client._fill_gaps(self.bars(0, 2700), 15)
+        self.assertEqual([b["time"] for b in out], [0, 900, 1800, 2700])
+
+    def test_hour_bars_and_short_lists_untouched(self):
+        import upbit_client
+        b = self.bars(0, 7200)
+        self.assertEqual(upbit_client._fill_gaps(b, 60), b)           # 1시간 이상은 안 채움
+        self.assertEqual(upbit_client._fill_gaps(b[:1], 1), b[:1])
+        self.assertEqual(upbit_client._fill_gaps([], 1), [])
+
+
+class UpbitNoticeTest(unittest.TestCase):
+    def setUp(self):
+        import upbit_notice
+        upbit_notice._seen.clear()
+        upbit_notice.status.update(last_msg=None, last_error=None, sent=0)
+        self.N = upbit_notice
+
+    def msg(self, **kw):
+        m = {"type": "announcement", "event_type": "CREATED", "uuid": "u1", "category": "trade", "title": "ABC 거래지원 종료 안내",
+             "url": "https://upbit.com/service_center/notice?id=1", "listed_at": "2026-12-20T10:51:32.000+09:00"}
+        m.update(kw)
+        return json.dumps(m)
+
+    def test_categories_default_and_env(self):
+        from unittest import mock
+        with mock.patch.dict(os.environ, {"UPBIT_NOTICE_CATEGORIES": ""}):
+            self.assertEqual(self.N.categories(), ["notice", "trade", "wallet", "maintenance", "digital_asset"])
+        with mock.patch.dict(os.environ, {"UPBIT_NOTICE_CATEGORIES": "trade, event ,foo"}):
+            self.assertEqual(self.N.categories(), ["trade", "event"])          # 모르는 값은 거름
+        with mock.patch.dict(os.environ, {"UPBIT_NOTICE_CATEGORIES": "foo"}):
+            self.assertEqual(self.N.categories(), self.N.DEFAULT_CATEGORIES)    # 전부 틀리면 기본값
+        sub = json.loads(self.N.subscribe_message(["trade"]))
+        self.assertEqual(sub[1], {"type": "announcement", "categories": ["trade"], "include_body": False})
+
+    def test_format_notice(self):
+        text = self.N.format_notice(json.loads(self.msg()))
+        self.assertEqual(text.splitlines(), ["📢 업비트 공지 · 거래", "ABC 거래지원 종료 안내", "https://upbit.com/service_center/notice?id=1", "게시 12/20 10:51"])
+        self.assertIsNone(self.N.format_notice({"type": "ticker"}))
+        self.assertIsNone(self.N.format_notice(json.loads(self.msg(event_type="DELETED"))))
+        self.assertIn("(제목 없음)", self.N.format_notice(json.loads(self.msg(title=" "))))
+
+    def test_updated_only_when_enabled(self):
+        from unittest import mock
+        m = json.loads(self.msg(event_type="UPDATED"))
+        with mock.patch.dict(os.environ, {"UPBIT_NOTICE_UPDATED": "0"}):
+            self.assertIsNone(self.N.format_notice(m))
+        with mock.patch.dict(os.environ, {"UPBIT_NOTICE_UPDATED": "1"}):
+            self.assertIn("(수정)", self.N.format_notice(m))
+
+    def test_handle_sends_once_and_records_errors(self):
+        sent = []
+        self.assertTrue(self.N.handle(self.msg(), sent.append, now=1000))
+        self.assertFalse(self.N.handle(self.msg(), sent.append, now=1010))       # 같은 공지(재연결 직후)는 한 번만
+        self.assertTrue(self.N.handle(self.msg(uuid="u2"), sent.append, now=1020))
+        self.assertEqual(len(sent), 2)
+        self.assertEqual(self.N.status["sent"], 2)
+        self.assertTrue(self.N.handle(self.msg(uuid="u3"), sent.append, now=1000 + 86401 + 1))   # 하루 지난 뒤 새 공지가 오면 옛 기록 정리
+        self.assertTrue(self.N.handle(self.msg(), sent.append, now=1000 + 86401 + 2))             # 정리된 공지는 다시 오면 알림
+        self.assertFalse(self.N.handle("not json", sent.append))
+        self.assertFalse(self.N.handle(json.dumps({"error": {"name": "INVALID_AUTH", "message": "bad"}}), sent.append, now=5))
+        self.assertEqual(self.N.status["last_error"], "INVALID_AUTH: bad")
+        self.assertEqual(len(sent), 4)
