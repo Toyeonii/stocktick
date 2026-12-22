@@ -387,12 +387,16 @@
   .sheet-sub { padding: 0 16px 10px; text-align: center; font-size: 12px; color: var(--faint); }
   .sheet-opt { display: flex; align-items: center; justify-content: center; position: relative; width: 100%; padding: 14px 16px; background: none; border: 0; border-top: 1px solid var(--line); color: var(--text); font-size: 16px; font-weight: 600; cursor: pointer; }
   .sheet-opt:active { background: var(--raised); }
-  .sheet-row { position: relative; }
-  .sheet-row .sheet-opt { padding-left: 56px; padding-right: 84px; }   /* 왼쪽 화살표 자리 */
-  .gmv { position: absolute; left: 10px; top: 0; bottom: 0; display: flex; align-items: center; gap: 4px; }
-  .gmv button { width: 32px; height: 32px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); color: var(--dim); font-size: 12px; cursor: pointer; }
-  .gmv button:disabled { opacity: .3; cursor: default; }
-  .gmv button:active:not(:disabled) { background: var(--line); }
+  .sheet-head { position: relative; display: flex; align-items: center; justify-content: center; min-height: 48px; }
+  .sheet-head .sheet-title { padding: 14px 16px 2px; }
+  .gtool { position: absolute; right: 10px; top: 10px; height: 32px; padding: 0 12px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); color: var(--dim); font-size: 13px; font-weight: 600; cursor: pointer; }
+  .gtool:disabled { opacity: .3; cursor: default; }
+  .gbar { position: absolute; left: 10px; right: 10px; top: 10px; display: flex; gap: 6px; }
+  .gbar .gtool { position: static; }
+  .gbar .arrow { width: 44px; padding: 0; font-size: 14px; color: var(--text); }
+  .gbar .done { margin-left: auto; color: var(--gold); border-color: var(--gold); }
+  .gedit .sheet-title { visibility: hidden; }
+  .sheet-opt.sel { background: var(--raised); box-shadow: inset 3px 0 0 var(--gold); }
   .sheet-opt.on { color: var(--gold); }
   .sheet-opt .sk { position: absolute; right: 18px; font-size: 13px; }
   .sheet-cancel { padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; color: var(--text); font-size: 16px; font-weight: 700; cursor: pointer; }
@@ -1581,8 +1585,10 @@
   <div class="sheet-back" id="groupSheet" hidden>
     <div class="sheet" role="dialog" aria-label="그룹 선택">
       <div class="sheet-card">
-        <div class="sheet-title">그룹 선택</div>
-        <div class="sheet-sub">이름을 누르면 이동 · 화살표를 누르면 순서 변경</div>
+        <div class="sheet-head"><div class="sheet-title">그룹 선택</div>
+          <button type="button" class="gtool" id="gEditBtn">순서 변경</button>
+          <div class="gbar" id="gEditBar" hidden><button type="button" class="gtool arrow" id="gUp" aria-label="위로">▲</button><button type="button" class="gtool arrow" id="gDown" aria-label="아래로">▼</button><button type="button" class="gtool done" id="gDone">완료</button></div></div>
+        <div class="sheet-sub" id="groupSub">누르면 그 그룹으로 이동해요</div>
         <div id="groupOpts" style="max-height:min(52vh,420px);overflow-y:auto"></div>
       </div>
       <button class="sheet-cancel" id="groupCancel" type="button">닫기</button>
@@ -2258,50 +2264,51 @@ function renderGroups() {
   $("groupName").textContent = gstate.groups[gstate.active].name;
 }
 // ▾ 버튼: 전체 그룹을 목록(시트)으로 펼쳐 한 번에 고름. 칩 줄은 그대로 두고 보조로만 씀
-// 그룹마다 화살표 하나: 누를 때마다 지금 방향으로 한 칸 이동(기본 위), 끝에 닿으면 방향이 뒤집혀 반대로 감
-const gmvDir = new WeakMap();
-function gmvNext(g, i) {
-  const n = gstate.groups.length;
-  let d = gmvDir.get(g) || -1;
-  if (i + d < 0 || i + d >= n) d = -d;
-  return d;
-}
+// 순서 변경: 시트 위의 `순서 변경`을 누르면 편집 모드 → 그룹을 골라(선택 표시) 위 ▲▼ 한 쌍을 계속 눌러 올리고 내림, `완료`로 끝
+let gEdit = false, gSel = null;   // gSel = 고른 그룹 객체 (순서가 바뀌어도 따라감)
 function paintGroupOpts() {
-  $("groupOpts").innerHTML = gstate.groups.map((g, i) => {
-    const d = gmvNext(g, i);
-    return `<div class="sheet-row"><button type="button" class="sheet-opt${i === gstate.active ? " on" : ""}" data-g="${i}">${esc(g.name)}<span class="sk">${i === gstate.active ? "✓ " : ""}${g.items.length}종목</span></button>`
-      + `<span class="gmv"><button type="button" data-g="${i}" aria-label="${d < 0 ? "위로" : "아래로"} 이동"${gstate.groups.length < 2 ? " disabled" : ""}>${d < 0 ? "▲" : "▼"}</button></span></div>`;
-  }).join("");
+  const n = gstate.groups.length, si = gSel ? gstate.groups.indexOf(gSel) : -1;
+  $("groupOpts").innerHTML = gstate.groups.map((g, i) =>
+    `<button type="button" class="sheet-opt${i === gstate.active ? " on" : ""}${gEdit && g === gSel ? " sel" : ""}" data-g="${i}">${esc(g.name)}<span class="sk">${i === gstate.active ? "✓ " : ""}${g.items.length}종목</span></button>`
+  ).join("");
+  $("groupSheet").classList.toggle("gedit", gEdit);
+  $("gEditBtn").hidden = gEdit || n < 2;
+  $("gEditBar").hidden = !gEdit;
+  $("gUp").disabled = si <= 0;
+  $("gDown").disabled = si < 0 || si >= n - 1;
+  $("groupSub").textContent = gEdit ? (si < 0 ? "순서를 바꿀 그룹을 먼저 누르세요" : "▲▼를 눌러 옮기고, 끝나면 완료") : "누르면 그 그룹으로 이동해요";
 }
 function openGroupSheet() {
   closeGroupMenu();
+  gEdit = false; gSel = null;
   paintGroupOpts();
   $("groupSheet").hidden = false;
   $("groupOpts").querySelector(".sheet-opt.on")?.scrollIntoView({ block: "center" });
 }
-function moveGroup(i) {   // 그룹 순서 바꾸기: 줄의 화살표 하나. 선택된 그룹은 그대로 따라감
-  const moved = gstate.groups[i], d = gmvNext(moved, i), j = i + d;
-  if (j < 0 || j >= gstate.groups.length) return;
-  gmvDir.set(moved, d);
+function moveGroup(d) {   // 고른 그룹을 한 칸 위(-1)/아래(1)로. 보고 있던 그룹은 그대로 따라감
+  const i = gSel ? gstate.groups.indexOf(gSel) : -1, j = i + d;
+  if (i < 0 || j < 0 || j >= gstate.groups.length) return;
   const cur = gstate.groups[gstate.active];
   [gstate.groups[i], gstate.groups[j]] = [gstate.groups[j], gstate.groups[i]];
   gstate.active = gstate.groups.indexOf(cur);
   localStorage.setItem(GROUPS_KEY, JSON.stringify(gstate));
-  const box = $("groupOpts"), top = box.scrollTop;
   paintGroupOpts();
-  box.scrollTop = top;
+  $("groupOpts").querySelector(".sheet-opt.sel")?.scrollIntoView({ block: "nearest" });
   renderGroups();
   scheduleServerSave();
 }
-function closeGroupSheet() { $("groupSheet").hidden = true; }
+function closeGroupSheet() { $("groupSheet").hidden = true; gEdit = false; gSel = null; }
 $("gDrop").addEventListener("click", openGroupSheet);
 $("groupCancel").addEventListener("click", closeGroupSheet);
+$("gEditBtn").addEventListener("click", () => { gEdit = true; gSel = gstate.groups[gstate.active]; paintGroupOpts(); $("groupOpts").querySelector(".sheet-opt.sel")?.scrollIntoView({ block: "nearest" }); });
+$("gDone").addEventListener("click", () => { gEdit = false; gSel = null; paintGroupOpts(); });
+$("gUp").addEventListener("click", () => moveGroup(-1));
+$("gDown").addEventListener("click", () => moveGroup(1));
 $("groupSheet").addEventListener("click", e => {
   if (e.target.id === "groupSheet") { closeGroupSheet(); return; }
-  const mv = e.target.closest(".gmv button");
-  if (mv) { if (!mv.disabled) moveGroup(Number(mv.dataset.g)); return; }
   const b = e.target.closest(".sheet-opt");
   if (!b) return;
+  if (gEdit) { gSel = gstate.groups[Number(b.dataset.g)]; paintGroupOpts(); return; }   // 편집 중엔 이동하지 않고 고르기만
   closeGroupSheet();
   switchGroup(Number(b.dataset.g));
 });
