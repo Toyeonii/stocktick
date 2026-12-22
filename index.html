@@ -387,6 +387,12 @@
   .sheet-sub { padding: 0 16px 10px; text-align: center; font-size: 12px; color: var(--faint); }
   .sheet-opt { display: flex; align-items: center; justify-content: center; position: relative; width: 100%; padding: 14px 16px; background: none; border: 0; border-top: 1px solid var(--line); color: var(--text); font-size: 16px; font-weight: 600; cursor: pointer; }
   .sheet-opt:active { background: var(--raised); }
+  .sheet-row { position: relative; }
+  .sheet-row .sheet-opt { padding-left: 84px; padding-right: 84px; }   /* 왼쪽 ▲▼ 자리 */
+  .gmv { position: absolute; left: 10px; top: 0; bottom: 0; display: flex; align-items: center; gap: 4px; }
+  .gmv button { width: 32px; height: 32px; border-radius: 8px; background: var(--raised); border: 1px solid var(--line); color: var(--dim); font-size: 12px; cursor: pointer; }
+  .gmv button:disabled { opacity: .3; cursor: default; }
+  .gmv button:active:not(:disabled) { background: var(--line); }
   .sheet-opt.on { color: var(--gold); }
   .sheet-opt .sk { position: absolute; right: 18px; font-size: 13px; }
   .sheet-cancel { padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 16px; color: var(--text); font-size: 16px; font-weight: 700; cursor: pointer; }
@@ -1576,7 +1582,7 @@
     <div class="sheet" role="dialog" aria-label="그룹 선택">
       <div class="sheet-card">
         <div class="sheet-title">그룹 선택</div>
-        <div class="sheet-sub">누르면 그 그룹으로 이동해요</div>
+        <div class="sheet-sub">누르면 그 그룹으로 이동 · ▲▼로 순서 변경</div>
         <div id="groupOpts" style="max-height:min(52vh,420px);overflow-y:auto"></div>
       </div>
       <button class="sheet-cancel" id="groupCancel" type="button">닫기</button>
@@ -2252,19 +2258,39 @@ function renderGroups() {
   $("groupName").textContent = gstate.groups[gstate.active].name;
 }
 // ▾ 버튼: 전체 그룹을 목록(시트)으로 펼쳐 한 번에 고름. 칩 줄은 그대로 두고 보조로만 씀
+function paintGroupOpts() {
+  const n = gstate.groups.length;
+  $("groupOpts").innerHTML = gstate.groups.map((g, i) =>
+    `<div class="sheet-row"><button type="button" class="sheet-opt${i === gstate.active ? " on" : ""}" data-g="${i}">${esc(g.name)}<span class="sk">${i === gstate.active ? "✓ " : ""}${g.items.length}종목</span></button>`
+    + `<span class="gmv"><button type="button" data-mv="-1" data-g="${i}" aria-label="위로"${i === 0 ? " disabled" : ""}>▲</button><button type="button" data-mv="1" data-g="${i}" aria-label="아래로"${i === n - 1 ? " disabled" : ""}>▼</button></span></div>`
+  ).join("");
+}
 function openGroupSheet() {
   closeGroupMenu();
-  $("groupOpts").innerHTML = gstate.groups.map((g, i) =>
-    `<button type="button" class="sheet-opt${i === gstate.active ? " on" : ""}" data-g="${i}">${esc(g.name)}<span class="sk">${i === gstate.active ? "✓ " : ""}${g.items.length}종목</span></button>`
-  ).join("");
+  paintGroupOpts();
   $("groupSheet").hidden = false;
   $("groupOpts").querySelector(".sheet-opt.on")?.scrollIntoView({ block: "center" });
+}
+function moveGroup(i, d) {   // 그룹 순서 바꾸기: 시트의 ▲▼. 선택된 그룹은 그대로 따라감
+  const j = i + d;
+  if (j < 0 || j >= gstate.groups.length) return;
+  const cur = gstate.groups[gstate.active];
+  [gstate.groups[i], gstate.groups[j]] = [gstate.groups[j], gstate.groups[i]];
+  gstate.active = gstate.groups.indexOf(cur);
+  localStorage.setItem(GROUPS_KEY, JSON.stringify(gstate));
+  const box = $("groupOpts"), top = box.scrollTop;
+  paintGroupOpts();
+  box.scrollTop = top;
+  renderGroups();
+  scheduleServerSave();
 }
 function closeGroupSheet() { $("groupSheet").hidden = true; }
 $("gDrop").addEventListener("click", openGroupSheet);
 $("groupCancel").addEventListener("click", closeGroupSheet);
 $("groupSheet").addEventListener("click", e => {
   if (e.target.id === "groupSheet") { closeGroupSheet(); return; }
+  const mv = e.target.closest(".gmv button");
+  if (mv) { if (!mv.disabled) moveGroup(Number(mv.dataset.g), Number(mv.dataset.mv)); return; }
   const b = e.target.closest(".sheet-opt");
   if (!b) return;
   closeGroupSheet();
