@@ -597,3 +597,51 @@ def get_balance_raw(acc_id="1"):
     if not acc:
         raise RuntimeError(f"{acc_id}번 계좌 키가 .env 에 없어요 (있는 계좌: {', '.join(a['id'] for a in ACCOUNTS)})")
     return _call(acc, "ssqm2952", {"excg_mktpr_ccd": "A"})
+
+
+# ---- 알림용 조회 (2026-12-23): 계좌 권리 발생(배당·증자 등)·배당금 입금. 보기 전용 ----
+def _dt(s):
+    s = "".join(ch for ch in str(s or "") if ch.isdigit())
+    return f"{s[4:6]}/{s[6:8]}" if len(s) >= 8 else ""
+
+
+def get_rights(days=120):
+    """계좌 권리 발생 내역(srqm3051) -> [{key, accName, name, kind, base, hold, alloc, expect, fixed, payDt}]. 계좌 하나가 실패해도 나머지는 돌려줌(errors)"""
+    start = time.strftime("%Y%m%d", time.gmtime(time.time() + 9 * 3600 - days * 86400))
+    out, errors = [], []
+    for acc in ACCOUNTS:
+        try:
+            body = _call(acc, "srqm3051", {"strt_dt": start, "rgt_clsf": "0", "is_cd": "", "nxt_key": ""})
+        except Exception as e:
+            errors.append({"name": acc["name"], "error": str(e)})
+            continue
+        for r in body.get("Record1") or []:
+            code = (r.get("is_cd") or "").strip()
+            kind = (r.get("rgt_ccd_nm") or "").strip()
+            base = (r.get("bss_dt") or "").strip()
+            out.append({"key": f"rt|{acc['id']}|{code}|{kind}|{base}", "accName": acc["name"], "code": _code(code) or code,
+                        "name": (r.get("is_nm") or "").strip(), "kind": kind, "base": base,
+                        "hold": _n(r.get("hld_q")), "alloc": _n(r.get("alct_q")), "expect": _n(r.get("dvdnd_expt_amt")),
+                        "fixed": _n(r.get("dvdnd_dfnt_amt")), "payDt": (r.get("csh_py_dt") or "").strip()})
+    return {"items": out, "errors": errors}
+
+
+def get_dividend_deposits(days=14):
+    """최근 거래내역(swqa2301)에서 배당금 입금만 -> [{key, accName, date, name, amount}]"""
+    end = _kst_today()
+    start = time.strftime("%Y%m%d", time.gmtime(time.time() + 9 * 3600 - days * 86400))
+    out, errors = [], []
+    for acc in ACCOUNTS:
+        try:
+            body = _call(acc, "swqa2301", {"strt_dt": start, "end_dt": end, "is_no": "", "nxt_key": "", "srt_clsf": "2"})
+        except Exception as e:
+            errors.append({"name": acc["name"], "error": str(e)})
+            continue
+        for r in body.get("Record1") or []:
+            smry = (r.get("smry_nm") or "").strip()
+            if "배당" not in smry or "입금" not in smry:
+                continue
+            amt = _n((r.get("ec_amt") or "").strip()) or _n((r.get("dl_amt") or "").replace(",", ""))
+            out.append({"key": f"dv|{acc['id']}|{(r.get('dl_dt') or '').strip()}|{(r.get('dl_sq') or '').strip()}", "accName": acc["name"],
+                        "date": (r.get("dl_dt") or "").strip(), "name": (r.get("is_nm") or "").strip(), "amount": amt})
+    return {"items": out, "errors": errors}

@@ -2777,3 +2777,69 @@ def get_us_info(symb):
             "prev_volume": _num(o.get("pvol")), "prev_close": _num(o.get("base"))}
     _us_info_cache[symb] = (now, data)
     return data
+
+
+# ---------- 종목 이벤트 알림용 조회 (뉴스·예탁원 일정, 2026-12-23) ----------
+# KIS 공식 예제(koreainvestment/open-trading-api examples_llm/domestic_stock) 기준. 필드명·파라미터는 집 PC에서 kis-raw-debug 로 확인 전.
+def _only_digits(v):
+    return "".join(ch for ch in str(v or "") if ch.isdigit())
+
+
+def get_news_titles(code, limit=20):
+    """종목별 뉴스·공시 제목(FHKST01011800) -> [{key, time('MM/DD HH:MM'), title, source}] (최신순)"""
+    status, body = _kis_get("FHKST01011800", "/uapi/domestic-stock/v1/quotations/news-title",
+                            {"FID_NEWS_OFER_ENTP_CODE": "", "FID_COND_MRKT_CLS_CODE": "", "FID_INPUT_ISCD": code, "FID_TITL_CNTT": "",
+                             "FID_INPUT_DATE_1": "", "FID_INPUT_HOUR_1": "", "FID_RANK_SORT_CLS_CODE": "", "FID_INPUT_SRNO": ""})
+    if status != 200 or str(body.get("rt_cd", "0")) != "0":
+        raise RuntimeError(f"뉴스 조회 실패 ({status} {body.get('msg1')})")
+    out = []
+    for r in (body.get("output") or [])[:limit]:
+        title = (r.get("hts_pbnt_titl_cntt") or "").strip()
+        if not title:
+            continue
+        d, t = _only_digits(r.get("data_dt")), _only_digits(r.get("data_tm"))
+        out.append({"key": f"{code}|{d}|{t}|{(r.get('cntt_usiq_srno') or '').strip()}|{title[:40]}",
+                    "time": f"{d[4:6]}/{d[6:8]} {t[:2]}:{t[2:4]}" if len(d) >= 8 and len(t) >= 4 else "",
+                    "title": title, "source": (r.get("dorg") or "").strip()})
+    return out
+
+
+# 종류 -> (경로 끝, TR ID, 이름, 추가 파라미터, [(라벨, 응답 필드)...])
+KSD_KINDS = {
+    "dividend": ("dividend", "HHKDB669102C0", "배당", {"GB1": "0", "HIGH_GB": ""},
+                 [("종류", "divi_kind"), ("현금배당", "per_sto_divi_amt"), ("배당률(%)", "divi_rate"), ("지급일", "divi_pay_dt")]),
+    "paidin": ("paidin-capin", "HHKDB669100C0", "유상증자", {"GB1": "2"},
+               [("발행예정가", "fix_price"), ("할인율(%)", "disc_rate"), ("권리락", "right_dt"), ("청약", "sub_term"), ("상장", "list_date")]),
+    "bonus": ("bonus-issue", "HHKDB669101C0", "무상증자", {},
+              [("배정율", "fix_rate"), ("권리락", "right_dt"), ("상장", "list_date")]),
+    "capdcrs": ("cap-dcrs", "HHKDB669106C0", "감자", {},
+                [("구분", "reduce_cap_type"), ("배정율", "reduce_cap_rate"), ("거래정지", "td_stop_dt"), ("상장", "list_dt")]),
+    "merger": ("merger-split", "HHKDB669104C0", "합병·분할", {},
+               [("사유", "merge_type"), ("상대", "opp_cust_nm"), ("비율", "merge_rate"), ("거래정지", "td_stop_dt"), ("상장", "list_dt")]),
+    "revsplit": ("rev-split", "HHKDB669105C0", "액면분할·병합", {"MARKET_GB": "0"},
+                 [("변경전", "inter_bf_face_amt"), ("변경후", "inter_af_face_amt"), ("거래정지", "td_stop_dt"), ("상장", "list_dt")]),
+    "meeting": ("sharehld-meet", "HHKDB669111C0", "주주총회", {},
+                [("사유", "gen_meet_type"), ("의안", "agenda")]),
+    "ipo": ("pub-offer", "HHKDB669108C0", "공모주 청약", {},
+            [("공모가", "fix_subscr_pri"), ("청약", "subscr_dt"), ("납입", "pay_dt"), ("상장", "list_dt"), ("주간사", "lead_mgr")]),
+}
+
+
+def get_ksd_events(kind, code, start, end):
+    """예탁원 일정 한 종류를 종목 하나·기간(YYYYMMDD)으로 조회 -> [{key, kind, label, code, date(YYYYMMDD), detail}]"""
+    path, tr, label, extra, fields = KSD_KINDS[kind]
+    params = {"CTS": "", "F_DT": start, "T_DT": end, "SHT_CD": code, **extra}
+    status, body = _kis_get(tr, f"/uapi/domestic-stock/v1/ksdinfo/{path}", params)
+    if status != 200 or str(body.get("rt_cd", "0")) != "0":
+        raise RuntimeError(f"{label} 일정 조회 실패 ({status} {body.get('msg1')})")
+    out = []
+    for r in body.get("output1") or []:
+        date = _only_digits(r.get("record_date") or r.get("gen_meet_dt"))[:8]
+        parts = []
+        for lb, f in fields:
+            v = str(r.get(f) or "").strip()
+            if v and v not in ("0", "0.0", "0.00"):
+                parts.append(f"{lb} {v}")
+        out.append({"key": f"{kind}|{code}|{date}|{'|'.join(parts)[:60]}", "kind": kind, "label": label, "code": code,
+                    "date": date, "detail": " · ".join(parts)})
+    return out

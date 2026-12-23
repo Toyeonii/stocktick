@@ -722,3 +722,99 @@ class UpbitNoticeTest(unittest.TestCase):
         self.assertFalse(self.N.handle(json.dumps({"error": {"name": "INVALID_AUTH", "message": "bad"}}), sent.append, now=5))
         self.assertEqual(self.N.status["last_error"], "INVALID_AUTH: bad")
         self.assertEqual(len(sent), 4)
+
+
+class EventNotifierTest(unittest.TestCase):
+    def setUp(self):
+        import event_notifier as E
+        self.E = E
+        self.tmp = tempfile.mkdtemp()
+        self.path = os.path.join(self.tmp, "seen.json")
+        self.sent = []
+        self.names = {"005930": "삼성전자", "000660": "SK하이닉스"}
+
+    def news(self, *titles):
+        return lambda c: [{"key": f"{c}|{t}", "time": "12/23 09:00", "title": t, "source": "공시"} for t in titles]
+
+    def test_news_first_scan_only_remembers(self):
+        st = self.E.Store(self.path)
+        sleep = lambda s: None
+        self.E.scan_news(st, ["005930"], [], self.names, self.news("A", "B"), self.sent.append, sleep)
+        self.assertEqual(self.sent, [])   # 처음엔 기억만
+        self.E.scan_news(st, ["005930"], [], self.names, self.news("C", "A", "B"), self.sent.append, sleep)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("삼성전자", self.sent[0])
+        self.assertIn("C", self.sent[0])
+        st2 = self.E.Store(self.path)   # 파일에서 다시 읽어도 중복 알림 없음
+        self.E.scan_news(st2, ["005930"], [], self.names, self.news("C", "A", "B"), self.sent.append, sleep)
+        self.assertEqual(len(self.sent), 1)
+
+    def test_news_watch_only_when_enabled(self):
+        st = self.E.Store(self.path)
+        sleep = lambda s: None
+        self.E.scan_news(st, [], ["000660"], self.names, self.news("A"), self.sent.append, sleep, include_watch=True)
+        self.E.scan_news(st, [], ["000660"], self.names, self.news("A", "B"), self.sent.append, sleep, include_watch=True)
+        self.assertIn("관심", self.sent[0])
+        n = len(self.sent)
+        self.E.scan_news(st, [], ["000660"], self.names, self.news("A", "B", "C"), self.sent.append, sleep)   # 옵션 꺼짐: 조회 안 함
+        self.assertEqual(len(self.sent), n)
+
+    def test_status_change_added_and_removed(self):
+        st = self.E.Store(self.path)
+        sleep = lambda s: None
+        self.E.scan_status(st, ["005930"], [], self.names, lambda c: ["투자주의", "VI"], self.sent.append, sleep)
+        self.assertEqual(self.sent, [])
+        self.E.scan_status(st, ["005930"], [], self.names, lambda c: ["투자주의", "VI"], self.sent.append, sleep)
+        self.assertEqual(self.sent, [])   # 그대로면 알림 없음
+        self.E.scan_status(st, ["005930"], [], self.names, lambda c: ["투자경고"], self.sent.append, sleep)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("지정: 투자경고", self.sent[0])
+        self.assertIn("해제: 투자주의", self.sent[0])
+        self.assertNotIn("VI", self.sent[0])   # VI 는 무시
+
+    def test_schedule_new_and_imminent(self):
+        import time as _t
+        st = self.E.Store(self.path)
+        sleep = lambda s: None
+        now = _t.mktime(_t.strptime("20261222120000", "%Y%m%d%H%M%S")) - 9 * 3600 + 9 * 3600
+        ev = lambda date: [{"key": f"dividend|005930|{date}|x", "kind": "dividend", "label": "배당", "code": "005930", "date": date, "detail": "현금배당 361"}]
+        calls = {"d": "20261230"}
+        fetch = lambda kind, c, s, e: ev(calls["d"]) if kind == "dividend" else []
+        self.E.scan_schedule(st, ["005930"], [], self.names, fetch, self.sent.append, now=now, sleep=sleep)
+        self.assertEqual(self.sent, [])
+        calls["d"] = "20261231"   # 새 일정이 잡힘
+        self.E.scan_schedule(st, ["005930"], [], self.names, fetch, self.sent.append, now=now, sleep=sleep)
+        self.assertEqual(len(self.sent), 1)
+        self.assertIn("배당 일정", self.sent[0])
+        self.assertIn("현금배당 361", self.sent[0])
+        calls["d"] = "20261223"   # 내일이 기준일이면 임박 알림 한 번
+        self.E.scan_schedule(st, ["005930"], [], self.names, fetch, self.sent.append, now=now, sleep=sleep)
+        self.assertEqual(len(self.sent), 3)   # 새 키(날짜 변경) 알림 + 임박
+        self.assertIn("임박", self.sent[2])
+        self.E.scan_schedule(st, ["005930"], [], self.names, fetch, self.sent.append, now=now, sleep=sleep)
+        self.assertEqual(len(self.sent), 3)
+
+    def test_kb_rights_and_deposits(self):
+        st = self.E.Store(self.path)
+        rights = {"items": [], "errors": []}
+        deposits = {"items": [], "errors": []}
+        self.E.scan_kb(st, lambda: rights, lambda: deposits, self.sent.append)
+        rights["items"].append({"key": "rt|1|005930|배당|20261230", "accName": "개인", "code": "005930", "name": "삼성전자", "kind": "배당",
+                                "base": "20261230", "hold": 100, "alloc": 0, "expect": 36100, "fixed": 0, "payDt": ""})
+        deposits["items"].append({"key": "dv|1|20261227|1", "accName": "개인", "date": "20261227", "name": "삼성전자", "amount": 36100})
+        self.E.scan_kb(st, lambda: rights, lambda: deposits, self.sent.append)
+        self.assertEqual(len(self.sent), 2)
+        self.assertIn("예정 36,100원", self.sent[0])
+        self.assertIn("배당금 입금", self.sent[1])
+        self.E.scan_kb(st, lambda: rights, lambda: deposits, self.sent.append)
+        self.assertEqual(len(self.sent), 2)
+
+    def test_kb_first_scan_failure_keeps_priming(self):
+        st = self.E.Store(self.path)
+        bad = {"items": [], "errors": [{"name": "개인", "error": "x"}]}
+        self.E.scan_kb(st, lambda: bad, lambda: bad, self.sent.append)
+        self.assertNotIn("kb", st.primed)   # 실패한 첫 조회는 기억 완료로 치지 않음
+        ok = {"items": [{"key": "dv|1|20261201|1", "accName": "개인", "date": "20261201", "name": "A", "amount": 1}], "errors": []}
+        self.E.scan_kb(st, lambda: {"items": [], "errors": []}, lambda: ok, self.sent.append)
+        self.assertEqual(self.sent, [])   # 성공한 첫 조회는 기억만
+        self.assertIn("kb", st.primed)

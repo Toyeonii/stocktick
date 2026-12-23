@@ -249,7 +249,7 @@ def _require_pin():
 # *-debug, rate-test, net-test, kis-restart, kb-raw 같은 확인용 주소는 이 PC(localhost)에서만 열림.
 # 폰·다른 기기에서도 열어야 하면 .env에 STOCKTICK_DEBUG_API=1 (PIN을 켠 경우 PIN 로그인 후에만)
 DEBUG_API = os.environ.get("STOCKTICK_DEBUG_API", "").strip() == "1"
-_DEBUG_PATHS = {"/api/rate-test", "/api/net-test", "/api/kis-restart", "/api/kis-approval-direct-test", "/api/kb-raw", "/api/kb-orders-raw", "/api/telegram-test", "/api/daily-report-test"}
+_DEBUG_PATHS = {"/api/rate-test", "/api/net-test", "/api/kis-restart", "/api/kis-approval-direct-test", "/api/kb-raw", "/api/kb-orders-raw", "/api/telegram-test", "/api/daily-report-test", "/api/event-test"}
 
 
 @app.before_request
@@ -305,6 +305,7 @@ import stock_master
 import us_stocks
 import alert_notifier   # 서버 쪽 가격 알림(텔레그램)
 import fill_notifier   # KB 주문 체결 알림(주문 내역을 주기적으로 비교)
+import event_notifier   # 종목 이벤트(공시·일정·상태·권리·배당 입금) 텔레그램 알림
 import upbit_notice   # 업비트 새 공지(상장·유의·입출금 중단·점검) 텔레그램 알림 (공지 WebSocket)
 import backup   # 관심종목 하루 한 번 날짜별 백업
 import upbit_client   # 업비트 코인 시세 (공개 시세 API, 키 필요 없음). 코드는 "CR.KRW-BTC" 형식
@@ -1544,7 +1545,7 @@ def kis_raw_debug():
     """[확인용] KIS 조회 API 원본 응답: ?tr=FHPST04830000&path=/uapi/domestic-stock/v1/quotations/daily-short-sale&p=KEY=값,KEY=값
     새 API의 응답 필드가 구현과 맞는지 집 PC에서 확인할 때 씀 (조회 전용, /uapi/domestic-stock/v1/quotations·ranking 경로만 허용)"""
     tr, path = request.args.get("tr", "").strip(), request.args.get("path", "").strip()
-    if not re.fullmatch(r"[A-Z0-9]{8,14}", tr) or not re.fullmatch(r"/uapi/domestic-stock/v1/(quotations|ranking)/[a-z0-9\-]+", path):
+    if not re.fullmatch(r"[A-Z0-9]{8,14}", tr) or not re.fullmatch(r"/uapi/domestic-stock/v1/(quotations|ranking|ksdinfo)/[a-z0-9\-]+", path):
         return jsonify({"error": "tr(TR ID)과 path(/uapi/domestic-stock/v1/quotations|ranking/이름)를 확인하세요."}), 400
     params = {}
     for kv in request.args.get("p", "").split(","):
@@ -2054,6 +2055,77 @@ def upbit_notice_status():
     return jsonify(out)
 
 
+def _event_codes():
+    """이벤트 알림 대상: (보유 종목 코드, 관심종목 코드, {코드: 이름}) — 국내 6자리만"""
+    held, names = [], {}
+    try:
+        for a in (kb_client.get_balance().get("accounts") or []):
+            for h in a.get("holdings") or []:
+                if h["code"] not in held:
+                    held.append(h["code"])
+                names[h["code"]] = h.get("name") or h["code"]
+    except Exception as e:
+        print(f"[이벤트알림] 보유 종목 조회 실패: {type(e).__name__}: {e}", flush=True)
+    watch = []
+    try:
+        with alert_notifier.file_lock:
+            data = json.load(open(WATCH_FILE, encoding="utf-8"))
+        for g in data.get("groups", []):
+            for it in g.get("items", []):
+                c = it.get("code") or ""
+                if len(c) == 6 and c.isalnum() and c not in watch:
+                    watch.append(c)
+                    names.setdefault(c, it.get("name") or c)
+    except Exception:
+        pass
+    return held, watch, names
+
+
+def _event_ctx():
+    cache = {"at": 0, "v": ([], [], {})}
+
+    def codes():
+        if time.time() - cache["at"] > 60:
+            cache["v"], cache["at"] = _event_codes(), time.time()
+        return cache["v"]
+
+    ctx = {"held": lambda: codes()[0], "watch": lambda: codes()[1], "names": lambda: codes()[2],
+           "news": kis_client.get_news_titles, "tags": lambda c: kis_client.get_stock_info(c).get("status") or [],
+           "events": kis_client.get_ksd_events}
+    if kb_client.configured():
+        ctx["rights"], ctx["deposits"] = kb_client.get_rights, kb_client.get_dividend_deposits
+    return ctx
+
+
+@app.route("/api/event-test")
+def event_test():
+    """[확인용] 종목 이벤트 알림 상태·샘플. ?send=1 이면 샘플 알림 한 통, ?what=news|status|schedule|rights|deposits&code=005930 이면 그 조회 결과를 그대로 (이 PC에서만)"""
+    if not _is_local_request():
+        return jsonify({"ok": False, "error": "이 PC에서만 볼 수 있어요"}), 403
+    what, code = request.args.get("what", ""), request.args.get("code", "005930").strip()
+    try:
+        if what == "news":
+            return jsonify({"ok": True, "items": kis_client.get_news_titles(code)})
+        if what == "status":
+            return jsonify({"ok": True, "tags": kis_client.get_stock_info(code).get("status")})
+        if what == "schedule":
+            kind = request.args.get("kind", "dividend")
+            return jsonify({"ok": True, "items": kis_client.get_ksd_events(kind, code, event_notifier._ymd(), event_notifier._ymd(None, 120))})
+        if what == "rights":
+            return jsonify({"ok": True, **kb_client.get_rights()})
+        if what == "deposits":
+            return jsonify({"ok": True, **kb_client.get_dividend_deposits(int(request.args.get("days", "30")))})
+    except Exception as e:
+        return jsonify({"ok": False, "error": f"{type(e).__name__}: {e}"}), 502
+    out = {"ok": True, "telegram": alert_notifier.configured(), "status": {k: v for k, v in event_notifier.status.items()}}
+    if request.args.get("send") == "1":
+        if not alert_notifier.configured():
+            return jsonify({"ok": False, "error": ".env에 TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID가 없어요"}), 400
+        alert_notifier.send(event_notifier.news_text("삼성전자", "보유", {"title": "[샘플] 종목 이벤트 알림 테스트", "time": time.strftime("%m/%d %H:%M"), "source": "StockTick"}))
+        out["sent"] = True
+    return jsonify(out)
+
+
 @app.route("/api/telegram-test")
 def telegram_test():
     """[확인용] 텔레그램으로 테스트 메시지 한 통 (이 PC에서만)"""
@@ -2076,6 +2148,8 @@ if not MOCK:
                            pdf_fn=_report_pdf, doc_fn=alert_notifier.send_document, card_fn=_report_card, photo_fn=alert_notifier.send_photo, coin_fn=_report_coin)
     if upbit_client.configured() and alert_notifier.configured():   # 업비트 새 공지 → 텔레그램 (UPBIT_NOTICE=0 이면 끔)
         upbit_notice.start(upbit_client._jwt, alert_notifier.send)
+    if alert_notifier.configured() and os.environ.get("EVENT_NOTIFY", "1").strip() != "0":   # 보유·관심종목 공시·일정·상태 + KB 권리·배당 입금 → 텔레그램
+        event_notifier.start(_event_ctx(), alert_notifier.send, app_path("event_seen.json"))
     backup.start(WATCH_FILE, app_path("backups"), alert_notifier.file_lock)   # 관심종목 하루 한 번 날짜별 백업 (최근 7개)
     threading.Thread(target=_auto_record_assets, daemon=True, name="asset-recorder").start()   # 전체 자산 하루 한 번 자동 기록
 
