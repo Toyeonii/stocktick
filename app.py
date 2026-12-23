@@ -192,6 +192,7 @@ import kb_client   # KB증권 잔고 조회 (읽기 전용). KB_APP_KEY/KB_APP_S
 if MOCK:
     kb_client.get_balance = mock_kis.get_kb_balance
     kb_client.get_orders = mock_kis.get_kb_orders
+    kb_client.get_realized = mock_kis.get_kb_realized
     kb_client.cancel_order = mock_kis.cancel_kb_order
     kb_client.amend_order = mock_kis.amend_kb_order
     kb_client.place_order = mock_kis.place_kb_order
@@ -1107,6 +1108,19 @@ def kb_orders():
         return jsonify({"error": str(e)}), 502
 
 
+@app.route("/api/kb-realized")
+def kb_realized():
+    """KB증권 기간별 실현손익 (읽기 전용, ssqm2442). ?start=YYYYMMDD&end=YYYYMMDD (기본: 올해 1월 1일~오늘)"""
+    if not kb_client.configured():
+        return jsonify({"error": "KB증권 키가 없어요. 이 PC의 .env 에 KB_APP_KEY, KB_APP_SECRET 을 넣어 주세요."}), 503
+    today = kb_client._kst_today()
+    try:
+        return jsonify(kb_client.get_realized(request.args.get("start") or today[:4] + "0101", request.args.get("end") or today))
+    except Exception as e:
+        print(f"[KB] 실현손익 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 502
+
+
 def _kb_order_guard():
     """KB 취소·정정 공통 검사: 통과하면 (JSON 본문, None), 막히면 (None, 오류 응답).
     .env 의 KB_ORDER_ENABLED=1 일 때만, PIN 을 쓰거나 이 PC 에서만, JSON 본문 + 같은 출처만(다른 사이트의 폼·스크립트가 몰래 보내는 요청 차단)"""
@@ -1502,14 +1516,21 @@ def overtime_daily():
     return _extra_by_code(kis_client.get_overtime_daily, "시간외 일별")
 
 
+def kis_client_feat_kinds():
+    return ("high", "low", "frgn", "orgn", "power", "expup", "expdown")
+
+
 @app.route("/api/rank")
 def rank():
     """순위: ?kind=up|down|amount&market=all|kospi|kosdaq|coin (coin은 업비트 원화 마켓)"""
     kind = request.args.get("kind", "up")
     market = request.args.get("market", "all")
-    if kind not in ("up", "down", "amount") or market not in ("all", "kospi", "kosdaq", "coin"):
+    feat = kind in kis_client_feat_kinds()
+    if (kind not in ("up", "down", "amount") and not feat) or market not in ("all", "kospi", "kosdaq", "coin") or (feat and market == "coin"):
         return jsonify({"error": "kind/market 값이 올바르지 않아요."}), 400
     try:
+        if feat:
+            return jsonify(kis_client.get_feature_rank(kind, market))
         if market == "coin":
             return jsonify(upbit_client.get_rank(kind))
         return jsonify(kis_client.get_rank(kind, market))

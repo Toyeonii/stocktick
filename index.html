@@ -698,6 +698,26 @@
   .rk-mkt button.on { color: var(--gold); border-color: var(--gold); background: rgba(240, 190, 80, .1); font-weight: 700; }
   .rk-mkt button[hidden] { display: none; } .rk-mkt[hidden] { display: none; }
   .rk-kind button { font-size: 13px; }
+  @media (max-width: 420px) { .rk-kind button { font-size: 12px; letter-spacing: -.3px; } }
+  #rkFeat { gap: 5px; } #rkFeat button { padding: 4px 8px; font-size: 12px; }
+  .rk-hint { margin: 0 2px 8px; font-size: 11.5px; line-height: 1.5; color: var(--faint); }
+  /* 실현손익 창: 제목·기간·아래 버튼은 고정, 본문만 스크롤 */
+  #rlModal .hold-card { position: relative; display: flex; flex-direction: column; overflow: hidden; max-height: calc(var(--app-h, 100vh) - 32px); }
+  #rlModal .kb-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  #rlModal .kb-x { position: absolute; float: none; top: 12px; right: 12px; margin: 0; }
+  #rlModal .kb-x + h3 { min-height: 0; margin: 0 40px 4px 0; line-height: 32px; }
+  #rlModal .hold-card > h3, #rlModal .hold-card > .kb-sortbar, #rlModal .rl-dates, #rlModal .hold-actions { flex: none; }
+  .rl-dates { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; color: var(--faint); font-size: 12px; } .rl-dates .ko-date { flex: 1 1 0; width: auto; padding: 5px 6px; text-align: center; }
+  .rl-sum { padding: 12px 14px; border-radius: 14px; background: var(--raised); border: 1px solid var(--line); margin-bottom: 8px; }
+  .rl-sum .rl-big { display: flex; justify-content: space-between; align-items: baseline; } .rl-sum .rl-big small { color: var(--dim); font-size: 12px; } .rl-sum .rl-big b { font-size: 24px; font-weight: 800; }
+  .rl-sum .rl-sub { margin-top: 4px; font-size: 13px; font-weight: 700; text-align: right; }
+  .rl-sum .rl-kv { display: grid; grid-template-columns: 1fr 1fr; gap: 3px 12px; margin-top: 10px; padding-top: 9px; border-top: 1px solid var(--line); font-size: 12px; color: var(--dim); } .rl-sum .rl-kv span { display: flex; justify-content: space-between; } .rl-sum .rl-kv b { color: var(--text); font-weight: 600; }
+  .rl-flt { display: flex; gap: 6px; margin: 0 0 8px; } .rl-flt select { flex: 1 1 0; min-width: 0; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 8px; font-size: 12px; height: 32px; padding: 4px 6px; }
+  .rl-row { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0 0 6px; padding: 8px 12px; border-radius: 12px; background: var(--raised); border: 1px solid var(--line); }
+  .rl-row .rl-l { min-width: 0; } .rl-row .rl-l b { display: block; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .rl-row .rl-l small { display: block; margin-top: 2px; font-size: 11.5px; color: var(--faint); }
+  .rl-row .rl-r { flex: none; text-align: right; } .rl-row .rl-r b { display: block; font-size: 14px; } .rl-row .rl-r small { display: block; margin-top: 2px; font-size: 12px; font-weight: 700; }
+  #kbModal .hold-actions { gap: 6px; } #kbModal .hold-actions button { white-space: nowrap; padding: 9px 8px; font-size: 13px; }
+  .rl-up { color: var(--up); } .rl-down { color: var(--down); }
   .sc-box { margin-top: 2px; } .sc-box .rk-mkt { margin-bottom: 8px; }
   .sc-lb { margin: 2px 2px 5px; font-size: 11.5px; font-weight: 700; color: var(--faint); }
   .sc-pre-btn { display: block; width: 100%; margin: 0 0 8px; padding: 8px 12px; text-align: left; font-size: 13px; font-weight: 600; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 10px; cursor: pointer; } .sc-pre-btn.on { color: var(--gold); border-color: var(--gold); }
@@ -1626,7 +1646,7 @@
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="kbTitle">
     <h3 id="kbTitle">내 주식</h3>
     <div id="kbBody" class="kb-body">불러오는 중…</div>
-    <div class="hold-actions"><button id="kbOrders" type="button">주문 내역</button><span class="sp"></span><button id="kbClose" type="button">닫기</button><button id="kbApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
+    <div class="hold-actions"><button id="kbOrders" type="button">주문 내역</button><button id="kbRealized" type="button">실현손익</button><span class="sp"></span><button id="kbClose" type="button">닫기</button><button id="kbApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
   </div>
 </div>
 
@@ -1650,8 +1670,9 @@
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="rkTitle">
     <h3 id="rkTitle">시장 순위 · 업종</h3>
     <div class="rk-tabs">
-      <div class="rk-kind" id="rkKind" role="group" aria-label="순위 종류"><button data-k="up" class="on">상승률</button><button data-k="down">하락률</button><button data-k="amount">거래대금</button><button data-k="sector">업종</button><button data-k="theme">테마</button><button data-k="screen">조건</button></div>
+      <div class="rk-kind" id="rkKind" role="group" aria-label="순위 종류"><button data-k="up" class="on">상승률</button><button data-k="down">하락률</button><button data-k="amount">거래대금</button><button data-k="feat">특징주</button><button data-k="sector">업종</button><button data-k="theme">테마</button><button data-k="screen">조건</button></div>
       <div class="rk-mkt" id="rkMkt" role="group" aria-label="시장"><button data-m="all" class="on">전체</button><button data-m="kospi">코스피</button><button data-m="kosdaq">코스닥</button><button data-m="coin">코인</button></div>
+      <div class="rk-mkt" id="rkFeat" role="group" aria-label="특징주 종류" hidden></div>
       <div class="rk-mkt" id="rkTheme" role="group" aria-label="테마" hidden></div>
       <div id="rkScreen" class="sc-box" hidden></div>
     </div>
@@ -1675,6 +1696,15 @@
     <div class="kb-sortbar"><span class="ko-chips" id="koChips"></span><span class="ko-dnav"><button type="button" id="koPrev" aria-label="전날">‹</button><input type="date" id="koDate" class="ko-date"><button type="button" id="koNext" aria-label="다음날">›</button></span></div>
     <div id="koBody" class="kb-body">불러오는 중…</div>
     <div class="hold-actions"><button id="koRefresh" type="button">새로고침</button><span class="sp"></span><button id="koClose" type="button" class="primary">닫기</button></div>
+  </div>
+</div>
+<div class="hold-modal" id="rlModal" hidden>
+  <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="rlTitle">
+    <h3 id="rlTitle">실현손익</h3>
+    <div class="kb-sortbar"><span class="ko-chips" id="rlPre"></span></div>
+    <div class="rl-dates"><input type="date" id="rlFrom" class="ko-date"><span>~</span><input type="date" id="rlTo" class="ko-date"></div>
+    <div id="rlBody" class="kb-body">불러오는 중…</div>
+    <div class="hold-actions"><button id="rlRefresh" type="button">새로고침</button><span class="sp"></span><button id="rlClose" type="button" class="primary">닫기</button></div>
   </div>
 </div>
 <div class="hold-modal" id="koAct" hidden>
@@ -3614,24 +3644,111 @@ $("cxDetPrice").addEventListener("click", () => {
 });
 // ---------- 전체 자산 (KB증권 주식 + 업비트 코인 합산, 읽기 전용) ----------
 // 한국투자증권 펀드·주식계좌는 조회하지 않아 빠져 있음. 한쪽이 실패하거나 키가 없으면 나머지만 합산하고 안내
+// ---------- 실현손익 (KB증권 ssqm2442, 보기 전용): 기간별 매도 손익을 종목별·월별·건별로 ----------
+let rl = { from: "", to: "", pre: "y", group: "stock", acc: "", d: null };
+const RL_PRE = [["m", "이번달"], ["q", "3개월"], ["y", "올해"], ["a", "1년"]], RL_GRP = [["stock", "종목별"], ["month", "월별"], ["item", "건별"]];
+function rlPreRange(k) {
+  const t = koToday(), y = t.slice(0, 4), d = new Date(t + "T00:00:00Z");
+  if (k === "m") return [t.slice(0, 7) + "-01", t];
+  if (k === "q") { d.setUTCMonth(d.getUTCMonth() - 3); return [d.toISOString().slice(0, 10), t]; }
+  if (k === "y") return [`${y}-01-01`, t];
+  d.setUTCFullYear(d.getUTCFullYear() - 1); return [d.toISOString().slice(0, 10), t];
+}
+function rlMoney(n) { const v = Math.round(n || 0); return (v > 0 ? "+" : v < 0 ? "-" : "") + Math.abs(v).toLocaleString("ko-KR") + "원"; }
+function rlCls(n) { return n > 0 ? "rl-up" : n < 0 ? "rl-down" : ""; }
+function rlPct(n) { return (n > 0 ? "+" : "") + Number(n).toFixed(2) + "%"; }
+function openRl(keep) {
+  $("rlModal").hidden = false;
+  if (!keep || !rl.from) { rl.pre = "y"; [rl.from, rl.to] = rlPreRange("y"); }
+  $("rlFrom").value = rl.from; $("rlTo").value = rl.to; $("rlTo").max = koToday();
+  $("rlPre").innerHTML = RL_PRE.map(([k, n]) => `<button type="button" data-p="${k}" class="${k === rl.pre ? "on" : ""}">${n}</button>`).join("");
+  loadRl();
+}
+let rlReq = 0;
+async function loadRl() {
+  const mine = ++rlReq, body = $("rlBody");
+  body.textContent = "KB증권에서 불러오는 중…";
+  try {
+    const r = await fetch(`/api/kb-realized?start=${rl.from.replace(/-/g, "")}&end=${rl.to.replace(/-/g, "")}`);
+    let d; try { d = await r.json(); } catch (_) { throw new Error(r.status === 404 ? "서버에 실현손익 기능이 아직 없어요. 집 PC에서 git pull 후 서버를 다시 켜 주세요. (HTTP 404)" : `서버 응답을 읽지 못했어요 (HTTP ${r.status})`); }
+    if (mine !== rlReq) return;
+    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+    rl.d = d; renderRl();
+  } catch (e) { if (mine === rlReq) body.innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+}
+function renderRl() {
+  const d = rl.d, body = $("rlBody"); if (!d) return;
+  const all = d.items || [], items = rl.acc ? all.filter(x => x.accId === rl.acc) : all;
+  const sum = (a, k) => a.reduce((t, x) => t + (x[k] || 0), 0);
+  const pl = sum(items, "pl"), buy = sum(items, "buyAmt"), win = items.filter(x => x.pl > 0).length, lose = items.filter(x => x.pl < 0).length;
+  const warn = (d.errors || []).map(e => `<div class="hold-hint err">${esc(e.name)}: ${esc(e.error)}</div>`).join("");
+  const flt = (d.accounts || []).length > 1 ? `<div class="rl-flt"><select id="rlAcc"${rl.acc ? ' class="on"' : ""}><option value="">전체 계좌</option>${d.accounts.map(a => `<option value="${esc(a.id)}"${a.id === rl.acc ? " selected" : ""}>${esc(a.name)}</option>`).join("")}</select></div>` : "";
+  const grp = `<div class="ko-chips" style="margin:0 0 8px" id="rlGrp">${RL_GRP.map(([k, n]) => `<button type="button" data-g="${k}" class="${k === rl.group ? "on" : ""}">${n}</button>`).join("")}</div>`;
+  const head = warn + flt + `<div class="rl-sum"><div class="rl-big"><small>실현손익 (수수료·세금 반영)</small><b class="num ${rlCls(pl)}">${rlMoney(pl)}</b></div>`
+    + (buy ? `<div class="rl-sub ${rlCls(pl)}">매도분 수익률 ${rlPct(pl / buy * 100)}</div>` : "")
+    + `<div class="rl-kv"><span>매도 <b>${items.length}건</b></span><span>이익 / 손실 <b>${win} / ${lose}</b></span><span>매입 원가 <b>${fmtNum(Math.round(buy))}원</b></span><span>수수료·세금 <b>${fmtNum(Math.round(sum(items, "fee") + sum(items, "tax")))}원</b></span></div></div>`;
+  if (!items.length) { body.innerHTML = head + `<div class="rk-hint">이 기간에 매도한 내역이 없어요.</div>`; return; }
+  let rows;
+  if (rl.group === "item") {
+    rows = items.map(x => ({ t: x.name, s: `${x.date.slice(4, 6)}/${x.date.slice(6, 8)} · ${fmtNum(x.qty)}주 · ${fmtNum(x.buyPrice)}→${fmtNum(x.sellPrice)}${(d.accounts || []).length > 1 ? " · " + x.acc : ""}`, pl: x.pl, r: x.yld }));
+  } else {
+    const m = new Map();
+    items.forEach(x => {
+      const k = rl.group === "month" ? x.date.slice(0, 4) + "-" + x.date.slice(4, 6) : x.code || x.name;
+      const g = m.get(k) || { t: rl.group === "month" ? k : x.name, n: 0, q: 0, pl: 0, buy: 0, key: k };
+      g.n++; g.q += x.qty; g.pl += x.pl; g.buy += x.buyAmt; m.set(k, g);
+    });
+    rows = [...m.values()].sort((a, b) => rl.group === "month" ? (a.key < b.key ? 1 : -1) : b.pl - a.pl)
+      .map(g => ({ t: g.t, s: rl.group === "month" ? `매도 ${g.n}건` : `매도 ${g.n}건 · ${fmtNum(g.q)}주`, pl: g.pl, r: g.buy ? g.pl / g.buy * 100 : null }));
+  }
+  body.innerHTML = head + grp + rows.map(x => `<div class="rl-row"><div class="rl-l"><b>${esc(x.t)}</b><small>${esc(x.s)}</small></div><div class="rl-r num"><b class="${rlCls(x.pl)}">${rlMoney(x.pl)}</b>${x.r != null ? `<small class="${rlCls(x.pl)}">${rlPct(x.r)}</small>` : ""}</div></div>`).join("")
+    + `<div class="rk-hint" style="margin-top:6px">KB증권이 알려주는 값이에요. 손익은 평균 매입단가 기준이고, 이 앱을 쓰기 전 거래도 포함돼요.</div>`;
+}
+$("kbRealized").addEventListener("click", () => openRl(false));
+$("rlRefresh").addEventListener("click", loadRl);
+$("rlPre").addEventListener("click", e => { const b = e.target.closest("button[data-p]"); if (!b) return; rl.pre = b.dataset.p; [rl.from, rl.to] = rlPreRange(rl.pre); openRl(true); });
+$("rlFrom").addEventListener("change", () => { if ($("rlFrom").value) { rl.from = $("rlFrom").value; rl.pre = ""; if (rl.from > rl.to) rl.to = rl.from; openRl(true); } });
+$("rlTo").addEventListener("change", () => { if ($("rlTo").value) { rl.to = $("rlTo").value; rl.pre = ""; if (rl.from > rl.to) rl.from = rl.to; openRl(true); } });
+$("rlBody").addEventListener("click", e => { const b = e.target.closest("button[data-g]"); if (b) { rl.group = b.dataset.g; renderRl(); } });
+$("rlBody").addEventListener("change", e => { if (e.target.id === "rlAcc") { rl.acc = e.target.value; renderRl(); } });
+$("rlClose").addEventListener("click", () => { $("rlModal").hidden = true; });
+$("rlModal").addEventListener("click", e => { if (e.target === $("rlModal")) $("rlModal").hidden = true; });
 // ---------- 시장 순위 · 업종 (한국투자증권 순위·업종 시세) ----------
-let rk = { kind: "up", market: "all", page: 0, theme: "" };
+let rk = { kind: "up", market: "all", page: 0, theme: "", feat: "high" };
+const RK_FEAT = [["high", "신고가"], ["low", "신저가"], ["frgn", "외국인"], ["orgn", "기관"], ["power", "체결강도"], ["expup", "예상↑"], ["expdown", "예상↓"]];
+const RK_FEAT_HINT = { high: "52주 신고가에 닿았거나 가까운 종목이에요.", low: "52주 신저가에 닿았거나 가까운 종목이에요.",
+  frgn: "외국인 순매수 상위(대금 기준)예요. 증권사 가집계라 장중 정해진 시각(약 09:30·11:20·13:20·14:30)에만 갱신돼요.",
+  orgn: "기관 순매수 상위(대금 기준)예요. 증권사 가집계라 장중 정해진 시각(약 10:00·11:20·13:20·14:30)에만 갱신돼요.",
+  power: "매수 체결이 매도보다 많을수록 100%를 넘어요. 장중 누적 값이에요.",
+  expup: "동시호가(08:30~09:00, 15:20~15:30) 예상체결가 기준 상승 상위예요. 그 밖의 시간엔 비어 있을 수 있어요.",
+  expdown: "동시호가(08:30~09:00, 15:20~15:30) 예상체결가 기준 하락 상위예요. 그 밖의 시간엔 비어 있을 수 있어요." };
+function rkFeatSub(x) {
+  const k = rk.feat, f = v => (v === null || v === undefined) ? "-" : fmtNum(v);
+  if (k === "high" || k === "low") return `${k === "high" ? "신고가" : "신저가"} ${f(x.m1)}${x.m2 != null ? ` · 근접 ${x.m2}%` : ""}`;
+  if (k === "frgn" || k === "orgn") return x.m2 ? `순매수 ${fmtWon(x.m2 * 1e6)} · ${fmtNum(x.m1)}주` : `순매수 ${f(x.m1)}주`;
+  if (k === "power") return `체결강도 ${x.m1 != null ? Number(x.m1).toFixed(1) : "-"}% · 거래량 ${fmtNum(x.volume)}`;
+  return `예상체결 ${f(x.m1)}주${x.m2 ? " · " + fmtWon(x.m2) : ""}`;
+}
 const RK_PER = 10;   // 한 페이지에 보이는 종목 수 (폰에서 스크롤 없이 한 화면에 들어오는 수)
 async function openRank() { $("rankModal").hidden = false; loadRank(); }
 async function loadRank() {
+  $("rkFeat").hidden = rk.kind !== "feat";
   if (rk.kind === "theme") return loadTheme();
   if (rk.kind === "screen") return loadScreen();
   $("rkMkt").hidden = false; $("rkTheme").hidden = true; $("rkScreen").hidden = true;
-  const body = $("rkBody"), sector = rk.kind === "sector";
+  const body = $("rkBody"), sector = rk.kind === "sector", feat = rk.kind === "feat";
+  $("rkFeat").hidden = !feat;
+  if (feat) $("rkFeat").innerHTML = RK_FEAT.map(([k, n]) => `<button type="button" data-f="${k}"${k === rk.feat ? ' class="on"' : ""}>${n}</button>`).join("");
   $("rkMkt").querySelector('[data-m="all"]').hidden = sector;
-  $("rkMkt").querySelector('[data-m="coin"]').hidden = sector;   // 업종은 국내 주식만
+  $("rkMkt").querySelector('[data-m="coin"]').hidden = sector || feat;   // 업종·특징주는 국내 주식만
   if (sector && (rk.market === "all" || rk.market === "coin")) rk.market = "kospi";
+  if (feat && rk.market === "coin") rk.market = "all";
   $("rkKind").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.k === rk.kind));
   $("rkMkt").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.m === rk.market));
   body.textContent = "불러오는 중…"; $("rkPager").hidden = true;
   const mine = ++rankReq;
   try {
-    const r = await fetch(sector ? `/api/sectors?market=${rk.market}` : `/api/rank?kind=${rk.kind}&market=${rk.market}`);
+    const r = await fetch(sector ? `/api/sectors?market=${rk.market}` : `/api/rank?kind=${feat ? rk.feat : rk.kind}&market=${rk.market}`);
     const d = await r.json().catch(() => ({}));
     if (mine !== rankReq) return;
     if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
@@ -3818,23 +3935,25 @@ function renderScreen(rows, note) {
 $("rkTheme").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; rk.theme = b.dataset.t; loadTheme(); });
 function renderRank(rows) {
   rankRows = rows;
-  const body = $("rkBody"), sector = rk.kind === "sector";
-  if (!rows.length) { body.textContent = "데이터가 없어요. (장 시작 전이거나 한국투자증권에서 값을 주지 않는 시간이에요)"; return; }
+  const body = $("rkBody"), sector = rk.kind === "sector", feat = rk.kind === "feat";
+  const hint = feat ? `<div class="rk-hint">${esc(RK_FEAT_HINT[rk.feat] || "")}</div>` : "";
+  if (!rows.length) { body.innerHTML = hint + "데이터가 없어요. (장 시작 전이거나 한국투자증권에서 값을 주지 않는 시간이에요)"; return; }
   const have = new Set(watchlist.map(w => w.code)), coin = rk.market === "coin";
   const pages = Math.ceil(rows.length / RK_PER);
   if (rk.page >= pages) rk.page = 0;
   const from = rk.page * RK_PER, pager = $("rkPager");
   pager.hidden = pages <= 1;
   pager.innerHTML = pages <= 1 ? "" : Array.from({ length: pages }, (_, p) => `<button type="button" data-p="${p}"${p === rk.page ? ' class="on"' : ""}>${p * RK_PER + 1}~${Math.min(rows.length, (p + 1) * RK_PER)}위</button>`).join("");
-  body.innerHTML = `<div class="rk-list">` + rows.map((x, i) => {
+  body.innerHTML = hint + `<div class="rk-list">` + rows.map((x, i) => {
     if (i < from || i >= from + RK_PER) return "";
-    const c = dirOf(x.rate || 0), sub = sector ? `거래대금 ${fmtWon((x.amount || 0) * 1e6)}` : (rk.kind === "amount" ? `거래대금 ${fmtWon(x.amount)}` : `거래량 ${fmtNum(x.volume)}`);
+    const c = dirOf(x.rate || 0), sub = feat ? rkFeatSub(x) : sector ? `거래대금 ${fmtWon((x.amount || 0) * 1e6)}` : (rk.kind === "amount" ? `거래대금 ${fmtWon(x.amount)}` : `거래량 ${fmtNum(x.volume)}`);
     return `<div class="rk-row${i < 3 ? " top" : ""}"><span class="rk-no">${i + 1}</span><span class="rk-nm">${esc(x.name)}<small>${esc(sector ? sub : coin ? "거래대금 " + fmtWon(x.amount) : x.code + " · " + sub)}</small></span>`
       + `<span class="rk-px num">${sector ? Number(x.price).toLocaleString("ko-KR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : coin ? fmtCoin(x.price, x.price) : fmtNum(x.price)}<small class="${c}">${fmtRate(x.rate || 0)}</small></span>`
       + (sector ? "<span></span>" : `<button type="button" class="rk-add" data-i="${i}"${have.has(x.code) ? " disabled" : ""}>${have.has(x.code) ? "추가됨" : "+ 추가"}</button>`) + `</div>`;
   }).join("") + `</div>`;
 }
 $("rkKind").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; rk.kind = b.dataset.k; rk.page = 0; loadRank(); });
+$("rkFeat").addEventListener("click", e => { const b = e.target.closest("button[data-f]"); if (!b) return; rk.feat = b.dataset.f; rk.page = 0; loadRank(); });
 $("rkMkt").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; rk.market = b.dataset.m; rk.page = 0; loadRank(); });
 $("rkPager").addEventListener("click", e => { const b = e.target.closest("button"); if (!b) return; rk.page = Number(b.dataset.p); renderRank(rankRows); $("rkBody").scrollTop = 0; });
 $("rkRefresh").addEventListener("click", loadRank);
@@ -4041,7 +4160,7 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
 
 /* 팝업 창을 아래로 쓸어 내리면 닫기 (아이폰 시트처럼). 창 안 목록이 맨 위일 때, 세로로 확실히 내릴 때만 */
 (function () {
-  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", koModal: "koClose", anModal: "anClose", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel", usMore: "usClose", nwOrd: "nwCancel", ordPick: "opClose" };
+  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", koModal: "koClose", rlModal: "rlClose", anModal: "anClose", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel", usMore: "usClose", nwOrd: "nwCancel", ordPick: "opClose" };
   Object.keys(CLOSERS).forEach(id => {
     const modal = $(id), card = modal && modal.querySelector(".hold-card, .us-pop");
     if (!card) return;

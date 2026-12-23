@@ -198,6 +198,67 @@ class KbAmendTest(unittest.TestCase):
         self.assertEqual(len(self.sent()), n)
 
 
+class FeatureRankTest(unittest.TestCase):
+    """특징 순위(신고가·외국인 순매수 등)와 실현손익 파싱 (KIS·KB 호출은 가짜로 바꿔 시험)"""
+    def setUp(self):
+        import kis_client
+        self.K = kis_client
+        self.old = kis_client._kis_get
+        kis_client._EXTRA_CACHE.clear()
+
+    def tearDown(self):
+        self.K._kis_get = self.old
+        self.K._EXTRA_CACHE.clear()
+
+    def test_frgn_sorted_by_amount_and_fields(self):
+        rows = [{"mksc_shrn_iscd": "000001", "hts_kor_isnm": "A", "stck_prpr": "1000", "prdy_vrss": "10", "prdy_vrss_sign": "2", "prdy_ctrt": "1.0", "acml_vol": "5", "frgn_ntby_qty": "10", "frgn_ntby_tr_pbmn": "5"},
+                {"mksc_shrn_iscd": "000002", "hts_kor_isnm": "B", "stck_prpr": "2000", "prdy_vrss": "20", "prdy_vrss_sign": "5", "prdy_ctrt": "2.0", "acml_vol": "6", "frgn_ntby_qty": "20", "frgn_ntby_tr_pbmn": "50"}]
+        seen = {}
+        def fake(tr, path, params):
+            seen["tr"], seen["p"] = tr, params
+            return 200, {"rt_cd": "0", "output": rows}
+        self.K._kis_get = fake
+        out = self.K.get_feature_rank("frgn", "kospi")["rows"]
+        self.assertEqual(seen["tr"], "FHPTJ04400000")
+        self.assertEqual(seen["p"]["FID_ETC_CLS_CODE"], "1")
+        self.assertEqual(seen["p"]["FID_INPUT_ISCD"], "0001")
+        self.assertEqual([x["code"] for x in out], ["000002", "000001"])   # 순매수 대금 큰 순
+        self.assertEqual(out[0]["rate"], -2.0)   # 하락 부호(5)는 음수
+        self.assertEqual(out[0]["rank"], "1")
+
+    def test_high_low_and_exp_params(self):
+        calls = []
+        def fake(tr, path, params):
+            calls.append((tr, params))
+            return 200, {"rt_cd": "0", "output": [{"mksc_shrn_iscd": "000001", "hts_kor_isnm": "A", "stck_prpr": "10", "new_hgpr": "11", "hprc_near_rate": "99.1", "new_lwpr": "9", "lwpr_near_rate": "101", "prdy_ctrt": "0", "prdy_vrss": "0", "cntg_vol": "7", "antc_tr_pbmn": "70"}]}
+        self.K._kis_get = fake
+        hi = self.K.get_feature_rank("high")["rows"][0]
+        lo = self.K.get_feature_rank("low")["rows"][0]
+        up = self.K.get_feature_rank("expup")["rows"][0]
+        dn = self.K.get_feature_rank("expdown")["rows"][0]
+        self.assertEqual((hi["m1"], hi["m2"]), (11.0, 99.1))
+        self.assertEqual((lo["m1"], lo["m2"]), (9.0, 101.0))
+        self.assertEqual((up["m1"], up["m2"]), (7.0, 70.0))
+        self.assertEqual([c[1].get("fid_prc_cls_code") for c in calls[:2]], ["0", "1"])
+        self.assertEqual([c[1].get("fid_rank_sort_cls_code") for c in calls[2:]], ["0", "3"])
+
+    def test_realized_keeps_only_sells(self):
+        old_call, old_acc = kb_client._call, kb_client.ACCOUNTS
+        kb_client.ACCOUNTS = [{"id": "1", "name": "개인"}]
+        buy = {"trd_dt": "20260105", "is_nm": "HPSP", "trd_dl_ccd": "02", "ccls_q": "000000005", "s_amt": "0", "rlztn_pl": "0", "shrt_is_cd": "A403870"}
+        sell = {"trd_dt": "20260126", "is_nm": "HPSP", "trd_dl_ccd": "01", "ccls_q": "000000005", "ccls_uprc": "000036100", "b_uprc": "000034750",
+                "b_amt": "0000000173750", "s_amt": "0000000180500", "fee": "000000410", "svrl_tx": "000000361", "rlztn_pl": "0000000005979", "yld": "000003.44", "shrt_is_cd": "A403870"}
+        kb_client._call = lambda acc, api, body: {"Record1": [buy, sell], "nxt_key": "", "o_msg": "정상"}
+        try:
+            d = kb_client.get_realized("20260101", "20261231")
+        finally:
+            kb_client._call, kb_client.ACCOUNTS = old_call, old_acc
+        self.assertEqual(len(d["items"]), 1)
+        x = d["items"][0]
+        self.assertEqual((x["pl"], x["yld"], x["qty"], x["sellPrice"], x["code"]), (5979.0, 3.44, 5.0, 36100.0, "403870"))
+        with self.assertRaises(RuntimeError):
+            kb_client.get_realized("20261231", "20260101")
+
 if __name__ == "__main__":
     unittest.main()
 

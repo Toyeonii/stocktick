@@ -953,11 +953,48 @@ def get_sectors(market="kospi"):
     return {"rows": rows}
 
 
+def get_feature_rank(kind, market="all"):
+    r = _rng("feat", kind, market, str(int(time.time() // 20)))
+    rows = []
+    for code, name in _RANK_NAMES:
+        price = _prev_close(code)
+        rate = round(r.uniform(-4, 9) if kind in ("high", "power", "frgn", "orgn") else (r.uniform(0.5, 12) if kind == "expup" else -r.uniform(0.5, 12)), 2)
+        if kind == "low": rate = round(-r.uniform(0.5, 9), 2)
+        x = {"code": code, "name": name, "price": price, "change": round(price * rate / 100), "rate": rate, "volume": r.randint(300000, 40000000), "m1": 0, "m2": None}
+        if kind == "high": x["m1"], x["m2"] = round(price * r.uniform(1.0, 1.03)), round(r.uniform(97, 100), 2)
+        elif kind == "low": x["m1"], x["m2"] = round(price * r.uniform(0.97, 1.0)), round(r.uniform(100, 103), 2)
+        elif kind in ("frgn", "orgn"):
+            x["m1"] = r.randint(5000, 900000); x["m2"] = round(x["m1"] * price / 1e6)
+        elif kind == "power": x["m1"] = round(r.uniform(110, 480), 2)
+        else: x["m1"] = r.randint(1000, 300000); x["m2"] = x["m1"] * price
+        rows.append(x)
+    if kind in ("frgn", "orgn"): rows.sort(key=lambda x: -x["m2"])
+    elif kind == "power": rows.sort(key=lambda x: -x["m1"])
+    elif kind == "expdown" or kind == "low": rows.sort(key=lambda x: x["rate"])
+    else: rows.sort(key=lambda x: -x["rate"])
+    for i, x in enumerate(rows): x["rank"] = str(i + 1)
+    return {"rows": rows}
+
+
+def get_kb_realized(start, end):
+    """데모: 실현손익 (기간 안의 가상 매도 내역)"""
+    import kb_client
+    items = [
+        {"date": "20261203", "accId": "1", "acc": "KB 주계좌", "code": "005380", "name": "현대차", "qty": 3.0, "sellPrice": 281000.0, "buyPrice": 262500.0, "buyAmt": 787500.0, "sellAmt": 843000.0, "fee": 1250.0, "tax": 1686.0, "pl": 52564.0, "yld": 6.67},
+        {"date": "20261117", "accId": "1", "acc": "KB 주계좌", "code": "005930", "name": "삼성전자", "qty": 5.0, "sellPrice": 196000.0, "buyPrice": 205000.0, "buyAmt": 1025000.0, "sellAmt": 980000.0, "fee": 1450.0, "tax": 1960.0, "pl": -48410.0, "yld": -4.72},
+        {"date": "20261105", "accId": "2", "acc": "KB 가족계좌", "code": "000660", "name": "SK하이닉스", "qty": 2.0, "sellPrice": 190000.0, "buyPrice": 172000.0, "buyAmt": 344000.0, "sellAmt": 380000.0, "fee": 560.0, "tax": 760.0, "pl": 34680.0, "yld": 10.08},
+        {"date": "20261028", "accId": "1", "acc": "KB 주계좌", "code": "005930", "name": "삼성전자", "qty": 10.0, "sellPrice": 210000.0, "buyPrice": 190000.0, "buyAmt": 1900000.0, "sellAmt": 2100000.0, "fee": 3100.0, "tax": 4200.0, "pl": 192700.0, "yld": 10.14},
+        {"date": "20260921", "accId": "1", "acc": "KB 주계좌", "code": "035420", "name": "NAVER", "qty": 4.0, "sellPrice": 240000.0, "buyPrice": 251000.0, "buyAmt": 1004000.0, "sellAmt": 960000.0, "fee": 1480.0, "tax": 1920.0, "pl": -47400.0, "yld": -4.72},
+    ]
+    items = [x for x in items if start <= x["date"] <= end]
+    return {"start": start, "end": end, "items": items, "errors": [], "accounts": [{"id": "1", "name": "KB 주계좌"}, {"id": "2", "name": "KB 가족계좌"}], "partial": False}
+
+
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
                  "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
-                 "get_index_history", "get_index_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_us_info", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors",
+                 "get_index_history", "get_index_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_us_info", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors", "get_feature_rank",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])
     kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)

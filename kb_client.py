@@ -645,3 +645,45 @@ def get_dividend_deposits(days=14):
             out.append({"key": f"dv|{acc['id']}|{(r.get('dl_dt') or '').strip()}|{(r.get('dl_sq') or '').strip()}", "accName": acc["name"],
                         "date": (r.get("dl_dt") or "").strip(), "name": (r.get("is_nm") or "").strip(), "amount": amt})
     return {"items": out, "errors": errors}
+
+
+# ---- 실현손익 (2026-12-23): ssqm2442 실현손익현황, 보기 전용. 매도 행(trd_dl_ccd 01)만, 손익은 KB 값 그대로(수수료·세금 반영) ----
+def _fetch_realized(acc, start, end):
+    out, key = [], ""
+    for _ in range(10):
+        body = _call(acc, "ssqm2442", {"inq_strt_dt": start, "inq_end_dt": end, "nxt_key": key, "is_cd": ""})
+        for r in body.get("Record1") or []:
+            sell_amt = _n(r.get("s_amt"))
+            if (r.get("trd_dl_ccd") or "").strip() != "01" and sell_amt <= 0:
+                continue   # 매수 행은 실현손익이 0이라 뺌
+            code = _code(r.get("shrt_is_cd")) or (r.get("shrt_is_cd") or "").strip()
+            out.append({"date": (r.get("trd_dt") or "").strip(), "accId": acc["id"], "acc": acc["name"], "code": code,
+                        "name": (r.get("is_nm") or "").strip(), "qty": _n(r.get("ccls_q")), "sellPrice": _n(r.get("ccls_uprc")),
+                        "buyPrice": _n(r.get("b_uprc")), "buyAmt": _n(r.get("b_amt")), "sellAmt": sell_amt, "fee": _n(r.get("fee")),
+                        "tax": _n(r.get("svrl_tx")), "pl": _n(r.get("rlztn_pl")), "yld": _n(r.get("yld"))})
+        nk = (body.get("nxt_key") or "").strip()
+        if not nk or nk == key or "계속" not in (body.get("o_msg") or ""):
+            break
+        key = nk
+    return out
+
+
+def get_realized(start, end):
+    """기간(YYYYMMDD)별 실현손익 -> {items(매도 건별, 최신순), errors, accounts}. 한 계좌만 실패하면 errors 에 담음"""
+    if not configured():
+        raise RuntimeError("KB_APP_KEY / KB_APP_SECRET 이 .env 에 없어요")
+    start, end = (start or "").strip(), (end or "").strip()
+    if len(start) != 8 or len(end) != 8 or not (start.isdigit() and end.isdigit()) or start > end:
+        raise RuntimeError("기간(YYYYMMDD)이 잘못됐어요")
+    items, errors = [], []
+    for acc in ACCOUNTS:
+        try:
+            items += _fetch_realized(acc, start, end)
+        except Exception as e:
+            print(f"[KB] {acc['name']} 실현손익 조회 실패: {type(e).__name__}: {e}", flush=True)
+            errors.append({"name": acc["name"], "error": str(e)})
+    if not items and errors and len(errors) == len(ACCOUNTS):
+        raise RuntimeError("; ".join(f"{e['name']}: {e['error']}" for e in errors))
+    items.sort(key=lambda x: (x["date"], x["name"]), reverse=True)
+    return {"start": start, "end": end, "items": items, "errors": errors, "accounts": [{"id": a["id"], "name": a["name"]} for a in ACCOUNTS]}
+

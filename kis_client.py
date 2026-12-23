@@ -2707,6 +2707,64 @@ def get_rank(kind, market="all"):
     return {"rows": _cached(("rank", kind, iscd), 20, go)}
 
 
+# ---------- 특징 순위 (2026-12-23): 신고가·신저가 근접, 외국인·기관 순매수 상위, 체결강도 상위, 예상체결 상승·하락 상위 ----------
+# 필드명·파라미터는 KIS 공식 샘플(koreainvestment/open-trading-api) 기준, 집 PC 실서버 확인 전. m1·m2 는 종류별 보조 숫자(화면이 라벨을 붙임)
+FEAT_KINDS = ("high", "low", "frgn", "orgn", "power", "expup", "expdown")
+
+
+def get_feature_rank(kind, market="all"):
+    """[{code,name,price,change,rate,volume,m1,m2}] — high/low: m1=신고(저)가 m2=근접비율 / frgn·orgn: m1=순매수수량 m2=순매수대금(백만원 추정)
+    / power: m1=체결강도(%) / expup·expdown: m1=예상체결 거래량 m2=예상체결 대금"""
+    iscd = _RANK_MKT.get(market, "0000")
+
+    def go():
+        if kind in ("high", "low"):
+            st, b = _kis_get("FHPST01870000", "/uapi/domestic-stock/v1/ranking/near-new-highlow", {
+                "fid_aply_rang_vol": "0", "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20187", "fid_div_cls_code": "0",
+                "fid_input_cnt_1": "0", "fid_input_cnt_2": "100", "fid_prc_cls_code": "0" if kind == "high" else "1",
+                "fid_input_iscd": iscd, "fid_trgt_cls_code": "0", "fid_trgt_exls_cls_code": "0", "fid_aply_rang_prc_1": "", "fid_aply_rang_prc_2": ""})
+        elif kind in ("frgn", "orgn"):
+            st, b = _kis_get("FHPTJ04400000", "/uapi/domestic-stock/v1/quotations/foreign-institution-total", {
+                "FID_COND_MRKT_DIV_CODE": "V", "FID_COND_SCR_DIV_CODE": "16449", "FID_INPUT_ISCD": iscd, "FID_DIV_CLS_CODE": "1",
+                "FID_RANK_SORT_CLS_CODE": "0", "FID_ETC_CLS_CODE": "1" if kind == "frgn" else "2"})
+        elif kind == "power":
+            st, b = _kis_get("FHPST01680000", "/uapi/domestic-stock/v1/ranking/volume-power", {
+                "fid_trgt_exls_cls_code": "0", "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20168", "fid_input_iscd": iscd,
+                "fid_div_cls_code": "0", "fid_input_price_1": "", "fid_input_price_2": "", "fid_vol_cnt": "", "fid_trgt_cls_code": "0"})
+        else:
+            st, b = _kis_get("FHPST01820000", "/uapi/domestic-stock/v1/ranking/exp-trans-updown", {
+                "fid_rank_sort_cls_code": "0" if kind == "expup" else "3", "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20182",
+                "fid_input_iscd": iscd, "fid_div_cls_code": "0", "fid_aply_rang_prc_1": "", "fid_vol_cnt": "", "fid_pbmn": "",
+                "fid_blng_cls_code": "0", "fid_mkop_cls_code": "0"})
+        rows = _rows_or_raise(st, b, "output")
+        out = []
+        for r in rows[:30]:
+            code = r.get("stck_shrn_iscd") or r.get("mksc_shrn_iscd")
+            if not code:
+                continue
+            sign = r.get("prdy_vrss_sign")
+            if kind == "high":
+                m1, m2 = _num(r.get("new_hgpr")), _num(r.get("hprc_near_rate"))
+            elif kind == "low":
+                m1, m2 = _num(r.get("new_lwpr")), _num(r.get("lwpr_near_rate"))
+            elif kind in ("frgn", "orgn"):
+                p = "frgn" if kind == "frgn" else "orgn"
+                m1, m2 = _num(r.get(p + "_ntby_qty")), _num(r.get(p + "_ntby_tr_pbmn"))
+            elif kind == "power":
+                m1, m2 = _num(r.get("tday_rltv")), None
+            else:
+                m1, m2 = _num(r.get("cntg_vol")), _num(r.get("antc_tr_pbmn"))
+            out.append({"code": code, "name": r.get("hts_kor_isnm"), "price": _num(r.get("stck_prpr")),
+                        "change": _signed(_num(r.get("prdy_vrss")), sign), "rate": _signed(_num(r.get("prdy_ctrt")), sign),
+                        "volume": _num(r.get("acml_vol")), "m1": m1, "m2": m2})
+        if kind in ("frgn", "orgn"):
+            out.sort(key=lambda x: -(x["m2"] if x["m2"] is not None else -1e18))   # 순매수 대금 큰 순
+        for i, x in enumerate(out, 1):
+            x["rank"] = str(i)
+        return out
+    return {"rows": _cached(("feat", kind, iscd), 20, go)}
+
+
 def _sector_rows(iscd, mk, blng):
     st, b = _kis_get("FHPUP02140000", "/uapi/domestic-stock/v1/quotations/inquire-index-category-price", {
         "FID_COND_MRKT_DIV_CODE": "U", "FID_INPUT_ISCD": iscd, "FID_COND_SCR_DIV_CODE": "20214",
