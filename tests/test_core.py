@@ -245,15 +245,18 @@ class FeatureRankTest(unittest.TestCase):
     def test_power_drops_thin_products(self):
         """체결강도 순위: 거래가 거의 없는 상품(ETN 등)은 빼고, 서버 조회에도 거래량 하한을 건다"""
         mk = lambda c, price, vol, rt: {"stck_shrn_iscd": c, "hts_kor_isnm": c, "stck_prpr": str(price), "prdy_vrss": "0", "prdy_vrss_sign": "3", "prdy_ctrt": "0", "acml_vol": str(vol), "tday_rltv": str(rt)}
-        rows = [mk("ETN001", 100905, 2587, 1000), mk("BIG001", 182300, 24000000, 135.2), mk("MID001", 5000, 120000, 120.0)]   # 2.6억 / 4조 / 6억
+        etf = mk("KODEX 국고채3년", 61530, 60000, 135.0); etf["hts_kor_isnm"] = "KODEX 국고채3년"   # ETF(거래대금 충분)
+        capped = mk("CAP001", 10000, 500000, 1000)   # 상한(1000%)에 붙은 것
+        hk = mk("HK001", 70000, 100000, 118.0); hk["hts_kor_isnm"] = "HK이노엔"   # 이름이 HK로 시작해도 일반 종목
+        rows = [mk("ETN001", 100905, 2587, 1000), mk("BIG001", 182300, 24000000, 135.2), mk("MID001", 5000, 120000, 120.0), etf, capped, hk]
         seen = {}
         def fake(tr, path, params):
             seen["p"] = params
             return 200, {"rt_cd": "0", "output": rows}
         self.K._kis_get = fake
         out = self.K.get_feature_rank("power")["rows"]
-        self.assertEqual([x["code"] for x in out], ["BIG001", "MID001"])
-        self.assertEqual([x["rank"] for x in out], ["1", "2"])
+        self.assertEqual([x["code"] for x in out], ["BIG001", "MID001", "HK001"])   # ETF·ETN·상한(1000%)·거래 적은 것 제외
+        self.assertEqual([x["rank"] for x in out], ["1", "2", "3"])
         self.assertEqual(seen["p"]["fid_vol_cnt"], str(self.K.FEAT_POWER_MIN_VOL))
 
     def test_realized_keeps_only_sells(self):

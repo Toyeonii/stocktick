@@ -11,6 +11,7 @@
 import json
 import os
 import queue
+import re
 import threading
 import time
 
@@ -2716,8 +2717,25 @@ FEAT_POWER_MIN_VOL = 10000
 FEAT_POWER_MIN_AMT = 5e8
 
 
+# ETF·ETN은 유동성공급자 호가 때문에 체결강도가 1000%(상한)로 쏠려 순위가 의미 없음(2026-12-23 폰 확인) → 이름으로 판별해 제외
+_ETF_RE = re.compile(r"^(KODEX|TIGER|KBSTAR|KIWOOM|HANARO|ARIRANG|KOSEF|TIMEFOLIO|TRUSTON|KOACT|"
+                     r"(RISE|SOL|ACE|PLUS|WON|HK|BNK|ITF|VITA|UNICORN|1Q|마이티|마이다스|히어로즈|에셋플러스)\s)", re.I)   # 브랜드 뒤에 공백이 오는 것만(HK이노엔·대신증권 같은 일반 종목 보호)
+_POWER_CAP = 1000.0
+
+
+def _is_etp(x):
+    name = (x.get("name") or "").strip()
+    code = (x.get("code") or "").strip()
+    if code[:1] in ("Q", "J") and len(code) == 7:   # ETN 코드는 Q·J로 시작
+        return True
+    return "ETN" in name.upper() or bool(_ETF_RE.match(name))
+
+
 def _power_filter(rows):
-    return [x for x in rows if (x.get("price") or 0) * (x.get("volume") or 0) >= FEAT_POWER_MIN_AMT]
+    return [x for x in rows
+            if (x.get("price") or 0) * (x.get("volume") or 0) >= FEAT_POWER_MIN_AMT
+            and not _is_etp(x)
+            and not ((x.get("m1") or 0) >= _POWER_CAP)]
 
 
 def get_feature_rank(kind, market="all"):
