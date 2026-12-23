@@ -3754,10 +3754,13 @@ const RK_FEAT_HINT = { high: "52주 신고가에 닿았거나 가까운 종목�
   expdown: "동시호가(08:30~09:00, 15:20~15:30) 예상체결가 기준 하락 상위예요. 그 밖의 시간엔 비어 있을 수 있어요." };
 function rkFeatSub(x) {
   const k = rk.feat, f = v => (v === null || v === undefined) ? "-" : fmtNum(v);
+  // 폰 한 줄에 들어오게 줄여 표기: 금액은 억(1억 미만은 만) 단위까지만, 주 수는 1만 주 이상이면 '만주'로
+  const won = w => { const eok = Math.floor(w / 1e8); return eok ? `${fmtNum(eok)}억` : `${fmtNum(Math.floor(w / 1e4))}만`; };
+  const qty = n => (n === null || n === undefined) ? "-" : Math.abs(n) >= 1e4 ? `${fmtNum(Math.round(n / 1e4))}만주` : `${fmtNum(n)}주`;
   if (k === "high" || k === "low") return `${k === "high" ? "신고가" : "신저가"} ${f(x.m1)}${x.m2 != null ? ` · 근접 ${x.m2}%` : ""}`;
-  if (k === "frgn" || k === "orgn") return x.m2 ? `순매수 ${fmtWon(x.m2 * 1e6)} · ${fmtNum(x.m1)}주` : `순매수 ${f(x.m1)}주`;
-  if (k === "power") return `체결강도 ${x.m1 != null ? Number(x.m1).toFixed(1) : "-"}% · 거래량 ${fmtNum(x.volume)}`;
-  return `예상체결 ${f(x.m1)}주${x.m2 ? " · " + fmtWon(x.m2) : ""}`;
+  if (k === "frgn" || k === "orgn") return x.m2 ? `${won(x.m2 * 1e6)} · ${qty(x.m1)}` : qty(x.m1);   // 순매수 대금 · 수량 (탭 이름이 이미 외국인·기관 순매수)
+  if (k === "power") return `강도 ${x.m1 != null ? Number(x.m1).toFixed(1) : "-"}% · ${qty(x.volume).replace(/주$/, "")}`;   // 거래량은 '주' 글자까지 빼서 한 줄에 들어오게
+  return `예상 ${qty(x.m1)}${x.m2 ? " · " + won(x.m2) : ""}`;
 }
 const RK_PER = 10;   // 한 페이지에 보이는 종목 수 (폰에서 스크롤 없이 한 화면에 들어오는 수)
 // 위쪽 큰 분류 3개(순위·분류·조건) → 그 안의 세부 종류(rk.kind). 분류를 바꾸면 그 분류에서 마지막에 본 종류로 이동
