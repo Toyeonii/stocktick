@@ -259,6 +259,19 @@ class FeatureRankTest(unittest.TestCase):
         self.assertEqual([x["rank"] for x in out], ["1", "2", "3"])
         self.assertEqual(seen["p"]["fid_vol_cnt"], str(self.K.FEAT_POWER_MIN_VOL))
 
+    def test_power_excl_code_falls_back(self):
+        """ETF·ETN 제외 코드를 KIS가 거부하면 예전 방식("0")으로 다시 요청한다"""
+        calls = []
+        def fake(tr, path, params):
+            calls.append(params["fid_trgt_exls_cls_code"])
+            if params["fid_trgt_exls_cls_code"] != "0":
+                return 200, {"rt_cd": "1", "msg1": "bad param"}
+            return 200, {"rt_cd": "0", "output": [{"stck_shrn_iscd": "000001", "hts_kor_isnm": "A", "stck_prpr": "100000", "prdy_vrss": "0", "prdy_vrss_sign": "3", "prdy_ctrt": "0", "acml_vol": "100000", "tday_rltv": "120"}]}
+        self.K._kis_get = fake
+        out = self.K.get_feature_rank("power")["rows"]
+        self.assertEqual(calls, [self.K.FEAT_POWER_EXCL, "0"])
+        self.assertEqual(len(out), 1)
+
     def test_realized_keeps_only_sells(self):
         old_call, old_acc = kb_client._call, kb_client.ACCOUNTS
         kb_client.ACCOUNTS = [{"id": "1", "name": "개인"}]

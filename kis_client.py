@@ -2715,11 +2715,12 @@ FEAT_KINDS = ("high", "low", "frgn", "orgn", "power", "expup", "expdown")
 # 서버 조회에 거래량 하한을 걸고(fid_vol_cnt), 받은 뒤에도 거래대금(현재가×누적거래량)이 모자라면 제외
 FEAT_POWER_MIN_VOL = 10000
 FEAT_POWER_MIN_AMT = 5e8
+FEAT_POWER_EXCL = "0000001100"   # 대상 제외 구분(10자리): 투자위험·관리·정리매매·불성실·우선주·거래정지·ETF·ETN·신용불가·SPAC 중 ETF·ETN
 
 
 # ETF·ETN은 유동성공급자 호가 때문에 체결강도가 1000%(상한)로 쏠려 순위가 의미 없음(2026-12-23 폰 확인) → 이름으로 판별해 제외
 _ETF_RE = re.compile(r"^(KODEX|TIGER|KBSTAR|KIWOOM|HANARO|ARIRANG|KOSEF|TIMEFOLIO|TRUSTON|KOACT|"
-                     r"(RISE|SOL|ACE|PLUS|WON|HK|BNK|ITF|VITA|UNICORN|1Q|마이티|마이다스|히어로즈|에셋플러스)\s)", re.I)   # 브랜드 뒤에 공백이 오는 것만(HK이노엔·대신증권 같은 일반 종목 보호)
+                     r"(RISE|SOL|ACE|PLUS|WON|HK|BNK|IBK|ITF|VITA|UNICORN|1Q|마이티|마이다스|히어로즈|에셋플러스)\s)", re.I)   # 브랜드 뒤에 공백이 오는 것만(HK이노엔·대신증권 같은 일반 종목 보호)
 _POWER_CAP = 1000.0
 
 
@@ -2735,7 +2736,7 @@ def _power_filter(rows):
     return [x for x in rows
             if (x.get("price") or 0) * (x.get("volume") or 0) >= FEAT_POWER_MIN_AMT
             and not _is_etp(x)
-            and not ((x.get("m1") or 0) >= _POWER_CAP)]
+            and not ((x.get("m1") or 0) >= _POWER_CAP - 0.5)]
 
 
 def get_feature_rank(kind, market="all"):
@@ -2754,9 +2755,18 @@ def get_feature_rank(kind, market="all"):
                 "FID_COND_MRKT_DIV_CODE": "V", "FID_COND_SCR_DIV_CODE": "16449", "FID_INPUT_ISCD": iscd, "FID_DIV_CLS_CODE": "1",
                 "FID_RANK_SORT_CLS_CODE": "0", "FID_ETC_CLS_CODE": "1" if kind == "frgn" else "2"})
         elif kind == "power":
-            st, b = _kis_get("FHPST01680000", "/uapi/domestic-stock/v1/ranking/volume-power", {
-                "fid_trgt_exls_cls_code": "0", "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20168", "fid_input_iscd": iscd,
-                "fid_div_cls_code": "0", "fid_input_price_1": "", "fid_input_price_2": "", "fid_vol_cnt": str(FEAT_POWER_MIN_VOL), "fid_trgt_cls_code": "0"})
+            def pw(excl):
+                return _kis_get("FHPST01680000", "/uapi/domestic-stock/v1/ranking/volume-power", {
+                    "fid_trgt_exls_cls_code": excl, "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20168", "fid_input_iscd": iscd,
+                    "fid_div_cls_code": "0", "fid_input_price_1": "", "fid_input_price_2": "", "fid_vol_cnt": str(FEAT_POWER_MIN_VOL), "fid_trgt_cls_code": "0"})
+            # KIS는 체결강도 상위 30개를 먼저 정해서 주므로, ETF·ETN이 상위를 채우면 걸러낸 뒤 거의 안 남음 → 서버에 ETF·ETN 제외를 먼저 요청(10자리: 7번째 ETF·8번째 ETN).
+            # 이 코드 형식이 안 먹으면(오류·빈 결과) 예전 방식("0")으로 다시 요청하고 받은 뒤 이름으로 거름
+            try:
+                st, b = pw(FEAT_POWER_EXCL)
+                if not (b.get("output") if isinstance(b, dict) else None):
+                    raise ValueError("empty")
+            except Exception:
+                st, b = pw("0")
         else:
             st, b = _kis_get("FHPST01820000", "/uapi/domestic-stock/v1/ranking/exp-trans-updown", {
                 "fid_rank_sort_cls_code": "0" if kind == "expup" else "3", "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20182",
