@@ -6793,21 +6793,20 @@ function renderUsLine(q) {
   let s = "";
   // 시가·고가·저가·거래량: PC는 차트 위 시·고·저·종·량 줄과 중복이라 뺌 (폰은 십자선을 댈 때만 보이므로 유지)
   const vol = fmtUsVol(i && i.volume != null ? i.volume : q.volume);
-  const day = !isWide() ? dayHtml(q, dirOf(q.change || 0), true, fmtUsd, vol) : "";
+  const day = dayHtml(q, dirOf(q.change || 0), !isWide(), fmtUsd, vol);   // 폰·PC 모두 `금일 변동` 막대 (거래량은 폰만 제목 줄에 — PC는 차트 위 줄에 있음)
   if (day) s += day;
   else if (!isWide()) s += `<div class="ss-row"><div><span>시가</span><b class="${c(q.open)}">${px(q.open)}</b></div><div><span>고가</span><b class="${c(q.high)}">${px(q.high)}</b></div>`
     + `<div><span>저가</span><b class="${c(q.low)}">${px(q.low)}</b></div><div><span>거래량</span><b>${fmtUsVol(i && i.volume != null ? i.volume : q.volume)}</b></div></div>`;
   const dd = v => (v ? String(v).replace(/-/g, "").slice(2).replace(/^(\d\d)(\d\d)(\d\d)$/, "$1.$2.$3") : "");
   if (i && i.w52_high && i.w52_low && i.w52_high > i.w52_low) {
-    s += w52Html(q.price, i.w52_low, i.w52_high, fmtUsd, dd(i.w52_low_date), dd(i.w52_high_date), dirOf(q.change || 0), false, isWide() ? undefined : "52주 변동폭");
+    s += w52Html(q.price, i.w52_low, i.w52_high, fmtUsd, dd(i.w52_low_date), dd(i.w52_high_date), dirOf(q.change || 0), false, "52주 변동폭");
   }
   if (i) {
     const kv = (k, v) => `<div><span>${k}</span><b>${v}</b></div>`;
     const kvh = `<div class="ss-kv">${kv("시가총액", fmtUsBig(i.cap))}${kv("거래대금", fmtUsBig(i.amount))}${kv("PER", i.per == null ? "-" : fmt2(i.per))}${kv("EPS", i.eps == null ? "-" : fmtUsd(i.eps))}`
       + `${kv("PBR", i.pbr == null ? "-" : fmt2(i.pbr))}${kv("BPS", i.bps == null ? "-" : fmtUsd(i.bps))}</div>`;
-    // 폰: 시총·PER 한 줄 요약만 보이고 누르면 6칸 표가 펼쳐짐 (차트 공간 확보), PC는 항상 펼침
-    if (isWide()) s += kvh;
-    else s += `<button type="button" class="kv-toggle" aria-expanded="${usKvOpen}"><span>시가총액 ${fmtUsBig(i.cap)} · PER ${i.per == null ? "-" : fmt2(i.per)}</span><i>▾</i></button>` + (usKvOpen ? kvh : "");
+    // 시총·PER 한 줄 요약만 보이고 누르면 6칸 표가 펼쳐짐 (폰·PC 공통, 펼침 상태도 같이 기억)
+    s += `<button type="button" class="kv-toggle" aria-expanded="${usKvOpen}"><span>시가총액 ${fmtUsBig(i.cap)} · PER ${i.per == null ? "-" : fmt2(i.per)}</span><i>▾</i></button>` + (usKvOpen ? kvh : "");
   }
   if (box.innerHTML !== s) box.innerHTML = s;
   fitChartHeight();
