@@ -4,7 +4,7 @@
 - 보유 종목 = KB 잔고, 관심종목 = watchlists.json. 국내 6자리 종목만
 - 처음 도는 항목은 '지금 있는 것'을 알림 없이 기억만 함 (서버를 처음 켰다고 옛 공시가 쏟아지지 않게). 기억은 event_seen.json
 - 주기: 뉴스·상태 NEWS_SEC, 일정 SCHEDULE_SEC, KB 권리·입금 KB_SEC. 호출 사이에 CALL_GAP 초 간격
-- .env: EVENT_NOTIFY=0 끔 / EVENT_NEWS_WATCH=1 관심종목 뉴스도(기본은 보유 종목만) / EVENT_NEWS=0 공시·뉴스만 끔 / EVENT_NEWS_ONLY=낱말,낱말 (제목·출처에 있는 것만) / EVENT_IPO=1 공모주 청약 일정도 (종목 지정 없이 전체) /
+- .env: EVENT_NOTIFY=0 끔 / EVENT_NEWS_WATCH=1 관심종목 뉴스도(기본은 보유 종목만) / EVENT_NEWS=1 공시·뉴스 알림 켬(기본 꺼짐) / EVENT_NEWS_ONLY=낱말,낱말 (제목·출처에 있는 것만) / EVENT_IPO=1 공모주 청약 일정도 (종목 지정 없이 전체) /
   EVENT_SCHEDULE_DAYS(기본 45, 앞으로 며칠 치 일정)
 """
 import json
@@ -253,7 +253,7 @@ def start(ctx, send, state_path):
     store = Store(state_path)
     days = int(os.environ.get("EVENT_SCHEDULE_DAYS", "45") or 45)
     include_watch = _env_on("EVENT_NEWS_WATCH", "0")
-    news_on = _env_on("EVENT_NEWS", "1")   # 0 이면 공시·뉴스 알림만 끔 (일정·상태·권리·배당은 그대로)
+    news_on = _env_on("EVENT_NEWS", "0")   # 기본 꺼짐(제목만 와서 불편, 2026-12-23). 1 이면 공시·뉴스 알림 켬 (일정·상태·권리·배당은 항상)
     only = [w.strip() for w in os.environ.get("EVENT_NEWS_ONLY", "").split(",") if w.strip()]   # 제목·출처에 이 낱말이 있는 것만
 
     def news_fetch(code):
