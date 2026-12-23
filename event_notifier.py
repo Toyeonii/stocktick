@@ -86,10 +86,13 @@ class Store:
 
 
 # ---------- 메시지 ----------
-def news_text(name, who, n):
+def news_text(name, who, n, code=None):
     head = f"📰 {who} 공시·뉴스 · {name}"
     src = f" ({n['source']})" if n.get("source") else ""
-    return "\n".join([head, n["title"], f"{n['time']}{src}".strip()]).strip()
+    lines = [head, n["title"], f"{n['time']}{src}".strip()]
+    if code:   # KIS 는 제목만 줘서 본문은 네이버 증권 종목 공시 목록 링크로 (공시 원문은 거기서 DART 로 이어짐)
+        lines.append(f"https://finance.naver.com/item/news_notice.naver?code={code}")
+    return "\n".join(lines).strip()
 
 
 def schedule_text(name, who, ev, now=None, reminder=False):
@@ -161,7 +164,7 @@ def scan_news(store, held, watch, names, fetch_news, send, sleep=time.sleep, inc
             continue
         for n in reversed(items):   # 오래된 것부터 보냄
             if store.new("news|" + n["key"]) and not first:
-                _emit(news_text(names.get(c, c), "보유" if c in held else "관심", n), send, store)
+                _emit(news_text(names.get(c, c), "보유" if c in held else "관심", n, c), send, store)
         sleep(CALL_GAP)
     store.primed.add("news")
     store.save()
