@@ -268,7 +268,7 @@ def start(ctx, send, state_path):
 
     def loop():
         status["running"] = True
-        print("[이벤트알림] 종목 이벤트 알림 켜짐 (공시·뉴스·일정·상태·권리·배당 입금)", flush=True)
+        print("[이벤트알림] 종목 이벤트 알림 켜짐 (" + ("공시·뉴스·" if news_on else "") + "일정·상태·권리·배당 입금)", flush=True)   # 뉴스는 EVENT_NEWS=1 일 때만 표시
         due = {"news": time.time() + 20, "schedule": time.time() + 60, "kb": time.time() + 30}
         while True:
             now = time.time()
