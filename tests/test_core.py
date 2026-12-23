@@ -259,6 +259,63 @@ class FeatureRankTest(unittest.TestCase):
         with self.assertRaises(RuntimeError):
             kb_client.get_realized("20261231", "20260101")
 
+class StockMinuteTest(unittest.TestCase):
+    """국내 종목 당일 분 차트: 1분 행 -> 5분 봉, 쪽 이어 받기(캐시 이어붙임)"""
+
+    @staticmethod
+    def _row(h, px, vol=10, d="20261223"):
+        return {"stck_bsop_date": d, "stck_cntg_hour": h, "stck_prpr": str(px), "stck_oprc": str(px - 1), "stck_hgpr": str(px + 2),
+                "stck_lwpr": str(px - 2), "cntg_vol": str(vol)}
+
+    def test_bars_group_into_five_minutes(self):
+        import kis_client as K
+        rows = {("20261223", f"09{m:02d}00"): self._row(f"09{m:02d}00", 100 + m) for m in range(0, 11)}
+        rows[("20261223", "153000")] = self._row("153000", 120)
+        rows[("20261223", "153500")] = self._row("153500", 999)      # 15:30 이후(시간외)는 제외
+        bars = K._stock_min_bars(rows, "20261223")
+        self.assertEqual([b["t"] for b in bars], ["09:00", "09:05", "09:10", "15:30"])
+        self.assertEqual(bars[0]["open"], 99)            # 09:00 행의 시가
+        self.assertEqual(bars[0]["close"], 104)          # 09:04 행의 종가
+        self.assertEqual(bars[0]["volume"], 50)
+        self.assertEqual(bars[3]["close"], 120)
+
+    def test_pages_back_to_open_then_only_latest_page(self):
+        import kis_client as K
+        K.STOCK_MIN_CACHE.clear()
+        minutes = [m for m in range(9 * 60, 12 * 60)]          # 09:00~11:59
+        calls = []
+
+        def fake(code, hour):
+            calls.append(hour)
+            hh = int(hour[:2]) * 60 + int(hour[2:4])
+            got = [m for m in minutes if m <= hh][-30:][::-1]
+            rows = [self._row(f"{m // 60:02d}{m % 60:02d}00", 1000 + m) for m in got]
+            return 200, {"rt_cd": "0", "output1": {"stck_prdy_clpr": "990"}, "output2": rows}
+
+        old, oldsleep = K._fetch_stock_min_raw, K.time.sleep
+        K._fetch_stock_min_raw, K.time.sleep = fake, lambda s: None
+        try:
+            d = K.get_stock_minutes("005930")
+            self.assertEqual(len(calls), 6)                     # 180분 / 30 = 6쪽
+            self.assertEqual(d["bars"][0]["t"], "09:00")
+            self.assertEqual(d["bars"][-1]["t"], "11:55")
+            self.assertEqual(d["prev"], 990)
+            minutes.extend(range(12 * 60, 12 * 60 + 5))        # 5분 더 지남 -> 캐시 만료 후 최신 쪽만
+            K.STOCK_MIN_CACHE["005930"]["fetched_at"] = 0
+            calls.clear()
+            d = K.get_stock_minutes("005930")
+            self.assertEqual(len(calls), 1)
+            self.assertEqual(d["bars"][-1]["t"], "12:00")
+        finally:
+            K._fetch_stock_min_raw, K.time.sleep = old, oldsleep
+            K.STOCK_MIN_CACHE.clear()
+
+    def test_rejects_bad_code(self):
+        import kis_client as K
+        with self.assertRaises(ValueError):
+            K.get_stock_minutes("../x")
+
+
 if __name__ == "__main__":
     unittest.main()
 

@@ -2901,3 +2901,104 @@ def get_ksd_events(kind, code, start, end):
         out.append({"key": f"{kind}|{code}|{date}|{'|'.join(parts)[:60]}", "kind": kind, "label": label, "code": code,
                     "date": date, "detail": " · ".join(parts)})
     return out
+
+
+# ---------- 국내 종목 당일 분 차트('1일', 정규장 09:00~15:30만) ----------
+# 주식당일분봉(FHKST03010200)은 한 번에 30개(1분 간격)라 하루치는 여러 쪽을 거슬러 받아야 함. 받은 분은 메모리에 두고
+# 다음부터는 최신 쪽만 받아 이어 붙임. 화면에는 5분 봉으로 묶어 내려줌(지수 1일 차트와 같은 모양).
+STOCK_MIN_CACHE = {}     # code -> {"rows": {(날짜, HHMMSS): 행}, "day", "full", "prev", "fetched_at", "data"}
+STOCK_MIN_TTL = 20
+STOCK_MIN_PAGES = 14     # 390분 / 30 = 13쪽 + 여유
+
+
+def _fetch_stock_min_raw(code, hour):
+    return _kis_get("FHKST03010200", "/uapi/domestic-stock/v1/quotations/inquire-time-itemchartprice",
+                    {"FID_ETC_CLS_CODE": "", "FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code,
+                     "FID_INPUT_HOUR_1": hour, "FID_PW_DATA_INCU_YN": "N"})
+
+
+def _hour_minus_minute(h):
+    m = int(h[:2]) * 60 + int(h[2:4]) - 1
+    return f"{max(m, 0) // 60:02d}{max(m, 0) % 60:02d}00"
+
+
+def _stock_min_bars(rows, day, step=5):
+    """1분 행(해당 날짜) -> step분 봉 [{t,d,open,high,low,close,volume}] (오래된 순, 09:00~15:30)"""
+    by = {}
+    for (d, h), r in sorted(rows.items()):
+        if d != day or not ("090000" <= h <= "153059"):
+            continue
+        px = _num(r.get("stck_prpr"))
+        if not px:
+            continue
+        m = int(h[:2]) * 60 + int(h[2:4])
+        k = m // step * step
+        o = _num(r.get("stck_oprc")) or px
+        hi = _num(r.get("stck_hgpr")) or px
+        lo = _num(r.get("stck_lwpr")) or px
+        v = _num(r.get("cntg_vol")) or 0
+        b = by.get(k)
+        if not b:
+            by[k] = {"t": f"{k // 60:02d}:{k % 60:02d}", "d": f"{day[:4]}-{day[4:6]}-{day[6:]}", "open": o, "high": max(hi, px, o),
+                     "low": min(lo, px, o), "close": px, "volume": v}
+        else:
+            b["high"] = max(b["high"], hi, px)
+            b["low"] = min(b["low"], lo, px)
+            b["close"] = px
+            b["volume"] += v
+    return [by[k] for k in sorted(by)]
+
+
+def get_stock_minutes(code):
+    """국내 종목 당일 분 데이터 -> {"date", "prev", "step", "bars"} (지수 get_index_minutes와 같은 모양)"""
+    import re
+    if not re.fullmatch(r"[0-9A-Z]{6}", code or ""):
+        raise ValueError("국내 종목 코드가 아니에요.")
+    now = time.time()
+    c = STOCK_MIN_CACHE.get(code)
+    if c and c.get("data") and now - c["fetched_at"] < STOCK_MIN_TTL:
+        return c["data"]
+    if not c:
+        c = STOCK_MIN_CACHE[code] = {"rows": {}, "day": None, "full": False, "prev": None, "fetched_at": 0, "data": None}
+    have_max = max((h for (d, h) in c["rows"] if d == c["day"]), default="") if c["full"] else ""
+    anchor, pages, got_any = "153000", 0, False
+    while pages < STOCK_MIN_PAGES:
+        status, body = _fetch_stock_min_raw(code, anchor)
+        pages += 1
+        if body.get("rt_cd") != "0":
+            if got_any:
+                break
+            raise RuntimeError(f"KIS 응답 오류 [{body.get('msg_cd')}] {body.get('msg1')}")
+        o1 = body.get("output1") if isinstance(body.get("output1"), dict) else {}
+        if _num(o1.get("stck_prdy_clpr")):
+            c["prev"] = _num(o1.get("stck_prdy_clpr"))
+        rows = [r for r in (body.get("output2") or []) if r.get("stck_bsop_date") and r.get("stck_cntg_hour") and _num(r.get("stck_prpr"))]
+        if not rows:
+            c["full"] = True
+            break
+        got_any = True
+        newest = max(r["stck_bsop_date"] for r in rows)
+        if c["day"] and newest > c["day"]:       # 날짜가 바뀜: 어제 것은 버림
+            c["rows"], c["full"], have_max = {}, False, ""
+        for r in rows:
+            c["rows"][(r["stck_bsop_date"], r["stck_cntg_hour"])] = r
+        c["day"] = max(newest, c["day"] or "")
+        first = min(r["stck_cntg_hour"] for r in rows if r["stck_bsop_date"] == newest)
+        if first <= "090100":                  # 09:00까지 다 받음
+            c["full"] = True
+            break
+        if have_max and first <= have_max:     # 이미 받아 둔 분과 이어짐
+            break
+        anchor = _hour_minus_minute(first)
+        time.sleep(0.06)
+    else:
+        c["full"] = False
+    if not c["day"]:
+        raise RuntimeError("종목 분 데이터가 없어요.")
+    bars = _stock_min_bars(c["rows"], c["day"])
+    if not bars:
+        raise RuntimeError("종목 분 데이터가 없어요.")
+    day = c["day"]
+    data = {"date": f"{day[:4]}-{day[4:6]}-{day[6:]}", "prev": c["prev"], "step": 5, "bars": bars}
+    c["data"], c["fetched_at"] = data, now
+    return data

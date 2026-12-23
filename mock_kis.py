@@ -990,11 +990,49 @@ def get_kb_realized(start, end):
     return {"start": start, "end": end, "items": items, "errors": [], "accounts": [{"id": "1", "name": "KB 주계좌"}, {"id": "2", "name": "KB 가족계좌"}], "partial": False}
 
 
+def get_stock_minutes(code):
+    """데모: 국내 종목 당일 5분 가짜 분 데이터 (09:00~15:30, 장중이면 지금까지). 마지막 종가는 현재가에 맞춤"""
+    import re
+    if not re.fullmatch(r"[0-9A-Z]{6}", code or ""):
+        raise ValueError("국내 종목 코드가 아니에요.")
+    with _lock:
+        w = _stock(code)
+        base, price, vol = w.base, w.price, w.volume
+    now = datetime.now(KST)
+    day = now
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    if now.weekday() < 5 and now.hour < 9:
+        day -= timedelta(days=1)
+        while day.weekday() >= 5:
+            day -= timedelta(days=1)
+    live = now.weekday() < 5 and 9 * 60 <= now.hour * 60 + now.minute < 15 * 60 + 30
+    rnd = random.Random(f"smin-{code}-{day:%Y%m%d}")
+    n = 79
+    walk, p = [], base
+    for i in range(n):
+        p *= 1 + rnd.gauss(0, 0.0016)
+        walk.append(p)
+    k = (price - walk[-1]) / n          # 마지막 값이 현재가가 되도록 기울기 보정
+    walk = [x + k * (i + 1) for i, x in enumerate(walk)]
+    bars, o = [], base
+    for i in range(n):
+        m = 9 * 60 + i * 5
+        if live and m > now.hour * 60 + now.minute:
+            break
+        c = walk[i]
+        hi, lo = max(o, c) * (1 + abs(rnd.gauss(0, 0.0007))), min(o, c) * (1 - abs(rnd.gauss(0, 0.0007)))
+        bars.append({"t": f"{m // 60:02d}:{m % 60:02d}", "d": f"{day:%Y-%m-%d}", "open": _round_px(o), "high": _round_px(hi),
+                     "low": _round_px(lo), "close": _round_px(c), "volume": int(vol / n * rnd.uniform(0.3, 1.8))})
+        o = c
+    return {"date": f"{day:%Y-%m-%d}", "prev": base, "step": 5, "bars": bars}
+
+
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
                  "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
-                 "get_index_history", "get_index_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_us_info", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors", "get_feature_rank",
+                 "get_index_history", "get_index_minutes", "get_stock_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_us_info", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors", "get_feature_rank",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])
     kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)

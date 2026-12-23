@@ -1030,6 +1030,19 @@ def kr_indices():
         return jsonify({"error": f"국내 지수 조회 실패: {e}"}), 502
 
 
+@app.route("/api/stock-min")
+def stock_min():
+    """국내 종목 당일 분 차트('1일', 정규장만): ?code=005930"""
+    code = request.args.get("code", "")
+    try:
+        return jsonify(kis_client.get_stock_minutes(code))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        print(f"[KIS REST] 종목 분 차트 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"종목 분 데이터 조회 실패: {e}"}), 502
+
+
 @app.route("/api/index-min-debug")
 def index_min_debug():
     """[확인용] 지수 당일 분 데이터 API 후보 3개의 응답 모양(코스피·미국 지수). ?code=0001(코스닥 1001)&us=SPX(COMP·.DJI·SOX)"""

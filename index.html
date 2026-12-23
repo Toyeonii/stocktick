@@ -1298,7 +1298,7 @@
   .seg button.coin-only { display: none; }   /* 분·시간봉은 코인 상세에서만 */
   .detail-body.coin-mode .seg button.coin-only { display: inline-block; }
   .seg button.idx-only { display: none; }   /* '1일' 분 차트는 국내 지수 상세에서만 */
-  .detail-body.kr-index .seg button.idx-only { display: inline-block; }
+  .detail-body.kr-index .seg button.idx-only, .detail-body.st-d1 .seg button.idx-only { display: inline-block; }   /* 1일: 국내 지수·국내 종목 */
   .detail-body.d1 #maSeg, .detail-body.d1 .ma-info { display: none !important; }   /* '1일'은 이동평균 없음 */
   #d1Type { display: none; }   /* 선 / 캔들 전환 (환율 상세 제외) */
   .detail-body:not(.fx-mode) #d1Type { display: inline-flex; }   /* 1일은 d1Type, 일·주·월·년·분봉은 cType(캔들|선) */
@@ -4802,12 +4802,15 @@ function renderIdxDaily(key, bars) {
   }).reverse().join("");
   syncIdxDNav();
 }
-function normPeriod(coin, kr) {
+function normPeriod(coin, kr, st) {   // st: 국내 종목 (기본 '1일', 종목끼리 오갈 땐 보던 기간 유지)
+  const wasSt = $("detailBody").classList.contains("st-d1");
+  $("detailBody").classList.toggle("st-d1", !!st);
   $("idxTabs").hidden = true; setIdxTab("chart"); $("idxDaily").hidden = true;   // 지수 상세만 openIndexChart에서 다시 보임   // 상세를 열 때: 코인만 분·시간봉, 국내 지수는 '1일'로 시작, 나머지는 분·시간봉 대신 일봉으로
   $("detailBody").classList.toggle("kr-index", !!kr);
   fitChartHeight();   // 종목 상세에서 남은 인라인 높이를 지움(국내 지수는 CSS 높이 사용)
   if (!kr) $("idxInfo").hidden = true;   // 차트 아래 시장 현황은 국내 지수에서만
   if (kr) setPeriod("d1");
+  else if (st) setPeriod(!wasSt || (isIntra(currentPeriod) && currentPeriod !== "d1") ? "d1" : currentPeriod);
   else if (coin ? currentPeriod === "d1" : isIntra(currentPeriod)) setPeriod("D");
   else setPeriod(currentPeriod);
 }   // 코인이 아닌 상세는 분·시간봉 대신 일봉으로
@@ -4948,7 +4951,7 @@ function fxTip(param, key) {
   let diff = "";
   if (base) {
     const d = b.close - base, r = d / base * 100, dir = dirOf(r);
-    diff = `<span class="${dir}">${dir === "up" ? "▲" : dir === "down" ? "▼" : ""}${Math.abs(d).toFixed(2)} (${fmtRate(r)})</span>`;
+    diff = `<span class="${dir}">${dir === "up" ? "▲" : dir === "down" ? "▼" : ""}${chartState.kind === "index" || chartState.fx ? Math.abs(d).toFixed(2) : fmtNum(Math.abs(d))} (${fmtRate(r)})</span>`;
   }
   fxTipEl.innerHTML = `<div class="ft-d">${d1 ? barLabel(b.time).slice(6) : barLabel(b.time)}</div><div class="ft-v">${chartNum(b.close)}</div>${diff}`;
   fxTipEl.style.display = "block";
@@ -5827,7 +5830,7 @@ function openChart(code) {
     document.body.style.overflow = "hidden";
   }
   ensureChart();
-  normPeriod(false);
+  normPeriod(false, false, true);
   chartState = { code, period: currentPeriod, bars: [], includesToday: false };
   paintAlertBtn();
   updateDetailNav();
@@ -5997,7 +6000,7 @@ async function loadDay1(quiet) {
   const reqId = ++historyReq, { code } = chartState;
   if (!quiet) showChartMsg("시세를 불러오는 중…");
   try {
-    const res = await fetch(`/api/index-min?key=${code}`), data = await res.json();
+    const res = await fetch(chartState.kind === "index" ? `/api/index-min?key=${code}` : `/api/stock-min?code=${code}`), data = await res.json();
     if (reqId !== historyReq || !chartState || chartState.period !== "d1") return;
     if (!res.ok) { if (!quiet) showChartMsg(data.error || "시세를 불러오지 못했어요.", true); return; }
     chartState.d1Data = data;
@@ -6029,7 +6032,7 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   const tailCandles = tailBars.map(b => { const up = b.close >= b.open, c = up ? dimUp : dimDown; return { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, color: c, wickColor: c, borderColor: c }; });
   if (pre) { const tail = bars.filter(b => b.time >= tailStart); if (tail.length) bars = tail; }
   // 마지막 봉은 상단 현재가(공식 종가·장중 현재가)에 종가·고·저를 맞춤: 분봉 마지막 값이 상단 값과 조금 달라 상단·최고·전일선·우측 라벨이 서로 어긋났음(2026-12-09 코스피 5,328.41 vs 5,328.11)
-  const ip = idxData[chartState.code] && idxData[chartState.code].price, lastB = bars.at(-1);
+  const ip = chartState.kind === "index" ? idxData[chartState.code] && idxData[chartState.code].price : null, lastB = bars.at(-1);   // 종목은 현재가가 애프터·NXT 값일 수 있어 맞추지 않음
   if (ip && lastB && (pre ? lastB.time === at(15, 30) : true) && lastB.close !== ip) { lastB.close = ip; lastB.high = Math.max(lastB.high, ip); lastB.low = Math.min(lastB.low, ip); }
   // 상단 시·고·저·종 줄(손가락·마우스를 안 올렸을 때)은 마지막 5분 봉이 아니라 당일 요약: 시=첫 봉 시가, 고·저=당일 고·저가, 종=현재가
   chartState.d1Sum = { time: lastB.time, open: bars[0].open, high: Math.max(...bars.map(b => b.high)), low: Math.min(...bars.map(b => b.low)), close: lastB.close, volume: bars.reduce((a, b) => a + (b.volume || 0), 0) };
@@ -6122,7 +6125,7 @@ new ResizeObserver(() => requestAnimationFrame(updateD1Pre)).observe(chartBox);
 function updateLiveBar(q) {
   const live = !!(chartState && chartState.includesToday && chartState.bars.length && q.live === true && q.price);
   $("liveTag").hidden = !live;
-  if (!live) return;
+  if (!live || chartState.period === "d1") return;   // 1일은 30초마다 분 데이터를 다시 받아 그림
   const bars = chartState.bars, last = bars[bars.length - 1], today = kstDate();
   let bar;
   if (chartState.period === "D") {
