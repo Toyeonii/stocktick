@@ -71,6 +71,7 @@
     display: grid; place-items: center;
   }
   .brand .mark svg { display: block; }
+  button, input, select, label { touch-action: manipulation; }   /* 아이폰에서 버튼을 연속으로 눌러도 더블탭 확대가 안 되게 (주문 가격 +/- 등) */
   .side { touch-action: pan-y; }   /* 세로 스크롤만 브라우저가 처리하고, 가로 쓸기(그룹 이동)는 직접 처리 */
   .brand .ttl { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
   .brand .ttl-top { display: flex; align-items: center; gap: 8px; }
