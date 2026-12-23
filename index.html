@@ -1300,8 +1300,8 @@
   .seg button.idx-only { display: none; }   /* '1일' 분 차트는 국내 지수 상세에서만 */
   .detail-body.kr-index .seg button.idx-only { display: inline-block; }
   .detail-body.d1 #maSeg, .detail-body.d1 .ma-info { display: none !important; }   /* '1일'은 이동평균 없음 */
-  #d1Type { display: none; }   /* 선 / 캔들 전환: '1일'일 때만 */
-  .detail-body.d1 #d1Type { display: inline-flex; }
+  #d1Type { display: none; }   /* 선 / 캔들 전환 (환율 상세 제외) */
+  .detail-body:not(.fx-mode) #d1Type { display: inline-flex; }   /* 1일은 d1Type, 일·주·월·년·분봉은 cType(캔들|선) */
   #d1Type button { display: inline-flex; align-items: center; justify-content: center; padding: 4px 8px; }
   #d1Type button svg { display: block; opacity: .45; transition: opacity .15s; }
   #d1Type button.on svg { opacity: 1; }
@@ -4764,6 +4764,7 @@ function setPeriod(p) {   // 기간 단위를 바꾸고 버튼·기간 입력 �
   document.querySelectorAll("#periodSeg button").forEach(b => b.classList.toggle("on", b.dataset.p === p));
   $("detailBody").classList.toggle("intra", isIntra(p));
   $("detailBody").classList.toggle("d1", p === "d1");
+  syncD1Type();
   syncMAButtons();   // 분·시간봉과 일봉 이상은 이평 켜짐 설정이 따로라 버튼 표시를 맞춤
   fitIdxSoon();
 }
@@ -5874,6 +5875,7 @@ function initDetail() {
 
 async function loadHistory() {
   if (!chartState) return;
+  applyChartType();   // 1일·환율이면 캔들 색을 원래대로, 선 모양이면 투명하게
   if (chartState.period === "d1") return loadDay1();
   baseSeries.applyOptions({ visible: false }); baseSeries.setData([]);   // '1일'에서 돌아온 경우 정리
   tailSeries.applyOptions({ visible: false }); tailSeries.setData([]);
@@ -5925,6 +5927,7 @@ async function loadHistory() {
     volCap = computeVolCap(data.bars);
     volSeries.setData(data.bars.map(volBar));
     areaSeries.setData(fx ? data.bars.map(b => ({ time: b.time, value: b.close })) : []);
+    applyChartType();
     applyMA();
     // 앞쪽 추가분은 이동평균 계산용이라 화면에는 선택한 기간만 보여줌 (끌면 앞쪽도 볼 수 있음)
     const fromIdx = intra ? Math.max(0, data.bars.length - 110) : data.bars.findIndex(b => b.time >= startInput.value);   // 분·시간봉은 최근 110봉을 보여줌
@@ -5959,10 +5962,32 @@ async function loadHistory() {
 
 // 국내 지수 '1일': 당일 분 데이터 선 그래프. 가로축은 09:00~15:30 고정(장중이면 오른쪽이 빈 채로), 전일 종가 점선 기준
 let d1Line = null, d1LineOwner = null, d1Timer = null, d1Type = localStorage.getItem("stocktick_d1_type") === "candle" ? "candle" : "line";
+let cType = localStorage.getItem("stocktick_chart_type") === "line" ? "line" : "candle";   // 일·주·월·년·분봉 차트 모양 (기본 캔들)
+const stkLine = () => cType === "line" && !!chartState && !chartState.fx && chartState.period !== "d1";
+// 선 모양: 캔들을 투명하게 두고(주문가 선·마커·자동 눈금은 캔들 시리즈가 계속 맡음) 종가를 이은 선(areaSeries)을 위에 그림
+function applyChartType() {
+  const ln = stkLine(), T = "rgba(0,0,0,0)";
+  candleSeries.applyOptions(ln
+    ? { upColor: T, downColor: T, wickUpColor: T, wickDownColor: T, lastValueVisible: false, priceLineVisible: false }
+    : { upColor: C.up, downColor: C.down, wickUpColor: C.up, wickDownColor: C.down, lastValueVisible: true, priceLineVisible: true });
+  if (chartState && !chartState.fx) {
+    areaSeries.applyOptions({ visible: ln });
+    areaSeries.setData(ln && chartState.bars ? chartState.bars.map(b => ({ time: b.time, value: b.close })) : []);
+  }
+}
+const candleUpd = bar => { candleSeries.update({ ...bar }); if (stkLine()) areaSeries.update({ time: bar.time, value: bar.close }); };
 const krOpenNow = () => { const k = new Date(Date.now() + 9 * 3600e3), m = k.getUTCHours() * 60 + k.getUTCMinutes(), w = k.getUTCDay(); return isTradeDay(getKST()) && m >= 540 && m <= 940; };
-function syncD1Type() { document.querySelectorAll("#d1Type button").forEach(b => b.classList.toggle("on", b.dataset.t === d1Type)); }
+function syncD1Type() { const cur = chartState && chartState.period === "d1" ? d1Type : cType; document.querySelectorAll("#d1Type button").forEach(b => b.classList.toggle("on", b.dataset.t === cur)); }
 $("d1Type").addEventListener("click", e => {
-  const b = e.target.closest("button"); if (!b || b.dataset.t === d1Type) return;
+  const b = e.target.closest("button"); if (!b) return;
+  if (!chartState || chartState.period !== "d1") {   // 일·주·월·년·분봉: 다시 받지 않고 모양만 바꿈
+    if (b.dataset.t === cType) return;
+    cType = b.dataset.t; syncD1Type();
+    try { localStorage.setItem("stocktick_chart_type", cType); } catch (err) {}
+    if (chartState && chartState.bars && chartState.bars.length) applyChartType();
+    return;
+  }
+  if (b.dataset.t === d1Type) return;
   d1Type = b.dataset.t; syncD1Type();
   try { localStorage.setItem("stocktick_d1_type", d1Type); } catch (err) { /* 저장이 막혀도 이번 화면에서는 동작 */ }
   if (chartState && chartState.period === "d1" && chartState.d1Data) paintDay1(chartState.d1Data);
@@ -6110,7 +6135,7 @@ function updateLiveBar(q) {
     bar = { ...last, close: q.price, high: Math.max(last.high, q.price), low: Math.min(last.low, q.price) };
     bars[bars.length - 1] = bar;
   }
-  candleSeries.update({ ...bar });
+  candleUpd(bar);
   updateMALast();
   if (!hoverTime) { renderOhlc(bar); renderMAInfo(bar.time); }
 }
@@ -6892,7 +6917,7 @@ function updateCoinBar(q) {
   }
   if (!bar) { bar = { ...last, close: q.price, high: Math.max(last.high, q.price), low: Math.min(last.low, q.price) }; bars[bars.length - 1] = bar; }
   volSeries.update(volBar(bar));
-  candleSeries.update({ ...bar });
+  candleUpd(bar);
   updateMALast();
   if (!hoverTime) { renderOhlc(bar); renderMAInfo(bar.time); }
 }
@@ -6910,6 +6935,7 @@ async function refreshCoinIntra() {
     if (!res.ok || !data.bars || !data.bars.length || !chartState || chartState.code !== code || chartState.period !== period) return;
     chartState.bars = data.bars;
     candleSeries.setData(data.bars.map(b => ({ ...b })));
+    applyChartType();
     volCap = computeVolCap(data.bars);
     volSeries.setData(data.bars.map(volBar));
     applyMA();
@@ -6926,7 +6952,7 @@ function updateIndexBar(i) {
   if (!last || last.time !== today || !i.price) return;
   const bar = { ...last, close: i.price, high: Math.max(last.high, i.price), low: Math.min(last.low, i.price) };
   bars[bars.length - 1] = bar;
-  candleSeries.update({ ...bar });
+  candleUpd(bar);
   updateMALast();
   if (!hoverTime) { renderOhlc(bar); renderMAInfo(bar.time); }
 }
