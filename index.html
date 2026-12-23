@@ -171,7 +171,7 @@
   .detail-body.us-stock .us-line { display: block; }
   .detail-body.us-stock .coin-line { display: none; }
   .detail-body.us-stock #infoTabs button[data-tab="book"], .detail-body.us-stock #infoTabs button[data-tab="ord"] { display: none; }
-  .detail-body.us-stock .seg button.coin-only { display: none; }
+  .detail-body.us-stock .seg button.coin-only, .detail-body.coin-mode.us-stock .seg button.coin-only { display: none; }   /* 뒤의 코인용 표시 규칙(같은 우선순위)에 밀려 미국 종목에도 분봉 버튼이 보이던 것 */
   .us-line .ss-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; text-align: center; }
   .us-line .ss-row span { display: block; font-size: 11px; color: var(--dim); margin-bottom: 2px; }
   .us-line .ss-row b { font-size: 13px; font-weight: 700; color: var(--text); }
