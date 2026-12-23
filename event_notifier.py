@@ -91,7 +91,7 @@ def news_text(name, who, n, code=None):
     src = f" ({n['source']})" if n.get("source") else ""
     lines = [head, n["title"], f"{n['time']}{src}".strip()]
     if code:   # KIS 는 제목만 줘서 본문은 네이버 증권 종목 공시 목록 링크로 (공시 원문은 거기서 DART 로 이어짐)
-        lines.append(f"https://finance.naver.com/item/news_notice.naver?code={code}")
+        lines.append(f"https://m.stock.naver.com/domestic/stock/{code}/disclosure")
     return "\n".join(lines).strip()
 
 
