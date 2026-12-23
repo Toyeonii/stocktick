@@ -5980,7 +5980,8 @@ function applyChartType() {
 }
 const candleUpd = bar => { candleSeries.update({ ...bar }); if (stkLine()) areaSeries.update({ time: bar.time, value: bar.close }); };
 const krOpenNow = () => { const k = new Date(Date.now() + 9 * 3600e3), m = k.getUTCHours() * 60 + k.getUTCMinutes(), w = k.getUTCDay(); return isTradeDay(getKST()) && m >= 540 && m <= 940; };
-function syncD1Type() { const cur = chartState && chartState.period === "d1" ? d1Type : cType; document.querySelectorAll("#d1Type button").forEach(b => b.classList.toggle("on", b.dataset.t === cur)); }
+// chartState는 새 종목을 열 때 나중에 바뀌므로 currentPeriod 기준으로 표시
+function syncD1Type() { const cur = currentPeriod === "d1" ? d1Type : cType; document.querySelectorAll("#d1Type button").forEach(b => b.classList.toggle("on", b.dataset.t === cur)); }
 $("d1Type").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   if (!chartState || chartState.period !== "d1") {   // 일·주·월·년·분봉: 다시 받지 않고 모양만 바꿈
