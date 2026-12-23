@@ -2710,6 +2710,14 @@ def get_rank(kind, market="all"):
 # ---------- 특징 순위 (2026-12-23): 신고가·신저가 근접, 외국인·기관 순매수 상위, 체결강도 상위, 예상체결 상승·하락 상위 ----------
 # 필드명·파라미터는 KIS 공식 샘플(koreainvestment/open-trading-api) 기준, 집 PC 실서버 확인 전. m1·m2 는 종류별 보조 숫자(화면이 라벨을 붙임)
 FEAT_KINDS = ("high", "low", "frgn", "orgn", "power", "expup", "expdown")
+# 체결강도 순위는 ETN·채권형 ETF처럼 거래가 거의 없는 상품이 한두 번 매수 체결로 1000%(상한)를 차지해서(2026-12-23 폰 확인) 거래가 적은 것은 뺌:
+# 서버 조회에 거래량 하한을 걸고(fid_vol_cnt), 받은 뒤에도 거래대금(현재가×누적거래량)이 모자라면 제외
+FEAT_POWER_MIN_VOL = 10000
+FEAT_POWER_MIN_AMT = 5e8
+
+
+def _power_filter(rows):
+    return [x for x in rows if (x.get("price") or 0) * (x.get("volume") or 0) >= FEAT_POWER_MIN_AMT]
 
 
 def get_feature_rank(kind, market="all"):
@@ -2730,7 +2738,7 @@ def get_feature_rank(kind, market="all"):
         elif kind == "power":
             st, b = _kis_get("FHPST01680000", "/uapi/domestic-stock/v1/ranking/volume-power", {
                 "fid_trgt_exls_cls_code": "0", "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20168", "fid_input_iscd": iscd,
-                "fid_div_cls_code": "0", "fid_input_price_1": "", "fid_input_price_2": "", "fid_vol_cnt": "", "fid_trgt_cls_code": "0"})
+                "fid_div_cls_code": "0", "fid_input_price_1": "", "fid_input_price_2": "", "fid_vol_cnt": str(FEAT_POWER_MIN_VOL), "fid_trgt_cls_code": "0"})
         else:
             st, b = _kis_get("FHPST01820000", "/uapi/domestic-stock/v1/ranking/exp-trans-updown", {
                 "fid_rank_sort_cls_code": "0" if kind == "expup" else "3", "fid_cond_mrkt_div_code": "J", "fid_cond_scr_div_code": "20182",
@@ -2759,6 +2767,8 @@ def get_feature_rank(kind, market="all"):
                         "volume": _num(r.get("acml_vol")), "m1": m1, "m2": m2})
         if kind in ("frgn", "orgn"):
             out.sort(key=lambda x: -(x["m2"] if x["m2"] is not None else -1e18))   # 순매수 대금 큰 순
+        elif kind == "power":
+            out = _power_filter(out)
         for i, x in enumerate(out, 1):
             x["rank"] = str(i)
         return out

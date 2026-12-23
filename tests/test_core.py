@@ -242,6 +242,20 @@ class FeatureRankTest(unittest.TestCase):
         self.assertEqual([c[1].get("fid_prc_cls_code") for c in calls[:2]], ["0", "1"])
         self.assertEqual([c[1].get("fid_rank_sort_cls_code") for c in calls[2:]], ["0", "3"])
 
+    def test_power_drops_thin_products(self):
+        """체결강도 순위: 거래가 거의 없는 상품(ETN 등)은 빼고, 서버 조회에도 거래량 하한을 건다"""
+        mk = lambda c, price, vol, rt: {"stck_shrn_iscd": c, "hts_kor_isnm": c, "stck_prpr": str(price), "prdy_vrss": "0", "prdy_vrss_sign": "3", "prdy_ctrt": "0", "acml_vol": str(vol), "tday_rltv": str(rt)}
+        rows = [mk("ETN001", 100905, 2587, 1000), mk("BIG001", 182300, 24000000, 135.2), mk("MID001", 5000, 120000, 120.0)]   # 2.6억 / 4조 / 6억
+        seen = {}
+        def fake(tr, path, params):
+            seen["p"] = params
+            return 200, {"rt_cd": "0", "output": rows}
+        self.K._kis_get = fake
+        out = self.K.get_feature_rank("power")["rows"]
+        self.assertEqual([x["code"] for x in out], ["BIG001", "MID001"])
+        self.assertEqual([x["rank"] for x in out], ["1", "2"])
+        self.assertEqual(seen["p"]["fid_vol_cnt"], str(self.K.FEAT_POWER_MIN_VOL))
+
     def test_realized_keeps_only_sells(self):
         old_call, old_acc = kb_client._call, kb_client.ACCOUNTS
         kb_client.ACCOUNTS = [{"id": "1", "name": "개인"}]

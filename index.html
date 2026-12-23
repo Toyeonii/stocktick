@@ -3749,7 +3749,7 @@ const RK_FEAT = [["high", "신고가"], ["low", "신저가"], ["frgn", "외국�
 const RK_FEAT_HINT = { high: "52주 신고가에 닿았거나 가까운 종목이에요.", low: "52주 신저가에 닿았거나 가까운 종목이에요.",
   frgn: "외국인 순매수 상위(대금 기준)예요. 증권사 가집계라 장중 정해진 시각(약 09:30·11:20·13:20·14:30)에만 갱신돼요.",
   orgn: "기관 순매수 상위(대금 기준)예요. 증권사 가집계라 장중 정해진 시각(약 10:00·11:20·13:20·14:30)에만 갱신돼요.",
-  power: "매수 체결이 매도보다 많을수록 100%를 넘어요. 장중 누적 값이에요.",
+  power: "매수 체결이 매도보다 많을수록 100%를 넘어요. 장중 누적 값이에요. 거래대금 5억 원 미만(ETN·채권형 ETF 등 거래가 거의 없는 상품)은 뺐어요.",
   expup: "동시호가(08:30~09:00, 15:20~15:30) 예상체결가 기준 상승 상위예요. 그 밖의 시간엔 비어 있을 수 있어요.",
   expdown: "동시호가(08:30~09:00, 15:20~15:30) 예상체결가 기준 하락 상위예요. 그 밖의 시간엔 비어 있을 수 있어요." };
 function rkFeatSub(x) {
@@ -3770,6 +3770,7 @@ const rkGroupOf = k => Object.keys(RK_GROUPS).find(g => RK_GROUPS[g].includes(k)
 const rkLast = { rank: "up", cls: "sector", screen: "screen" };
 function rkSyncTabs() {
   const g = rkGroupOf(rk.kind); rkLast[g] = rk.kind;
+  $("rkTitle").textContent = "시장 순위 · " + RK_KIND_NAME[rk.kind];   // 제목이 '업종'으로 고정돼 있던 것 — 보는 종류를 따라감
   const gi = Object.keys(RK_GROUPS).indexOf(g);
   $("rkGroup").dataset.i = String(gi);
   $("rkGroup").querySelectorAll("button").forEach(b => b.classList.toggle("on", b.dataset.g === g));
