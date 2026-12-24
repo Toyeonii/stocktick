@@ -428,8 +428,9 @@ class StockMinuteTest(unittest.TestCase):
         d = us_index_client.parse_chart(j, now=utc("2026-12-24", 20, 0))
         self.assertEqual(d["date"], "2026-12-24")
         self.assertEqual(d["bars"][0]["t"], "23:30")                   # 현지 09:30 = 한국 23:30
-        self.assertEqual(d["sess"], {"d": "2026-12-24", "t": "23:30", "len": 210})    # 조기 폐장(마지막 봉 13:00)
-        self.assertEqual(len(d["bars"]), 43)
+        self.assertEqual(d["sess"], {"d": "2026-12-24", "t": "23:30", "len": 205})    # 조기 폐장(마지막 봉 13:00은 앞 봉에 합침)
+        self.assertEqual(len(d["bars"]), 42)
+        self.assertEqual(d["bars"][-1]["t"], "02:55")
         self.assertEqual(d["prev"], 99.5)
         self.assertEqual(d["prev_tail"]["date"], "2026-12-23")
         self.assertEqual(len(d["prev_tail"]["bars"]), 36)

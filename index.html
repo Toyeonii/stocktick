@@ -6126,7 +6126,7 @@ async function loadDay1(quiet) {
 }
 function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파랑) 또는 5분 캔들 + 거래량. 가로축은 어느 쪽이든 09:00~15:30 고정
   const step = Math.max(data.step || 5, 1), [y, mo, da] = data.bars[0].d.split("-").map(Number), candle = d1Type === "candle";
-  const showVol = true;   // 선 모양에서도 거래량 막대를 보여 줌(종목·지수 공통)
+  const showVol = data.bars.some(b => b.volume > 0);   // 선 모양에서도 거래량 막대를 보여 줌(종목·지수 공통). 거래량이 전부 0인 지수(예: SOX)는 바닥 줄무늬만 생기니 숨김
   const at = (h, m) => Date.UTC(y, mo - 1, da, h, m) / 1000;   // 한국시간을 UTC처럼 읽은 초 (코인 분봉과 같은 방식)
   // 봉 시각: 각 봉의 날짜(d)+시각(t, 한국시간)으로 계산 — 미국장은 자정을 넘기므로 봉마다 날짜가 다를 수 있음 (국내는 모두 같은 날이라 예전과 같음)
   const ep = (d, t) => { const [yy, mm, dd] = d.split("-").map(Number), [h, m] = t.split(":").map(Number); return Date.UTC(yy, mm - 1, dd, h, m) / 1000; };
@@ -6165,11 +6165,11 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   if (d1Line) { d1LineOwner.removePriceLine(d1Line); d1Line = null; }
   if (candle) {
     baseSeries.applyOptions({ visible: false }); baseSeries.setData([]);
-    candleSeries.applyOptions({ visible: true }); volSeries.applyOptions({ visible: true });
+    candleSeries.applyOptions({ visible: true }); volSeries.applyOptions({ visible: showVol });
     const tailMap = new Map(tailCandles.map(b => [b.time, b]));
     candleSeries.setData(grid.map(t => byTime.has(t) ? { ...byTime.get(t) } : tailMap.has(t) ? tailMap.get(t) : { time: t }));
     volCap = computeVolCap(bars);
-    volSeries.setData(bars.map(volBar));
+    volSeries.setData(showVol ? bars.map(volBar) : []);
     d1LineOwner = candleSeries;
   } else {
     candleSeries.applyOptions({ visible: false }); volSeries.applyOptions({ visible: showVol });
@@ -6198,11 +6198,13 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   mctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
   marks.forEach(m => {
     const w = mctx.measureText(m.text).width;
-    if ((gi(m.time) + 0.5) * slotPx < w / 2 + 6) m.text = " ".repeat(Math.ceil((w + 12) / Math.max(2, mctx.measureText(" ").width))) + m.text;
+    const pad = " ".repeat(Math.ceil((w + 12) / Math.max(2, mctx.measureText(" ").width)));
+    if ((gi(m.time) + 0.5) * slotPx < w / 2 + 6) m.text = pad + m.text;
+    else if (us && (grid.length - gi(m.time) - 0.5) * slotPx < w / 2 + 6) m.text = m.text + pad;   // 미국: 오른쪽 끝에 걸리면 빈 칸을 더 두는 대신 글자를 점 왼쪽으로 밀어 차트가 끝까지 차게
   });
   baseSeries.setMarkers(candle ? [] : marks); candleSeries.setMarkers(candle ? marks : []);
   // 최고·최저가 맨 앞·뒤 봉이면 글자가 잘리므로 그쪽에만 빈 칸을 조금 더 둠
-  const nearR = marks.some(m => gi(m.time) > grid.length - 7);   // 오른쪽 끝은 예전처럼 빈 칸을 더 둠
+  const nearR = !us && marks.some(m => gi(m.time) > grid.length - 7);   // 오른쪽 끝은 예전처럼 빈 칸을 더 둠
   chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: grid.length - 0.5 + (nearR ? 9 : 0) });
   renderOhlc(bars.at(-1));
   d1Guard.last = bars.at(-1).close; d1Guard.tol = 0;

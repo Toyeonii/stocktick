@@ -41,8 +41,13 @@ def parse_chart(j, now=None):
     keys = sorted(days)
     day = keys[-1]
     bars = days[day]
-    early = bars[-1]["_loc"] == 13 * 60      # 조기 폐장일: 마지막 봉이 현지 13:00(마감 값)
-    length = 210 if early else 385
+    early = bars[-1]["_loc"] == 13 * 60      # 조기 폐장일: 마지막 봉이 현지 13:00(마감 값, 5분을 채우는 봉이 아니라 마감 한 점)
+    if early and len(bars) >= 2:             # 종목 차트(12:55 봉까지)와 오른쪽 끝이 같도록 마감 값을 앞 봉에 합침
+        cl, last = bars[-1], bars[-2]
+        last["close"], last["high"], last["low"] = cl["close"], max(last["high"], cl["high"]), min(last["low"], cl["low"])
+        last["volume"] += cl["volume"]
+        bars = bars[:-1]
+    length = 205 if early else 385
     open_k = bars[0]["_kst"] - timedelta(minutes=bars[0]["_loc"] - (9 * 60 + 30))
     now_k = datetime.fromtimestamp((now or time.time()) + 9 * 3600, timezone.utc).replace(tzinfo=None)
     strip = lambda bs: [{k: x[k] for k in ("t", "d", "open", "high", "low", "close", "volume")} for x in bs]
