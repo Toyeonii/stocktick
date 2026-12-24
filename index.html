@@ -1342,6 +1342,13 @@
   .idx-info .ss-day { margin-top: 0; }
   .idx-info .ss-day .od { margin-top: -10px; margin-bottom: 4px; }   /* 막대 아래 시가 글자를 막대 쪽으로 (저가·고가 칸이 높아 가운데 정렬된 막대와 떨어져 보였음) */
   .idx-info .ii-more { margin-top: 2px; }
+  .idx-info .ii-ret { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }   /* 기간 등락률: 막대와 같은 크기의 글자로 한 줄 (라벨 옆에 값) */
+  .idx-info .ii-ret .mkt-row { margin-top: 0; }
+  .idx-info .ii-ret .mkt-row > div { display: flex; align-items: baseline; gap: 6px; }
+  .idx-info .ii-ret .mkt-row > :nth-child(2) { justify-content: center; }
+  .idx-info .ii-ret .mkt-row > :nth-child(3) { justify-content: flex-end; }
+  .idx-info .ii-ret .mkt-row .k { font-size: 10.5px; }
+  .idx-info .ii-ret .mkt-row .v { font-size: 13px; font-weight: 700; }
   /* 일·주·월·년에서 날짜 줄이 열려 아래가 모자라면 단계별로 줄임 (fitIdxInfo): 1 간격, 2 글자, 3 제목 줄 숨김, 4 프로그램 줄 숨김, 5 52주 제목 숨김 (52주 날짜는 항상 보임) */
   .idx-info.fit1 { padding: 8px 14px 4px; margin-top: 8px; }
   .idx-info.fit1 .mkt-row { margin-top: 5px; }
@@ -1477,7 +1484,7 @@
       .idx-info.us .ii-a .mkt-row .v { font-size: 14px; }
     }
     .idx-info.us .ii-b .w52 { margin-top: 10px; }
-    @container (min-width: 520px) { .idx-info.us.has-day .ii-a { grid-template-columns: repeat(3, minmax(0, 1fr)); } .idx-info.us.has-day .ii-a > .ii-day { grid-column: 1 / -1; } }
+    @container (min-width: 520px) { .idx-info.us.has-day .ii-a { display: block; } }
     .d-main > .idx-daily:not([hidden]) { min-height: 0; overflow: hidden; display: flex; flex-direction: column; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
     .d-main > .idx-daily .idx-dh { display: block; flex: none; margin: 2px 0 10px; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
     /* 차트 열은 자체 스크롤: 차트는 화면 높이에 맞춰 적당히, 아래에 시세·투자정보 */
@@ -6611,23 +6618,25 @@ function renderUsIdxInfo(key) {
     return `<span class="${dr}">${dr === "up" ? "▲" : dr === "down" ? "▼" : ""} ${Math.abs(r).toFixed(2)}%</span>`;
   };
   let w52 = "";
+  const day = dayHtml({ open: d.open, high: d.high, low: d.low, price: now }, dirOf(Number(i.change) || 0), false, f2), hasDay = !!day;   // 시·고·저·현재가·시가 막대 (값이 비면 예전 3칸)
   const yr = bars ? bars.filter(b => b.time >= kstDate(12)) : [];
   if (yr.length > 1 && now != null) {
     let hi = yr[0], lo = yr[0];
     yr.forEach(b => { if (b.high > hi.high) hi = b; if (b.low < lo.low) lo = b; });
     const mn = Math.min(lo.low, now), mx = Math.max(hi.high, now);
     const dt = b => yymmdd(String(b.time).replaceAll("-", ""));
-    try { w52 = `<div class="w52">${w52Html(Number(now), mn, mx, f2, mn === lo.low ? dt(lo) : "", mx === hi.high ? dt(hi) : "", dirOf(Number(i.change) || 0))}</div>`; }
+    try { w52 = `<div class="w52">${w52Html(Number(now), mn, mx, f2, mn === lo.low ? dt(lo) : "", mx === hi.high ? dt(hi) : "", dirOf(Number(i.change) || 0), false, hasDay ? "52주 변동폭" : "")}</div>`; }
     catch (e) { console.error("52주 막대 오류", e); }   // 막대가 실패해도 정보 박스는 보이게
   }
   const dd = i.date ? `(${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))} 기준)` : "";
   box.classList.remove("fit1", "fit2", "fit3", "fit4", "fit5", "fit6"); box.classList.add("us");
-  const day = dayHtml({ open: d.open, high: d.high, low: d.low, price: now }, dirOf(Number(i.change) || 0), false, f2);   // 시·고·저·현재가·시가 막대 (값이 비면 예전 3칸)
-  box.classList.toggle("has-day", !!day);
-  box.innerHTML = `<h4>지수 정보 <small>${dd}</small></h4><div class="ii-body"><div class="ii-a">`
-    + (day ? `<div class="ii-day">${day}</div>` : row(mktCell("시가", ohl(d.open)) + mktCell("고가", ohl(d.high)) + mktCell("저가", ohl(d.low))))
-    + row(mktCell("1개월", chg(1)) + mktCell("3개월", chg(3)) + mktCell("1년", chg(12)))
-    + `</div><div class="ii-b">` + w52 + `</div></div>`;
+  box.classList.toggle("has-day", hasDay);
+  const rets = row(mktCell("1개월", chg(1)) + mktCell("3개월", chg(3)) + mktCell("1년", chg(12)));
+  // 막대(금일 변동·52주 변동폭)를 위에 이어 붙이고, 기간 등락률은 같은 말투의 작은 한 줄로 아래에 (값이 비면 예전 구성)
+  box.innerHTML = `<h4>지수 정보 <small>${dd}</small></h4><div class="ii-body">`
+    + (hasDay ? `<div class="ii-a"><div class="ii-day">${day}</div></div><div class="ii-b">${w52}<div class="ii-ret">${rets}</div></div>`
+      : `<div class="ii-a">${row(mktCell("시가", ohl(d.open)) + mktCell("고가", ohl(d.high)) + mktCell("저가", ohl(d.low)))}${rets}</div><div class="ii-b">${w52}</div>`)
+    + `</div>`;
   box.hidden = false;
 }
 let idxMoreOpen = localStorage.getItem("stocktick_idx_more") === "1";
