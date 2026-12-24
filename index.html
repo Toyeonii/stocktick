@@ -6035,6 +6035,7 @@ async function loadDay1(quiet) {
 }
 function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파랑) 또는 5분 캔들 + 거래량. 가로축은 어느 쪽이든 09:00~15:30 고정
   const step = Math.max(data.step || 5, 1), [y, mo, da] = data.bars[0].d.split("-").map(Number), candle = d1Type === "candle";
+  const showVol = candle || chartState.kind !== "index";   // 종목은 선 모양에서도 거래량 막대를 보여 줌(지수는 선일 때 숨김)
   const at = (h, m) => Date.UTC(y, mo - 1, da, h, m) / 1000;   // 한국시간을 UTC처럼 읽은 초 (코인 분봉과 같은 방식)
   let bars = data.bars.map(b => { const [h, m] = b.t.split(":").map(Number); return { time: at(h, m), d: b.d, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; });
   // 개장 전(받은 데이터가 오늘이 아님): 네이버처럼 전 거래일 12:30~15:30을 왼쪽에 어둡게 깔고, 오늘 09:00~15:30은 빈 칸으로 둠
@@ -6057,7 +6058,7 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   chart.applyOptions({ handleScroll: false, handleScale: false });
   areaSeries.applyOptions({ visible: false }); areaSeries.setData([]);
   MA_DEFS.forEach(({ n }) => { maSeries[n].setData([]); maValues[n] = new Map(); });
-  chart.priceScale("right").applyOptions({ scaleMargins: candle ? { top: 0.08, bottom: 0.26 } : { top: 0.12, bottom: 0.1 } });
+  chart.priceScale("right").applyOptions({ scaleMargins: candle || showVol ? { top: 0.08, bottom: 0.26 } : { top: 0.12, bottom: 0.1 } });
   // 09:00~15:30 눈금을 간격대로 깔고, 데이터가 없는 뒤쪽은 빈 칸으로 둠 (선은 중간에 빠진 칸을 앞 값으로 이어 붙임)
   const byTime = new Map(bars.map(b => [b.time, b])), lastT = bars.at(-1).time, grid = [];
   if (pre) for (let t = tailStart; t <= at(15, 30); t += step * 60) grid.push(t);
@@ -6076,8 +6077,9 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
     volSeries.setData(bars.map(volBar));
     d1LineOwner = candleSeries;
   } else {
-    candleSeries.applyOptions({ visible: false }); volSeries.applyOptions({ visible: false });
-    candleSeries.setData([]); volSeries.setData([]);
+    candleSeries.applyOptions({ visible: false }); volSeries.applyOptions({ visible: showVol });
+    candleSeries.setData([]);
+    if (showVol) { volCap = computeVolCap(bars); volSeries.setData(bars.map(volBar)); } else volSeries.setData([]);
     baseSeries.applyOptions(pre   // 개장 전: 전 거래일 선은 회색(네이버처럼), 개장 후엔 위 빨강·아래 파랑
       ? { visible: true, baseValue: { type: "price", price: chartState.prevClose }, topLineColor: "#8a93a8", bottomLineColor: "#8a93a8", topFillColor1: "rgba(138,147,168,.18)", topFillColor2: "rgba(138,147,168,.03)", bottomFillColor1: "rgba(138,147,168,.03)", bottomFillColor2: "rgba(138,147,168,.18)" }
       : { visible: true, baseValue: { type: "price", price: chartState.prevClose }, topLineColor: C.up, bottomLineColor: C.down, topFillColor1: "rgba(240,68,82,.30)", topFillColor2: "rgba(240,68,82,.04)", bottomFillColor1: "rgba(61,139,255,.04)", bottomFillColor2: "rgba(61,139,255,.30)" });
