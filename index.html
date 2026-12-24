@@ -6035,7 +6035,7 @@ async function loadDay1(quiet) {
 }
 function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파랑) 또는 5분 캔들 + 거래량. 가로축은 어느 쪽이든 09:00~15:30 고정
   const step = Math.max(data.step || 5, 1), [y, mo, da] = data.bars[0].d.split("-").map(Number), candle = d1Type === "candle";
-  const showVol = candle || chartState.kind !== "index";   // 종목은 선 모양에서도 거래량 막대를 보여 줌(지수는 선일 때 숨김)
+  const showVol = true;   // 선 모양에서도 거래량 막대를 보여 줌(종목·지수 공통)
   const at = (h, m) => Date.UTC(y, mo - 1, da, h, m) / 1000;   // 한국시간을 UTC처럼 읽은 초 (코인 분봉과 같은 방식)
   let bars = data.bars.map(b => { const [h, m] = b.t.split(":").map(Number); return { time: at(h, m), d: b.d, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; });
   // 개장 전(받은 데이터가 오늘이 아님): 네이버처럼 전 거래일 12:30~15:30을 왼쪽에 어둡게 깔고, 오늘 09:00~15:30은 빈 칸으로 둠
