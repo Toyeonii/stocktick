@@ -6185,10 +6185,19 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   const mk = (b, pos, label, v) => ({ time: b.time, position: pos, color: "#8f9bb3", shape: "circle", size: 0.6, text: `${label} ${chartNum(v)}` });
   const marks = hiB.time === loB.time ? [] : [mk(hiB, "aboveBar", "최고", hiB.high), mk(loB, "belowBar", "최저", loB.low)];
   marks.sort((x, y) => x.time - y.time);
+  // 09:00 근처 최고·최저는 글자가 왼쪽 끝에 잘리므로, 왼쪽에 빈 칸을 두는 대신(종목마다 09:00 위치가 달라짐) 글자를 점 오른쪽으로 밀어서 표시:
+  // 글자는 점 가운데 정렬이라 앞에 공백을 붙이면 보이는 글자가 오른쪽으로 감 (공백 폭은 같은 글꼴로 재서 계산)
+  const gi = t => grid.indexOf(t), slotPx = Math.max(8, (chartBox.clientWidth - 70) / Math.max(1, grid.length));
+  const mctx = (paintDay1.mctx = paintDay1.mctx || document.createElement("canvas").getContext("2d"));
+  mctx.font = `12px ${getComputedStyle(document.body).fontFamily}`;
+  marks.forEach(m => {
+    const w = mctx.measureText(m.text).width;
+    if ((gi(m.time) + 0.5) * slotPx < w / 2 + 6) m.text = " ".repeat(Math.ceil((w + 12) / Math.max(2, mctx.measureText(" ").width))) + m.text;
+  });
   baseSeries.setMarkers(candle ? [] : marks); candleSeries.setMarkers(candle ? marks : []);
   // 최고·최저가 맨 앞·뒤 봉이면 글자가 잘리므로 그쪽에만 빈 칸을 조금 더 둠
-  const gi = t => grid.indexOf(t), nearL = marks.some(m => gi(m.time) < 6), nearR = marks.some(m => gi(m.time) > grid.length - 7);
-  chart.timeScale().setVisibleLogicalRange({ from: nearL ? -9 : -0.5, to: grid.length - 0.5 + (nearR ? 9 : 0) });
+  const nearR = marks.some(m => gi(m.time) > grid.length - 7);   // 오른쪽 끝은 예전처럼 빈 칸을 더 둠
+  chart.timeScale().setVisibleLogicalRange({ from: -0.5, to: grid.length - 0.5 + (nearR ? 9 : 0) });
   renderOhlc(bars.at(-1));
   d1Guard.last = bars.at(-1).close; d1Guard.tol = 0;
   requestAnimationFrame(() => { updateD1Pre(); d1ScaleCheck(data); d1GuardUpdate(); });
