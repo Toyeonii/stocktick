@@ -606,7 +606,7 @@
   /* ---------- PC 종목 상세: 가격 줄 가운데 빈 공간에 카드 3장(내 보유 · 핵심 지표 · 시장 대비). 폭이 모자라면 시장 대비 → 핵심 지표 순으로 숨김 ---------- */
   .q-cards { display: none; }
   @media (min-width: 900px) and (min-height: 500px) {
-    .detail-body:not(.coin-mode):not(.index-mode):not(.fx-mode) .q-cards, .detail-body.us-stock .q-cards { display: flex; }
+    .detail-body:not(.coin-mode):not(.index-mode):not(.fx-mode) .q-cards, .detail-body.us-stock .q-cards, .detail-body.coin-mode:not(.index-mode):not(.fx-mode) .q-cards { display: flex; }
     .q-cards[hidden] { display: none !important; }
     .q-cards { flex: 1 1 0; min-width: 0; align-self: stretch; justify-content: flex-end; align-items: stretch; gap: 10px; margin: 0 6px 0 18px; overflow: hidden; font-size: 12px; line-height: 1.3; }
     .q-card { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; padding: 7px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap; }
@@ -6985,12 +6985,13 @@ async function loadKimp(code) {
   try {
     const r = await fetch(`/api/kimchi?code=${encodeURIComponent(code)}`), d = await r.json().catch(() => ({}));
     if (!chartState || chartState.code !== code) return;
-    if (d.premium == null) { row.hidden = true; return; }
+    if (d.premium == null) { kimp.v = null; row.hidden = true; return; }
+    kimp.v = d.premium;   // 헤더 카드(핵심 지표)에서도 씀
     $("cnKimpV").textContent = fmtRate(d.premium);
     $("cnKimpV").className = d.premium > 0 ? "up" : d.premium < 0 ? "down" : "";
     $("cnKimpD").textContent = `(해외 $${Number(d.usd).toLocaleString("en-US", { maximumFractionDigits: d.usd < 1 ? 4 : 2 })} · ${fmtNum(d.rate)}원)`;
     row.hidden = false;
-  } catch (e) { row.hidden = true; }
+  } catch (e) { kimp.v = null; row.hidden = true; }
   finally { kimp.busy = false; }
 }
 function renderCoinQuote(q) {
@@ -7013,7 +7014,7 @@ function fitCoinQuote() {   // 금액이 큰 코인(비트코인 등)도 가격�
   const priceEl = $("dPrice"), ch = $("dChange"), box = document.querySelector(".d-quote"), tools = document.querySelector(".q-tools");
   if (!box || !box.offsetWidth) return;
   priceEl.style.fontSize = "";
-  const avail = box.clientWidth - (tools ? tools.offsetWidth + 10 : 0);
+  const avail = box.clientWidth - (tools ? tools.offsetWidth + 10 : 0) - (isWide() ? 300 : 0);   // PC는 오른쪽 헤더 카드(내 보유 등) 자리를 남김 (모자라면 가격 글자를 줄이고 카드는 폭에 맞춰 숨김)
   for (let fs = parseFloat(getComputedStyle(priceEl).fontSize); fs >= 22; fs -= 2) {
     priceEl.style.fontSize = fs + "px";
     if (priceEl.offsetWidth + 12 + ch.offsetWidth <= avail) return;
@@ -7178,12 +7179,48 @@ krIndexLoop();
 (() => {
   const box = $("qCards"); if (!box) return;
   let last = "";
-  const mode = () => !isWide() || !chartState || chartState.coin || chartState.fx ? null : chartState.us ? "us" : chartState.kind === "index" ? null : "kr";
+  const mode = () => !isWide() || !chartState || chartState.fx ? null : chartState.coin ? "coin" : chartState.us ? "us" : chartState.kind === "index" ? null : "kr";
   const rateTxt = r => `${r > 0 ? "+" : ""}${Number(r).toFixed(2)}%`;
+  // 코인: 내 보유(업비트 반영분) · 핵심 지표(24h 고저·거래대금·52주·김프) · 시장 대비(비트코인, 비트코인 자신은 나스닥)
+  let btcQ = null, btcAt = 0;
+  const needBtc = () => { if (Date.now() - btcAt < 30000) return; btcAt = Date.now(); fetch("/api/quotes?codes=CR.KRW-BTC").then(r => r.json()).then(a => { if (Array.isArray(a) && a[0]) btcQ = a[0]; }).catch(() => {}); };
+  const mktCard = (name, a, ixName, b) => {
+    const mx = Math.max(0.6, Math.abs(a), Math.abs(b)), w = v => Math.max(1, Math.abs(v) / mx * 50).toFixed(1) + "%";
+    const gap = a - b, gc = Math.abs(gap) < 0.05 ? "" : gap > 0 ? "up" : "down", gt = Math.abs(gap) < 0.05 ? `${ixName}와 비슷` : `${gap > 0 ? "+" : ""}${gap.toFixed(2)}%p ${gap > 0 ? "강세" : "약세"}`;
+    const nm = (name || "").length > 8 ? name.slice(0, 8) + "…" : name;
+    return `<div class="q-card" data-k="mkt" title="24시간 등락률: ${esc(name)} ${rateTxt(a)} · ${esc(ixName)} ${rateTxt(b)}"><div class="qc-t"><span>${esc(ixName)} 대비</span><span class="qc-gap ${gc}">${gt}</span></div>`
+      + `<div class="qc-mk"><span class="nm me">${esc(nm)}</span><span class="tr"><i class="${dirOf(a)}" style="width:${w(a)}"></i></span><span class="v ${dirOf(a)}">${rateTxt(a)}</span>`
+      + `<span class="nm">${esc(ixName)}</span><span class="tr"><i class="idx ${b >= 0 ? "up" : "down"}" style="width:${w(b)}"></i></span><span class="v ${dirOf(b)}">${rateTxt(b)}</span></div></div>`;
+  };
+  const buildCoin = (code, q, item) => {
+    const out = [], won = v => `${fmtKrw(v)}원`, sym = code.split("-")[1] || "", px = v => (v ? fmtCoin(v, q.price) : "-");
+    const qty = Number(item && item.qty) || 0, avg = Number(item && item.avg) || 0;
+    if (qty > 0) {
+      const val = qty * q.price, today = qty * (q.change || 0);
+      let big;
+      if (avg > 0) { const pnl = (q.price - avg) * qty, rate = (q.price / avg - 1) * 100, c = dirOf(pnl); big = `<div class="qc-big"><span class="${c}">${signed(Math.round(pnl), won)}</span><small class="${c}">${rateTxt(rate)}</small></div>`; }
+      else big = `<div class="qc-big"><span>${won(val)}</span></div>`;
+      out.push(`<div class="q-card" data-k="hold" title="관심종목에 입력된 수량·평단 기준 (업비트 반영분 포함)"><div class="qc-t"><span>내 보유 <b>${fmtCoinHold(qty)} ${esc(sym)}</b></span><span>${avg > 0 ? "평단 " + fmtCoin(avg, avg) + "원" : ""}</span></div>${big}`
+        + `<div class="qc-sub"><span>평가 <b>${won(val)}</b></span><span>오늘 <b class="${dirOf(today)}">${signed(Math.round(today), won)}</b></span></div></div>`);
+    }
+    const kv = [["24h 고가", px(q.high)], ["24h 저가", px(q.low)], ["24h 거래대금", q.amount ? fmtWon(q.amount) : "-"], ["52주 최고", px(q.high52)], ["52주 최저", px(q.low52)], ["김치프리미엄", kimp.code === code && kimp.v != null ? fmtRate(kimp.v) : "-"]];
+    out.push(`<div class="q-card" data-k="info" title="업비트 24시간·52주 값, 김치프리미엄은 해외 가격 기준 참고용"><div class="qc-kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("")}</div></div>`);
+    const nm = (item && item.name) || $("dName").textContent;
+    if (code === "CR.KRW-BTC") {
+      const ix = idxData.comp;
+      if (ix && ix.rate != null && q.rate != null) out.push(mktCard(nm, Number(q.rate), ix.name, Number(ix.rate)));
+    } else {
+      needBtc();
+      const b = lastQuotes["CR.KRW-BTC"] || btcQ;
+      if (b && b.rate != null && q.rate != null) out.push(mktCard(nm, Number(q.rate), "비트코인", Number(b.rate)));
+    }
+    return out.join("");
+  };
   const build = () => {
     const m = mode();
     if (!m) return "";
     const code = chartState.code, q = lastQuotes[code], item = watchlist.find(w => w.code === code);
+    if (m === "coin") return q && q.price != null ? buildCoin(code, q, item) : "";
     if (!q || q.price == null || !item) return "";
     const us = m === "us", money = us ? fmtUsd : v => `${fmtNum(Math.round(v))}원`;
     const out = [];
