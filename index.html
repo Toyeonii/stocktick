@@ -1475,6 +1475,7 @@
     .idx-info.us .ii-b .w52 { margin-top: 10px; }
     .idx-info .ii-day { margin: 8px 0 2px; }   /* 지수 금일 변동 막대 */
     .idx-info .ss-day { margin-top: 0; }
+    .idx-info .ss-day .od { margin-top: -10px; margin-bottom: 4px; }   /* 막대 아래 시가 글자를 막대 쪽으로 (저가·고가 칸이 높아 가운데 정렬된 막대와 떨어져 보였음) */
     .idx-info .ii-more { margin-top: 2px; }
     @container (min-width: 520px) { .idx-info.us.has-day .ii-a { grid-template-columns: repeat(3, minmax(0, 1fr)); } .idx-info.us.has-day .ii-a > .ii-day { grid-column: 1 / -1; } }
     .d-main > .idx-daily:not([hidden]) { min-height: 0; overflow: hidden; display: flex; flex-direction: column; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
