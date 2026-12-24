@@ -861,6 +861,19 @@
   .kb-q3 { display: grid; gap: 1px; margin-top: 2px; } .kb-q3 i { font-style: normal; display: inline-block; min-width: 84px; opacity: .7; }
   @keyframes asFade { from { opacity: 0; transform: translateX(var(--asd, 0px)); } to { opacity: 1; transform: none; } }
   #allModal:not([hidden]) .hold-card, #kbModal:not([hidden]) .hold-card, #cxModal:not([hidden]) .hold-card, #anModal:not([hidden]) .hold-card { animation: asFade .22s ease; }   /* 탭 이동 시 페이드 */
+  /* 내 자산 창 4개: 탭 바가 탭마다 위아래로 움직이지 않게 위쪽 기준으로 고정 (가장 큰 분석 창이 가운데 오는 위치) */
+  #allModal, #kbModal, #cxModal, #anModal { align-items: flex-start; padding-top: clamp(16px, calc((var(--app-h, 100vh) - 640px) / 2), 120px); }
+  .as-t { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; font-style: normal; color: var(--faint); }
+  .an-h .as-t { display: inline; margin-left: 6px; }
+  .kb-stats b small { font-size: 10.5px; font-weight: 600; margin-left: 1px; opacity: .8; }
+  @media (max-width: 380px) { .kb-hero:not(.kb-trend) .kb-stats b { font-size: 12px; } }   /* 360폭에서 '원'이 붙은 숫자가 칸을 넘지 않게 */
+  .al-comp { margin-top: 10px; } .al-comp .an-stack { margin: 0; height: 8px; }
+  .al-dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex: none; }
+  #allModal .kb-cards:has(.kb-it) { gap: 8px; margin-top: 10px; }
+  #allModal .kb-it { padding: 10px 12px; border: 1px solid var(--line); border-radius: 12px; background: var(--raised); }
+  #allModal .kb-it .kb-nm { font-size: 14.5px; }
+  .al-rl { font-style: normal; font-size: 10.5px; font-weight: 500; color: var(--faint); margin-right: 5px; }
+  .al-go { flex: none; margin-left: -4px; color: var(--faint); font-size: 18px; line-height: 1; }
   .as-tabs { margin: 0 40px 8px 0; }   /* 닫기(✕) 자리를 비움 */
   .as-tabs button { padding: 7px 0; }
   #anModal .hold-card { height: min(640px, calc(var(--app-h, 100vh) - 32px)); }
@@ -2999,6 +3012,10 @@ $("holdModal").addEventListener("click", e => { if (e.target === $("holdModal"))
 $("holdModal").addEventListener("keydown", e => { if (e.key === "Enter") saveHold(); else if (e.key === "Escape") closeHold(); });
 
 // ---------- KB증권 계좌 불러오기 (읽기 전용: 총자산·보유종목 수량·평단) ----------
+// 내 자산 창들 공통 '마지막으로 받은 시각' (KB·업비트 어느 쪽이든 값을 새로 받으면 갱신)
+let assetAt = null;
+function markAsset() { assetAt = new Date(); }
+function asT() { return assetAt ? `<em class="as-t">${String(assetAt.getHours()).padStart(2, "0")}:${String(assetAt.getMinutes()).padStart(2, "0")} 기준</em>` : ""; }
 let kbData = null, kbRows = [], kbTab = 0, kbPage = 0, kbAccOpen = false;
 const KB_PER = 10;   // 한 페이지에 보이는 종목 수
 function pagerHtml(n, page) {   // 1~10 / 11~20 … 페이지 칩 (한 페이지뿐이면 없음)
@@ -3035,14 +3052,14 @@ async function openKb(keep) {   // keep: 내 자산 탭 이동 — 받아 둔 �
     const r = await fetch("/api/kb-balance?force=1");
     const d = await r.json();
     if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
-    kbData = d; if (!$("kbModal").hidden) renderKb();
+    kbData = d; markAsset(); if (!$("kbModal").hidden) renderKb();
   } catch (e) { if (!had) $("kbBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
 function renderKb() {
   const d = kbData, p = kbPlan(), won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`, multi = (d.accounts || []).length > 1;
-  const hero = `<div class="kb-hero num"><div class="kb-top"><span class="lb">총 평가금액</span><span class="rt"><b>${fmtKrw(d.stock_val)}원</b><span class="${pnlCls(d.pnl)}">${signed(d.pnl, fmtKrw)}원 (${pct(d.rate)})</span></span></div>
-    <div class="kb-stats"><div><span class="lb">${multi ? "총자산 (합산)" : "총자산"}</span><b>${fmtKrw(d.total)}</b></div>
-      <div><span class="lb">매입금액</span><b>${fmtKrw(d.cost)}</b></div><div><span class="lb">예수금(D+2)</span><b>${fmtKrw(d.cash_d2)}</b></div></div></div>`;
+  const hero = `<div class="kb-hero num"><div class="kb-top"><span class="lb">총 평가금액${asT()}</span><span class="rt"><b>${fmtKrw(d.stock_val)}원</b><span class="${pnlCls(d.pnl)}">${signed(d.pnl, fmtKrw)}원 (${pct(d.rate)})</span></span></div>
+    <div class="kb-stats"><div><span class="lb">${multi ? "총자산 (합산)" : "총자산"}</span><b>${fmtKrw(d.total)}<small>원</small></b></div>
+      <div><span class="lb">매입금액</span><b>${fmtKrw(d.cost)}<small>원</small></b></div><div><span class="lb">예수금(D+2)</span><b>${fmtKrw(d.cash_d2)}<small>원</small></b></div></div></div>`;
   const warn = (d.errors || []).length ? `<div class="kb-warn">${d.errors.map(e => `${esc(e.name)} 조회 실패: ${esc(e.error)}`).join("<br>")}<br>실패한 계좌는 합계에서 빠져 있어요.</div>` : "";
   const badge = { new: `<span class="kb-badge new">신규</span>`, upd: `<span class="kb-badge upd">갱신</span>` };
   // 종목 줄 (증권사 앱처럼 이름·수량 / 평가금액·수익률만). 자세한 값은 누르면 뜨는 상세 시트에. f(앱에 반영했을 때의 상태)는 계좌가 하나일 때만 줄에 붙고, 여러 계좌면 아래 '반영 미리보기'에서 합산 기준으로 보여줌
@@ -3266,15 +3283,15 @@ async function openCx(keep) {
     const r = await fetch("/api/upbit-balance?force=1");
     const d = await r.json();
     if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
-    cxData = d; if (!$("cxModal").hidden) renderCx();
+    cxData = d; markAsset(); if (!$("cxModal").hidden) renderCx();
   } catch (e) { if (!had) $("cxBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
 }
 function renderCx() {
   const d = cxData, won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`;
   const listed = c => gstate.groups.some(g => g.items.some(it => it.code === c));
-  const hero = `<div class="kb-hero num"><div class="kb-top"><span class="lb">코인 평가금액</span><span class="rt"><b>${won(d.coin_val)}</b><span class="${pnlCls(d.pnl)}">${signed(d.pnl, fmtKrw)}원 (${pct(d.rate)})</span></span></div>
-    <div class="kb-stats"><div><span class="lb">총자산 (원화 포함)</span><b>${fmtKrw(d.total)}</b></div>
-      <div><span class="lb">매입금액</span><b>${fmtKrw(d.cost)}</b></div><div><span class="lb">보유 원화</span><b>${fmtKrw(d.cash)}</b></div></div></div>`;
+  const hero = `<div class="kb-hero num"><div class="kb-top"><span class="lb">코인 평가금액${asT()}</span><span class="rt"><b>${won(d.coin_val)}</b><span class="${pnlCls(d.pnl)}">${signed(d.pnl, fmtKrw)}원 (${pct(d.rate)})</span></span></div>
+    <div class="kb-stats"><div><span class="lb">총자산 (원화 포함)</span><b>${fmtKrw(d.total)}<small>원</small></b></div>
+      <div><span class="lb">매입금액</span><b>${fmtKrw(d.cost)}<small>원</small></b></div><div><span class="lb">보유 원화</span><b>${fmtKrw(d.cash)}<small>원</small></b></div></div></div>`;
   if (cxPage * KB_PER >= d.holdings.length) cxPage = 0;
   const rows = d.holdings.map((h, i) => i < cxPage * KB_PER || i >= (cxPage + 1) * KB_PER ? "" : `<div class="kb-it num" data-i="${i}"><span class="kb-logo">${esc(h.name.slice(0, 1))}</span>
       <div class="kb-lt"><div class="kb-nm">${esc(h.name)}${listed(h.code) ? "" : `<span class="kb-badge new">+ 담기</span>`}</div><div class="kb-q">${fmtHoldQty(h.qty)} ${esc(h.sym)}</div></div>
@@ -4072,7 +4089,7 @@ async function openAn(keep, force) {
   if (keep && allCache) renderAn(allCache[0], allCache[1]); else $("anBody").innerHTML = "불러오는 중…";
   const f = force ? "?force=1" : "";
   const [kb, cx] = await Promise.allSettled([get("/api/kb-balance" + f), get("/api/upbit-balance" + f)]);
-  allCache = [kb, cx];
+  allCache = [kb, cx]; markAsset();
   if (kb.status === "fulfilled") kbData = kb.value;
   if (cx.status === "fulfilled") cxData = cx.value;
   if (!$("anModal").hidden) renderAn(kb, cx);
@@ -4106,7 +4123,7 @@ function renderAn(kb, cx) {
   const cash = Math.max(0, total - stockVal - coinVal), held = items.reduce((a, h) => a + h.val, 0);
   // 1) 자산 구성
   const seg = [["주식", stockVal, "var(--gold)"], ["코인", coinVal, "#6fa8dc"], ["예수금·원화", cash, "var(--faint)"]].filter(x => x[1] > 0);
-  const compose = `<div class="an-h"><span>자산 구성</span><small>총 ${won(total)}</small></div><div class="an-stack">${seg.map(x => `<i style="width:${x[1] / total * 100}%;background:${x[2]}"></i>`).join("")}</div>`
+  const compose = `<div class="an-h"><span>자산 구성${asT()}</span><small>총 ${won(total)}</small></div><div class="an-stack">${seg.map(x => `<i style="width:${x[1] / total * 100}%;background:${x[2]}"></i>`).join("")}</div>`
     + `<div class="an-leg">${seg.map(x => `<span><s style="background:${x[2]}"></s>${x[0]}<b>${pct(x[1] / total * 100)}</b></span>`).join("")}</div>`;
   // 2) 보유 종목 비중 + 집중도
   const top = (n) => items.slice(0, n).reduce((a, h) => a + h.val, 0) / held * 100;
@@ -4148,7 +4165,7 @@ async function openAll(keep) {
   if (keep && allCache) renderAll(allCache[0], allCache[1]); else $("allBody").innerHTML = "KB증권·업비트에서 불러오는 중…";
   const get = async url => { const r = await fetch(url), d = await r.json(); if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`); return d; };
   const [kb, cx] = await Promise.allSettled([get("/api/kb-balance?force=1"), get("/api/upbit-balance?force=1")]);
-  allCache = [kb, cx];
+  allCache = [kb, cx]; markAsset();
   if (kb.status === "fulfilled") kbData = kb.value;   // 내 주식·내 코인 탭도 처음부터 바로 보이게 같은 값을 넣어 둠
   if (cx.status === "fulfilled") cxData = cx.value;
   if (!$("allModal").hidden) renderAll(kb, cx);
@@ -4185,14 +4202,15 @@ async function loadAssetTrend(kb, cx, readOnly) {
 function renderAll(kb, cx) {
   const won = n => fmtKrw(n) + "원", pct = r => `${r > 0 ? "+" : ""}${r.toFixed(2)}%`;
   const src = [];
-  if (kb.status === "fulfilled") { const d = kb.value; src.push({ name: "주식 (KB증권)", total: d.total, val: d.stock_val, cash: d.cash_d2, cashLb: "예수금(D+2)", cost: d.cost, pnl: d.pnl }); }
-  if (cx.status === "fulfilled") { const d = cx.value; src.push({ name: "코인 (업비트)", total: d.total, val: d.coin_val, cash: d.cash, cashLb: "보유 원화", cost: d.cost, pnl: d.pnl }); }
+  if (kb.status === "fulfilled") { const d = kb.value; src.push({ key: "kb", color: "var(--gold)", valLb: "주식 평가", name: "주식 (KB증권)", total: d.total, val: d.stock_val, cash: d.cash_d2, cashLb: "예수금(D+2)", cost: d.cost, pnl: d.pnl }); }
+  if (cx.status === "fulfilled") { const d = cx.value; src.push({ key: "cx", color: "#6fa8dc", valLb: "코인 평가", name: "코인 (업비트)", total: d.total, val: d.coin_val, cash: d.cash, cashLb: "보유 원화", cost: d.cost, pnl: d.pnl }); }
   const errs = [["KB증권", kb], ["업비트", cx]].filter(x => x[1].status === "rejected").map(x => `${x[0]}: ${esc(x[1].reason && x[1].reason.message || x[1].reason)}`);
   const total = src.reduce((a, x) => a + x.total, 0), cost = src.reduce((a, x) => a + x.cost, 0), pnl = src.reduce((a, x) => a + x.pnl, 0);
-  const hero = src.length ? `<div class="kb-hero num"><div class="kb-top"><span class="lb">전체 자산</span><span class="rt"><b>${won(total)}</b><span class="${pnlCls(pnl)}">${signed(pnl, fmtKrw)}원 (${cost > 0 ? pct(pnl / cost * 100) : "-"})</span></span></div>
-    <div class="kb-stats"><div><span class="lb">매입금액</span><b>${fmtKrw(cost)}</b></div><div><span class="lb">평가손익</span><b class="${pnlCls(pnl)}">${signed(pnl, fmtKrw)}</b></div></div></div>` : "";
-  const rows = src.map(x => `<div class="kb-it num"><div class="kb-lt"><div class="kb-nm">${x.name}</div><div class="kb-q kb-q3"><div><i>비중</i>${total > 0 ? (x.total / total * 100).toFixed(1) : "0.0"}%</div><div><i>평가</i>${fmtKrw(x.val)}</div><div><i>${x.cashLb}</i>${fmtKrw(x.cash)}</div></div></div>
-      <div class="kb-rt"><div class="kb-v">${won(x.total)}</div><div class="kb-r ${pnlCls(x.pnl)}">${x.cost > 0 ? pct(x.pnl / x.cost * 100) : "-"}</div></div></div>`).join("");
+  const hero = src.length ? `<div class="kb-hero num"><div class="kb-top"><span class="lb">전체 자산${asT()}</span><span class="rt"><b>${won(total)}</b><span class="${pnlCls(pnl)}">${signed(pnl, fmtKrw)}원 (${cost > 0 ? pct(pnl / cost * 100) : "-"})</span></span></div>
+    <div class="kb-stats"><div><span class="lb">매입금액</span><b>${fmtKrw(cost)}<small>원</small></b></div><div><span class="lb">평가손익</span><b class="${pnlCls(pnl)}">${signed(pnl, fmtKrw)}<small>원</small></b></div></div>
+    <div class="al-comp" title="자산 구성"><div class="an-stack">${src.map(x => `<i style="width:${total > 0 ? x.total / total * 100 : 0}%;background:${x.color}"></i>`).join("")}</div></div></div>` : "";
+  const rows = src.map(x => `<div class="kb-it num" data-go="${x.key}" role="button"><div class="kb-lt"><div class="kb-nm"><s class="al-dot" style="background:${x.color}"></s>${x.name}</div><div class="kb-q kb-q3"><div><i>비중</i>${total > 0 ? (x.total / total * 100).toFixed(1) : "0.0"}%</div><div><i>${x.valLb}</i>${fmtKrw(x.val)}</div><div><i>${x.cashLb}</i>${fmtKrw(x.cash)}</div></div></div>
+      <div class="kb-rt"><div class="kb-v">${won(x.total)}</div><div class="kb-r ${pnlCls(x.pnl)}"><i class="al-rl">총수익률</i>${x.cost > 0 ? pct(x.pnl / x.cost * 100) : "-"}</div></div><span class="al-go" aria-hidden="true">›</span></div>`).join("");
   const warn = errs.length ? `<div class="kb-warn">${errs.join("<br>")}<br>조회에 실패한 쪽은 합계에서 빠져 있어요.</div>` : "";
   $("allBody").innerHTML = (hero + (hero ? allTrendHtml : "") + (rows ? `<div class="kb-cards">${rows}</div>` : "") + warn) || `<div class="err">불러온 자산이 없어요</div>`;
   if (src.length) $("allBody").insertAdjacentHTML("beforeend", `<div class="kb-note">한국투자증권(펀드 등)은 포함되지 않아요. 주식은 해외주식과 예수금 포함 총자산이에요.</div>`);
@@ -4204,12 +4222,13 @@ async function prefetchAssets() {
     const [kb, cx] = await Promise.allSettled([get("/api/kb-balance"), get("/api/upbit-balance")]);
     if (kb.status === "fulfilled" && !kbData) kbData = kb.value;
     if (cx.status === "fulfilled" && !cxData) cxData = cx.value;
-    if (!allCache) allCache = [kb, cx];
+    if (!allCache) { allCache = [kb, cx]; markAsset(); }
     await loadAssetTrend(kb, cx, true);
   } catch (e) { /* 미리 받기는 부가 기능 */ }
 }
 setTimeout(prefetchAssets, 6000);
 $("allRefresh").addEventListener("click", () => openAll());
+$("allBody").addEventListener("click", e => { const r = e.target.closest("[data-go]"); if (r) goAsset(r.dataset.go); });   // 주식·코인 카드를 누르면 그 탭으로
 $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
 
 /* 종목 상세 화면(폰): 윗부분(이름·가격 줄)을 아래로 끌어 내리면 닫기. 차트·표 쪽은 건드리지 않음 */
