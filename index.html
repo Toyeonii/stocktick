@@ -179,8 +179,8 @@
   .us-line .ss-t { font-size: 11px; color: var(--faint); margin: 10px 0 4px; }
   .us-line .w52 { margin: 0 0 4px; }
   .us-line .w52-track { height: 8px; border-radius: 4px; margin: 34px 0 8px; background: linear-gradient(90deg, rgba(61,139,255,.6), rgba(255,255,255,.2) 50%, rgba(240,68,82,.6)); }
-  .us-line .kv-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 8px; padding: 7px 0 0; background: none; border: 0; border-top: 1px solid var(--line); color: var(--dim); font: inherit; font-size: 11.5px; cursor: pointer; }
-  .us-line .kv-toggle i { font-style: normal; transition: transform .15s; } .us-line .kv-toggle[aria-expanded="true"] i { transform: rotate(180deg); }
+  :is(.us-line, .idx-info) .kv-toggle { display: flex; justify-content: space-between; align-items: center; width: 100%; margin-top: 8px; padding: 7px 0 0; background: none; border: 0; border-top: 1px solid var(--line); color: var(--dim); font: inherit; font-size: 11.5px; cursor: pointer; }
+  :is(.us-line, .idx-info) .kv-toggle i { font-style: normal; transition: transform .15s; } :is(.us-line, .idx-info) .kv-toggle[aria-expanded="true"] i { transform: rotate(180deg); }
   .us-line .ss-kv { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px 8px; margin-top: 8px; }
   .us-line .ss-kv div { display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 2px 0; text-align: center; }
   .us-line .ss-kv span { font-size: 10.5px; color: var(--faint); }
@@ -260,8 +260,8 @@
   .stk-sum .ss-inv { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; margin-top: 8px; font-size: 11.5px; color: var(--dim); }
   .stk-sum .ss-inv b { font-size: 12.5px; font-weight: 700; margin-left: 3px; }
   .stk-sum .ss-row + .ss-52, .us-line .ss-row + .ss-52 { margin-top: 18px; }
-  .stk-sum .ss-day + .ss-52, .us-line .ss-day + .ss-52 { margin-top: 8px; }
-  :is(.stk-sum, .us-line) .od-top { grid-column: 1 / -1; grid-row: 1; display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 11px; font-weight: 700; color: var(--dim); } :is(.stk-sum, .us-line) .od-top span + span { font-weight: 500; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .stk-sum .ss-day + .ss-52, .us-line .ss-day + .ss-52, .idx-info.idx-info .ss-day + .ss-52 { margin-top: 8px; }
+  :is(.stk-sum, .us-line, .idx-info) .od-top { grid-column: 1 / -1; grid-row: 1; display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 11px; font-weight: 700; color: var(--dim); } :is(.stk-sum, .us-line, .idx-info) .od-top span + span { font-weight: 500; color: var(--faint); font-variant-numeric: tabular-nums; }
   .ss-day .od { grid-column: 2; grid-row: 3; position: relative; height: 14px; } .ss-day .od span { position: absolute; top: 3px; white-space: nowrap; font-size: 10.5px; color: var(--dim); }
   .ss-day .w52-track { background: linear-gradient(90deg, rgba(61,139,255,.35), rgba(255,255,255,.12) 50%, rgba(240,68,82,.35)); border-radius: 3px; }
   .ss-day .w52-track .otick { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: var(--dim); text-decoration: none; border-radius: 1px; }
@@ -1473,6 +1473,10 @@
       .idx-info.us .ii-a .mkt-row .v { font-size: 14px; }
     }
     .idx-info.us .ii-b .w52 { margin-top: 10px; }
+    .idx-info .ii-day { margin: 8px 0 2px; }   /* 지수 금일 변동 막대 */
+    .idx-info .ss-day { margin-top: 0; }
+    .idx-info .ii-more { margin-top: 2px; }
+    @container (min-width: 520px) { .idx-info.us.has-day .ii-a { grid-template-columns: repeat(3, minmax(0, 1fr)); } .idx-info.us.has-day .ii-a > .ii-day { grid-column: 1 / -1; } }
     .d-main > .idx-daily:not([hidden]) { min-height: 0; overflow: hidden; display: flex; flex-direction: column; border-left: 1px solid var(--line); padding: 0 4px 0 18px; }
     .d-main > .idx-daily .idx-dh { display: block; flex: none; margin: 2px 0 10px; font-size: 15px; font-weight: 800; letter-spacing: -0.01em; }
     /* 차트 열은 자체 스크롤: 차트는 화면 높이에 맞춰 적당히, 아래에 시세·투자정보 */
@@ -1527,6 +1531,9 @@
   /* 미국 지수: 아래 지수 정보(시·고·저, 변동률, 52주)가 스크롤 없이 보이게 차트를 낮춤 */
   .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(190px, calc(var(--app-h) * .92 - 460px), 420px); min-height: 190px; }
   .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode):has(.ctrl-row.dates-open) .chart-col .chart-box { height: clamp(190px, calc(var(--app-h) * .92 - 485px), 420px); }   /* 날짜 줄을 열면 그만큼 차트를 줄여 스크롤 없이 */
+  /* 금일 변동 막대가 들어간 미국 지수 카드는 약 34px 높아져 그만큼 차트를 줄임 */
+  .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode):has(.idx-info.has-day) .chart-col .chart-box { height: clamp(160px, calc(var(--app-h) * .92 - 494px), 420px); min-height: 160px; }
+  .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode):has(.idx-info.has-day):has(.ctrl-row.dates-open) .chart-col .chart-box { height: clamp(160px, calc(var(--app-h) * .92 - 519px), 420px); min-height: 160px; }
   @media (min-width: 900px) { .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { height: clamp(220px, calc(100vh - 600px), 520px); } }
   /* PC 해외 지수: 최대 높이 제한을 없애고, 차트가 남는 높이를 다 쓰고 아래 지수 정보는 차트 바로 아래에 붙음 (큰 화면에서 아래가 비지 않게) */
   @media (min-width: 900px) and (min-height: 500px) {
@@ -6614,32 +6621,43 @@ function renderUsIdxInfo(key) {
   }
   const dd = i.date ? `(${Number(i.date.slice(4, 6))}/${Number(i.date.slice(6))} 기준)` : "";
   box.classList.remove("fit1", "fit2", "fit3", "fit4", "fit5", "fit6"); box.classList.add("us");
+  const day = dayHtml({ open: d.open, high: d.high, low: d.low, price: now }, dirOf(Number(i.change) || 0), false, f2);   // 시·고·저·현재가·시가 막대 (값이 비면 예전 3칸)
+  box.classList.toggle("has-day", !!day);
   box.innerHTML = `<h4>지수 정보 <small>${dd}</small></h4><div class="ii-body"><div class="ii-a">`
-    + row(mktCell("시가", ohl(d.open)) + mktCell("고가", ohl(d.high)) + mktCell("저가", ohl(d.low)))
+    + (day ? `<div class="ii-day">${day}</div>` : row(mktCell("시가", ohl(d.open)) + mktCell("고가", ohl(d.high)) + mktCell("저가", ohl(d.low))))
     + row(mktCell("1개월", chg(1)) + mktCell("3개월", chg(3)) + mktCell("1년", chg(12)))
     + `</div><div class="ii-b">` + w52 + `</div></div>`;
   box.hidden = false;
 }
-function renderIdxInfo(key) {   // 국내 지수 상세: 차트 아래 시장 현황 (상승·하락 종목 수, 투자자 순매수, 거래량·대금, 52주)
+let idxMoreOpen = localStorage.getItem("stocktick_idx_more") === "1";
+function renderIdxInfo(key) {   // 국내 지수 상세: 차트 아래 시장 현황 (금일 변동·52주 막대, 상승·하락 종목 수, 투자자 순매수, 접으면 프로그램·거래량·대금)
   const box = $("idxInfo"), i = idxData[key], d = i && i.kind === "kr" && i.detail;
   if (!d) { box.hidden = true; return; }
-  box.classList.remove("us");
+  box.classList.remove("us", "has-day");
   const hasB = d.up || d.down || d.flat, inv = mktInv && mktInv[key], hasI = inv && (inv.foreign || inv.inst || inv.person);
   const pg = pgmData && pgmData[key], hasP = pg && (pg.total || pg.arb || pg.nonarb);
   const row = (cls, cells) => `<div class="mkt-row ${cls}">${cells}</div>`;
+  const dir = dirOf(i.change || 0);
+  const day = dayHtml({ open: d.open, high: d.high, low: d.low, price: i.price }, dir, false, f2);   // 개장 전·값 없음이면 막대 생략
   let w52 = "";
-  if (d.year_high && d.year_low && i.price) {
-    w52 = `<div class="w52">${w52Html(i.price, d.year_low, d.year_high, f2, yymmdd(d.year_low_date), yymmdd(d.year_high_date), dirOf(i.change || 0))}</div>`;
-  }
+  if (d.year_high && d.year_low && i.price) w52 = w52Html(i.price, d.year_low, d.year_high, f2, yymmdd(d.year_low_date), yymmdd(d.year_high_date), dir);
+  const more = row("", mktCell(`프로그램${hasP && pg.time ? `<small>(${pg.time})</small>` : ""}`, hasP ? eokText(pg.total) : "-") + mktCell("차익", hasP ? eokText(pg.arb) : "-") + mktCell("비차익", hasP ? eokText(pg.nonarb) : "-"))
+    + row("two", mktCell("거래량", d.volume_k ? fmtNum(d.volume_k * 1000) : "-") + mktCell("거래대금", d.amount_mil ? fmtEok(d.amount_mil / 100) : "-"));
+  const sum = `프로그램 ${hasP ? eokText(pg.total) : "-"} · 거래대금 ${d.amount_mil ? fmtEok(d.amount_mil / 100) : "-"}`;
   box.innerHTML = `<h4>시장 현황 <small>${hasI && mktInv.time ? `(${mktInv.time} 기준)` : ""}</small></h4>`
-    + `<div class="ii-body"><div class="ii-a">` + row("", hasB ? mktCell("상승", `<span class="up">${fmtNum(d.up)}<small>(${fmtNum(d.upper || 0)})</small></span>`) + mktCell("보합", `<span class="flat">${fmtNum(d.flat)}</span>`)
+    + `<div class="ii-body"><div class="ii-a"><div class="w52">${day}${w52}</div></div><div class="ii-b">`
+    + row("", hasB ? mktCell("상승", `<span class="up">${fmtNum(d.up)}<small>(${fmtNum(d.upper || 0)})</small></span>`) + mktCell("보합", `<span class="flat">${fmtNum(d.flat)}</span>`)
         + mktCell("하락", `<span class="down">${fmtNum(d.down)}<small>(${fmtNum(d.lower || 0)})</small></span>`) : mktCell("상승", "-") + mktCell("보합", "-") + mktCell("하락", "-"))
     + row("", mktCell("외국인", hasI ? eokText(inv.foreign) : "-") + mktCell("기관", hasI ? eokText(inv.inst) : "-") + mktCell("개인", hasI ? eokText(inv.person) : "-"))
-    + row("", mktCell(`프로그램${hasP && pg.time ? `<small>(${pg.time})</small>` : ""}`, hasP ? eokText(pg.total) : "-") + mktCell("차익", hasP ? eokText(pg.arb) : "-") + mktCell("비차익", hasP ? eokText(pg.nonarb) : "-"))
-    + `</div><div class="ii-b">` + row("two", mktCell("거래량", d.volume_k ? fmtNum(d.volume_k * 1000) : "-") + mktCell("거래대금", d.amount_mil ? fmtEok(d.amount_mil / 100) : "-"))
-    + w52 + `</div></div>`;
+    + `<button type="button" class="kv-toggle" aria-expanded="${idxMoreOpen}"><span>${sum}</span><i>▾</i></button>` + (idxMoreOpen ? `<div class="ii-more">${more}</div>` : "")
+    + `</div></div>`;
   box.hidden = false;
 }
+$("idxInfo").addEventListener("click", e => {   // 프로그램·거래량·대금 접기/펼치기 (폰·PC 공유, 기억함)
+  if (!e.target.closest(".kv-toggle")) return;
+  idxMoreOpen = !idxMoreOpen; localStorage.setItem("stocktick_idx_more", idxMoreOpen ? "1" : "0");
+  if (chartState && chartState.kind === "index" && chartState.code) { renderIdxInfo(chartState.code); fitIdxSoon(); }
+});
 // 국내 지수 상세 자동 맞춤: 화면에서 쓸 수 있는 아래 끝과 시장 현황 실제 높이를 재서 차트 높이를 정함 (고정값 X, 기기마다 달라서)
 // - 달력(날짜 줄)을 닫은 상태: 남는 높이를 차트가 다 채움 (1일은 이평선 줄이 없어 저절로 더 큼)
 // - 달력을 연 상태: 차트는 닫았을 때 높이를 유지하고, 모자란 만큼 시장 현황을 줄임(fit3 제목 줄·fit4 프로그램 줄·fit5 52주 제목 숨김). 그래도 모자라면 마지막으로 차트를 줄임
