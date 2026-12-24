@@ -4937,6 +4937,7 @@ function ensureChart() {
       // 지수는 소수 둘째 자리, 종목은 원 단위.
       // 아래쪽 거래량 영역까지 이어지는 음수 눈금은 의미가 없어서 빈 문자열로 숨김
       priceFormatter: p => p < 0 ? ""
+        : d1TickHidden(p) ? ""
         : chartState && chartState.coin ? fmtCoin(p)
         : chartState && chartState.kind === "index"
           ? p.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })
@@ -6010,6 +6011,12 @@ async function loadHistory() {
 }
 
 // 국내 지수 '1일': 당일 분 데이터 선 그래프. 가로축은 09:00~15:30 고정(장중이면 오른쪽이 빈 채로), 전일 종가 점선 기준
+var d1Guard = { tol: 0, last: null };   // 1일 차트: '전일' 가격표와 겹치는 눈금 글자를 숨길 때 쓰는 값(tol=가격 단위로 약 14px, last=마지막 봉 종가)
+function d1TickHidden(p) {
+  const g = d1Guard, pc = chartState && chartState.prevClose;
+  if (!g || !g.tol || !pc || !chartState || chartState.period !== "d1" || !Number.isInteger(p)) return false;   // 눈금은 정수, 십자선 값은 대개 소수라 건드리지 않음
+  return p !== pc && p !== g.last && Math.abs(p - pc) < g.tol;
+}
 let d1Line = null, d1LineOwner = null, d1Timer = null, d1Type = localStorage.getItem("stocktick_d1_type") === "candle" ? "candle" : "line";
 let cType = localStorage.getItem("stocktick_chart_type") === "line" ? "line" : "candle";   // 일·주·월·년·분봉 차트 모양 (기본 캔들)
 const stkLine = () => cType === "line" && !!chartState && !chartState.fx && chartState.period !== "d1";
@@ -6132,10 +6139,22 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   const gi = t => grid.indexOf(t), nearL = marks.some(m => gi(m.time) < 6), nearR = marks.some(m => gi(m.time) > grid.length - 7);
   chart.timeScale().setVisibleLogicalRange({ from: nearL ? -9 : -0.5, to: grid.length - 0.5 + (nearR ? 9 : 0) });
   renderOhlc(bars.at(-1));
-  requestAnimationFrame(() => { updateD1Pre(); d1ScaleCheck(data); });
+  d1Guard.last = bars.at(-1).close; d1Guard.tol = 0;
+  requestAnimationFrame(() => { updateD1Pre(); d1ScaleCheck(data); d1GuardUpdate(); });
 }
 // 가끔 가격 축이 0~250만으로 잡혀 선이 바닥에 붙는 현상(2026-12-08 폰, 원인 미확인)의 방어: 보이는 가격 범위가 전일 종가에서 ±30% 넘게 벗어나면 자동 축을 켜고 한 번 다시 그림
 let d1Healing = false;
+function d1GuardUpdate() {   // 눈금 글자가 '전일' 가격표(높이 약 14px 위아래)와 겹치면 그 눈금만 숨김
+  if (!chartState || chartState.period !== "d1" || !chartState.prevClose) return;
+  const s = d1Type === "candle" ? candleSeries : baseSeries, H = chartBox.clientHeight;
+  if (!H) return;
+  const top = s.coordinateToPrice(0), bot = s.coordinateToPrice(H);
+  if (top == null || bot == null) return;
+  const tol = Math.abs(top - bot) / H * 14;
+  if (Math.abs(tol - d1Guard.tol) < tol * 0.02) return;
+  d1Guard.tol = tol;
+  chart.applyOptions({ localization: { priceFormatter: chart.options().localization.priceFormatter } });   // 눈금 글자를 다시 그리게
+}
 function d1ScaleCheck(data) {
   if (!chartState || chartState.period !== "d1" || !chartState.prevClose) return;
   const s = d1Type === "candle" ? candleSeries : baseSeries, H = chartBox.clientHeight, p = chartState.prevClose;
