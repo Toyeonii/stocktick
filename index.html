@@ -862,7 +862,9 @@
   @keyframes asFade { from { opacity: 0; transform: translateX(var(--asd, 0px)); } to { opacity: 1; transform: none; } }
   #allModal:not([hidden]) .hold-card, #kbModal:not([hidden]) .hold-card, #cxModal:not([hidden]) .hold-card, #anModal:not([hidden]) .hold-card { animation: asFade .22s ease; }   /* 탭 이동 시 페이드 */
   /* 내 자산 창 4개: 탭 바가 탭마다 위아래로 움직이지 않게 위쪽 기준으로 고정 (가장 큰 분석 창이 가운데 오는 위치) */
-  #allModal, #kbModal, #cxModal, #anModal { align-items: flex-start; padding-top: clamp(16px, calc((var(--app-h, 100vh) - 640px) / 2), 120px); }
+  #allModal, #kbModal, #cxModal, #anModal { --as-top: clamp(16px, calc((var(--app-h, 100vh) - 640px) / 2), 120px); align-items: flex-start; padding-top: var(--as-top); }
+  /* 카드 최대 높이에서 위쪽 여백(--as-top)도 빼야 큰 PC 창에서 카드 아래가 화면 밖으로 안 잘림 (예전엔 화면높이-32px라 위 여백만큼 넘침) */
+  #allModal .hold-card, #kbModal .hold-card, #cxModal .hold-card, #anModal .hold-card { max-height: calc(var(--app-h, 100vh) - var(--as-top) - 16px); }
   .as-t { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; font-style: normal; color: var(--faint); }
   .an-h .as-t { display: inline; margin-left: 6px; }
   .kb-stats b small { font-size: 10.5px; font-weight: 600; margin-left: 1px; opacity: .8; }
@@ -876,7 +878,7 @@
   .al-go { flex: none; margin-left: -4px; color: var(--faint); font-size: 18px; line-height: 1; }
   .as-tabs { margin: 0 40px 8px 0; }   /* 닫기(✕) 자리를 비움 */
   .as-tabs button { padding: 7px 0; }
-  #anModal .hold-card { height: min(640px, calc(var(--app-h, 100vh) - 32px)); }
+  #anModal .hold-card { height: min(640px, calc(var(--app-h, 100vh) - var(--as-top) - 16px)); }
   .an-h { margin: 14px 2px 6px; font-size: 12.5px; font-weight: 700; color: var(--dim); display: flex; justify-content: space-between; gap: 8px; } .an-h small { font-weight: 400; color: var(--faint); }
   .an-stack { display: flex; height: 10px; border-radius: 999px; overflow: hidden; background: var(--raised); margin: 2px 2px 6px; } .an-stack i { display: block; height: 100%; }
   .an-leg { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 2px; font-size: 12px; color: var(--dim); } .an-leg b { color: var(--text); font-weight: 700; margin-left: 3px; } .an-leg s { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; text-decoration: none; }
