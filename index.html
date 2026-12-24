@@ -1432,6 +1432,21 @@
   .statusbar { display: none; }
   .statusbar .sb-item { display: inline-flex; align-items: center; gap: 6px; }
   .statusbar .sb-sp { flex: 1 1 auto; }
+  /* 상태줄 가운데: 국내·미국 지수·선물·VIX·환율을 왼쪽으로 흐르게 (네이버 증권처럼). 위 미국 지수 미리보기와 같은 방식 */
+  .statusbar .sb-sp { flex: 0 1 0; }
+  .sb-tick { flex: 1 1 0; min-width: 0; overflow: hidden; margin: 0 6px; font-size: 12px; white-space: nowrap; color: var(--dim);
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); mask-image: linear-gradient(90deg, transparent, #000 14px, #000 calc(100% - 14px), transparent); }
+  .sb-tick:empty { display: none; }
+  .sb-track { display: inline-flex; }
+  .sb-track.flow { animation: sb-flow linear infinite; will-change: transform; }
+  .sb-tick:hover .sb-track.flow { animation-play-state: paused; }
+  .sb-seg { display: inline-flex; gap: 26px; padding-right: 38px; }
+  .sb-i { display: inline-flex; align-items: baseline; gap: 6px; cursor: pointer; }
+  .sb-i:hover .sb-n { color: var(--text, #fff); }
+  .sb-n { color: var(--dim); font-weight: 500; } .sb-p { color: var(--text, #e8ebf2); font-weight: 700; }
+  .sb-i .up { color: var(--up); } .sb-i .down { color: var(--down); }
+  @keyframes sb-flow { to { transform: translateX(-50%); } }
+  @media (prefers-reduced-motion: reduce) { .sb-track.flow { animation: none; } }
   .statusbar .sb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--gold); }
   .statusbar.bad .sb-dot { background: var(--up); }
   .statusbar.bad #sbConnText { color: var(--up); }
@@ -2138,6 +2153,7 @@
   <span class="sb-item demo-note" id="sbDemo" hidden>데모 모드 · 가상 시세 (실제 시세 아님)</span>
   <span class="sb-item" id="sbLive" title="웹소켓으로 실시간 체결가를 받고 있는 관심종목 수 (장 마감 후에는 0)"></span>
   <span class="sb-item" id="sbUpd" title="마지막으로 시세를 받은 시각"></span>
+  <span class="sb-tick" id="sbTick" aria-label="주요 지수·환율 (흐르는 줄, 누르면 차트)"></span>
   <span class="sb-sp"></span>
   <span class="sb-item" id="sbClock" title="한국 시간"></span>
 </footer>
@@ -7106,6 +7122,47 @@ function krIndexLoop() {
   setTimeout(krIndexLoop, open ? 10000 : 60000);
 }
 krIndexLoop();
+
+// ---------- 하단 상태줄 가운데: 지수·선물·VIX·환율 흐르는 줄 (PC만) ----------
+// 이미 화면에 그려진 칸의 값을 읽음 -> 추가 시세 호출 없음. 폭보다 길면 복사본을 이어 붙여 끊김 없이 흐르고, 값이 바뀌어도 흐르던 위치는 유지
+(() => {
+  const box = $("sbTick"); if (!box) return;
+  let key = "", t0 = performance.now();
+  const rtHtml = rt => { const d = rt.classList.contains("up") ? "up" : rt.classList.contains("down") ? "down" : ""; return `<span class="${d}">${esc(rt.textContent.trim())}</span>`; };
+  const build = () => {
+    if (!isWide()) { if (key) { key = ""; box.innerHTML = ""; } return; }
+    const items = [];
+    const push = (name, price, rt, go) => { if (!price || price === "-" || !rt || !rt.textContent.trim() || rt.textContent.trim() === "-") return; items.push(`<span class="sb-i" data-go="${go}"><span class="sb-n">${esc(name)}</span><span class="sb-p">${esc(price)}</span>${rtHtml(rt)}</span>`); };
+    const cellName = c => { const nm = c.querySelector(".nm"); return nm ? [...nm.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join("").trim() : ""; };
+    for (const grid of ["krIdxGrid", "usIdxGrid"]) {
+      document.querySelectorAll(`#${grid} .ucell`).forEach(c => { const pr = c.querySelector(".pr"), rt = c.querySelector(".rt"); push(cellName(c), pr && pr.textContent.trim(), rt, "i:" + c.dataset.key); });
+    }
+    const sub = (id, name, go) => { const c = $(id); if (c && !c.hidden) push(name, c.querySelector(".pr").textContent.trim(), c.querySelector(".rt"), go); };
+    sub("nqCell", "나스닥100 선물", "n"); sub("vixCell", "VIX", "n"); sub("qqqCell", "QQQ", "n"); sub("fxCell", "원/달러", "f:usd"); sub("jpyCell", "원/100엔", "f:jpy");
+    const seg = items.join("");
+    if (seg === key) return;
+    key = seg;
+    if (!seg) { box.innerHTML = ""; return; }
+    box.innerHTML = `<span class="sb-track"><span class="sb-seg">${seg}</span></span>`;
+    const track = box.firstChild, w = track.firstChild.offsetWidth;
+    if (w > box.clientWidth + 1) {
+      track.insertAdjacentHTML("beforeend", `<span class="sb-seg" aria-hidden="true">${seg}</span>`);
+      const dur = Math.max(20, w / 42);   // 초당 약 42px
+      track.style.animationDuration = dur + "s"; track.style.animationDelay = "-" + (((performance.now() - t0) / 1000) % dur).toFixed(2) + "s";
+      track.classList.add("flow");
+    }
+  };
+  box.addEventListener("click", e => {
+    const el = e.target.closest(".sb-i"); if (!el) return;
+    const [k, v] = el.dataset.go.split(":");
+    if (k === "i" && idxData[v]) openIndexChart(v); else if (k === "f") openFxChart(v);
+  });
+  let q = 0; const later = () => { clearTimeout(q); q = setTimeout(build, 120); };   // 칸 값이 한꺼번에 바뀌어도 한 번만 다시 만듦
+  const mo = new MutationObserver(later);
+  ["krIdxGrid", "usIdxGrid", "nqCell", "vixCell", "qqqCell", "fxCell", "jpyCell"].forEach(id => { const el = $(id); if (el) mo.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ["hidden", "class"] }); });
+  window.addEventListener("resize", () => { clearTimeout(q); q = setTimeout(() => { key = ""; build(); }, 150); });
+  setTimeout(build, 1500); setInterval(build, 5000);   // 첫 값이 늦게 와도·관찰을 놓쳐도 5초 안에 맞춤
+})();
 
 // ---------- 하단 상태바: 서버 연결 · 실시간 수신 종목 수 · 마지막 갱신 · 한국 시각 ----------
 const sbBootAt = Date.now();
