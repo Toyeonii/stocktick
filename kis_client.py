@@ -2987,6 +2987,12 @@ def _stock_min_bars(rows, day, step=5):
     return [by[k] for k in sorted(by)]
 
 
+def _stock_min_anchor(now=None):
+    """분봉 조회 시작 시각: 장중이면 현재 시각(미래인 15:30을 주면 KIS가 전 거래일 데이터를 줄 수 있음), 마감 후·개장 전이면 15:30"""
+    hm = (now or datetime.now(KST)).strftime("%H%M")
+    return (hm + "00") if "0900" <= hm < "1530" else "153000"
+
+
 def get_stock_minutes(code):
     """국내 종목 당일 분 데이터 -> {"date", "prev", "step", "bars"} (지수 get_index_minutes와 같은 모양)"""
     import re
@@ -2999,7 +3005,7 @@ def get_stock_minutes(code):
     if not c:
         c = STOCK_MIN_CACHE[code] = {"rows": {}, "day": None, "full": False, "prev": None, "fetched_at": 0, "data": None}
     have_max = max((h for (d, h) in c["rows"] if d == c["day"]), default="") if c["full"] else ""
-    anchor, pages, got_any = "153000", 0, False
+    anchor, pages, got_any = _stock_min_anchor(), 0, False
     while pages < STOCK_MIN_PAGES:
         status, body = _fetch_stock_min_raw(code, anchor)
         pages += 1

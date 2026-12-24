@@ -322,8 +322,8 @@ class StockMinuteTest(unittest.TestCase):
             rows = [self._row(f"{m // 60:02d}{m % 60:02d}00", 1000 + m) for m in got]
             return 200, {"rt_cd": "0", "output1": {"stck_prdy_clpr": "990"}, "output2": rows}
 
-        old, oldsleep = K._fetch_stock_min_raw, K.time.sleep
-        K._fetch_stock_min_raw, K.time.sleep = fake, lambda s: None
+        old, oldsleep, oldanc = K._fetch_stock_min_raw, K.time.sleep, K._stock_min_anchor
+        K._fetch_stock_min_raw, K.time.sleep, K._stock_min_anchor = fake, lambda s: None, lambda: "153000"
         try:
             d = K.get_stock_minutes("005930")
             self.assertEqual(len(calls), 6)                     # 180분 / 30 = 6쪽
@@ -337,8 +337,17 @@ class StockMinuteTest(unittest.TestCase):
             self.assertEqual(len(calls), 1)
             self.assertEqual(d["bars"][-1]["t"], "12:00")
         finally:
-            K._fetch_stock_min_raw, K.time.sleep = old, oldsleep
+            K._fetch_stock_min_raw, K.time.sleep, K._stock_min_anchor = old, oldsleep, oldanc
             K.STOCK_MIN_CACHE.clear()
+
+    def test_anchor_is_now_during_session(self):
+        import kis_client as K
+        from datetime import datetime
+        mk = lambda h, m: datetime(2026, 12, 24, h, m, tzinfo=K.KST)
+        self.assertEqual(K._stock_min_anchor(mk(9, 58)), "095800")
+        self.assertEqual(K._stock_min_anchor(mk(15, 29)), "152900")
+        self.assertEqual(K._stock_min_anchor(mk(15, 45)), "153000")
+        self.assertEqual(K._stock_min_anchor(mk(8, 10)), "153000")
 
     def test_rejects_bad_code(self):
         import kis_client as K
