@@ -1451,6 +1451,71 @@ def fx_min_debug():
     return jsonify(out)
 
 
+@app.route("/api/us-min-debug")
+def us_min_debug():
+    """[확인용] 미국 지수·종목 당일 분 데이터 API 응답 모양 (집 PC에서 1일 차트 구현 전 확인용, 조회만 함)
+    지수: 해외지수 분봉조회(FHKST03030200) — 시간구분 0·1 × 과거포함 Y·N, 기본 SPX·COMP (?idx=SPX,COMP,.DJI,SOX)
+    종목: 해외주식 분봉조회(HHDFS76950200) — 분 간격 1·5, 기본 NVDA/NAS (?stock=NVDA&excd=NAS), 2쪽째(KEYB)까지 받아 이어지는지 확인
+    볼 것: 시각 필드가 미국 현지인지 한국인지(종목은 xhms=현지·khms=한국 둘 다 줌), 행 수, 날짜 범위, 쪽 이어붙이기, 장 마감 후 직전 거래일 전체가 오는지"""
+    def rows_of(body):
+        for k in ("output2", "output"):
+            if isinstance(body.get(k), list):
+                return body[k]
+        return []
+
+    def span(rows, dk, hk):
+        ds = sorted({r.get(dk) for r in rows if r.get(dk)})
+        hs = sorted(r.get(hk) for r in rows if r.get(hk))
+        return {"날짜": ds, "시각범위": [hs[0], hs[-1]] if hs else None}
+
+    def call(tr, path, params):
+        try:
+            status, body = kis_client._kis_get(tr, path, params)
+            return status, body, None
+        except Exception as e:
+            return None, {}, f"{type(e).__name__}: {e}"
+
+    out = {"확인시각(KST)": time.strftime("%Y-%m-%d %H:%M:%S")}
+    idxs = [x for x in request.args.get("idx", "SPX,COMP").split(",") if x]
+    for sym in idxs:
+        for hcls in ("0", "1"):
+            for incu in ("Y", "N"):
+                key = f"지수 {sym} 시간구분{hcls} 과거포함{incu}"
+                status, body, err = call("FHKST03030200", "/uapi/overseas-price/v1/quotations/inquire-time-indexchartprice",
+                                         {"FID_COND_MRKT_DIV_CODE": "N", "FID_INPUT_ISCD": sym, "FID_HOUR_CLS_CODE": hcls, "FID_PW_DATA_INCU_YN": incu})
+                if err:
+                    out[key] = {"error": err}
+                else:
+                    rows = rows_of(body)
+                    out[key] = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": body.get("msg1"), "행수": len(rows),
+                                **span(rows, "stck_bsop_date", "stck_cntg_hour"), "output1": body.get("output1"),
+                                "앞2행": rows[:2], "뒤2행": rows[-2:]}
+                time.sleep(0.3)
+    stock, excd = request.args.get("stock", "NVDA").strip().upper(), request.args.get("excd", "NAS").strip().upper()
+    path = "/uapi/overseas-price/v1/quotations/inquire-time-itemchartprice"
+    for nmin in ("5", "1"):
+        key = f"종목 {stock}/{excd} {nmin}분"
+        base = {"AUTH": "", "EXCD": excd, "SYMB": stock, "NMIN": nmin, "PINC": "1", "NEXT": "", "NREC": "120", "FILL": "", "KEYB": ""}
+        status, body, err = call("HHDFS76950200", path, base)
+        if err:
+            out[key] = {"error": err}
+            continue
+        rows = rows_of(body)
+        res = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": body.get("msg1"), "행수": len(rows),
+               "현지": span(rows, "xymd", "xhms"), "한국": span(rows, "kymd", "khms"), "output1": body.get("output1"),
+               "앞2행": rows[:2], "뒤2행": rows[-2:]}
+        if rows:    # 2쪽: 받은 가장 오래된 행의 현지 일시를 KEYB로
+            old = min(rows, key=lambda r: (r.get("xymd", ""), r.get("xhms", "")))
+            time.sleep(0.3)
+            st2, b2, e2 = call("HHDFS76950200", path, {**base, "NEXT": "1", "KEYB": f"{old.get('xymd', '')}{old.get('xhms', '')}"})
+            r2 = rows_of(b2)
+            res["2쪽"] = {"error": e2} if e2 else {"rt_cd": b2.get("rt_cd"), "msg1": b2.get("msg1"), "행수": len(r2),
+                                                 "현지": span(r2, "xymd", "xhms"), "앞1행": r2[:1], "뒤1행": r2[-1:]}
+        out[key] = res
+        time.sleep(0.3)
+    return app.response_class(json.dumps(out, ensure_ascii=False, indent=1), mimetype="application/json")   # 한글 그대로 보이게
+
+
 @app.route("/api/kimchi")
 def kimchi():
     """코인 김치프리미엄: ?code=CR.KRW-BTC -> {premium(%), usd, rate}. 해외 가격을 못 구하면 premium null (화면은 줄을 숨김)"""
