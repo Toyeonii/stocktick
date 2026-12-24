@@ -6105,16 +6105,18 @@ async function loadDay1(quiet) {
   const reqId = ++historyReq, { code } = chartState;
   if (!quiet) showChartMsg("시세를 불러오는 중…");
   try {
-    const res = await fetch(chartState.kind === "index" ? `/api/index-min?key=${code}` : `/api/stock-min?code=${code}`), data = await res.json();
+    const res = await fetch(chartState.us ? `/api/us-min?code=${encodeURIComponent(code)}` : chartState.kind === "index" ? `/api/index-min?key=${code}` : `/api/stock-min?code=${code}`), data = await res.json();
     if (reqId !== historyReq || !chartState || chartState.period !== "d1") return;
     if (!res.ok) { if (!quiet) showChartMsg(data.error || "시세를 불러오지 못했어요.", true); return; }
     chartState.d1Data = data;
     paintDay1(data);
     showChartMsg("");
     clearInterval(d1Timer);
+    let tick = 0;
     d1Timer = setInterval(() => {   // 장중이면 30초마다 새로 받아 그래프를 이어 그림 (다른 화면으로 가면 스스로 멈춤)
       if (!chartState || chartState.period !== "d1" || chartState.code !== code) { clearInterval(d1Timer); return; }
-      if (krOpenNow()) loadDay1(true);
+      tick++;
+      if (chartState.us ? ((chartState.d1Data && chartState.d1Data.live) || tick % 10 === 0) : krOpenNow()) loadDay1(true);   // 미국은 장중이면 30초, 아니면 5분마다(개장 시각을 화면이 모르므로)
     }, 30000);
   } catch (e) {
     if (reqId !== historyReq) return;
@@ -6126,15 +6128,17 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   const step = Math.max(data.step || 5, 1), [y, mo, da] = data.bars[0].d.split("-").map(Number), candle = d1Type === "candle";
   const showVol = true;   // 선 모양에서도 거래량 막대를 보여 줌(종목·지수 공통)
   const at = (h, m) => Date.UTC(y, mo - 1, da, h, m) / 1000;   // 한국시간을 UTC처럼 읽은 초 (코인 분봉과 같은 방식)
-  let bars = data.bars.map(b => { const [h, m] = b.t.split(":").map(Number); return { time: at(h, m), d: b.d, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }; });
+  // 봉 시각: 각 봉의 날짜(d)+시각(t, 한국시간)으로 계산 — 미국장은 자정을 넘기므로 봉마다 날짜가 다를 수 있음 (국내는 모두 같은 날이라 예전과 같음)
+  const ep = (d, t) => { const [yy, mm, dd] = d.split("-").map(Number), [h, m] = t.split(":").map(Number); return Date.UTC(yy, mm - 1, dd, h, m) / 1000; };
+  const us = !!data.sess;   // 미국 종목: 서버가 정규장 시작(한국시간)과 길이를 줌 (국내는 09:00~15:30 고정)
+  let bars = data.bars.map(b => ({ time: ep(b.d || data.date, b.t), d: b.d, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume }));
   // 개장 전(받은 데이터가 오늘이 아님): 네이버처럼 전 거래일 12:30~15:30을 왼쪽에 어둡게 깔고, 오늘 09:00~15:30은 빈 칸으로 둠
   // 주말·휴장일엔 오늘 장이 없으니 '개장 전'이 아니라, 받은 데이터의 날(마지막 거래일)을 평소처럼 09:00~15:30 전체로 그림 (예전엔 휴장일에도 전 거래일 꼬리만 어둡게 깔고 "KRX 개장 후 정보를 확인할 수 있어요"가 떴음)
-  const tradeDay = isTradeDay(), todayStr = tradeDay ? kstDate() : data.date, pre = tradeDay && data.date !== kstDate(), [ty, tmo, tda] = todayStr.split("-").map(Number), tat = (h, m) => Date.UTC(ty, tmo - 1, tda, h, m) / 1000;
-  const tailStart = at(12, 30);
+  const tradeDay = isTradeDay(), todayStr = !us && tradeDay ? kstDate() : data.date, pre = !us && tradeDay && data.date !== kstDate(), [ty, tmo, tda] = todayStr.split("-").map(Number), tat = (h, m) => Date.UTC(ty, tmo - 1, tda, h, m) / 1000;
+  const tailStart = at(12, 30), S0 = us ? ep(data.sess.d, data.sess.t) : tat(9, 0), S1 = S0 + (us ? data.sess.len : 390) * 60;   // 가로축: 정규장 시작~끝
   // 장중에도 네이버처럼 전 거래일 12:30~15:30을 왼쪽에 회색 선으로 붙임(서버가 마감된 날의 봉을 저장해 둔 경우만)
   const pt = !pre && data.prev_tail && data.prev_tail.bars && data.prev_tail.bars.length ? data.prev_tail : null;
-  const pdate = pt ? pt.date.split("-").map(Number) : null, pat = (h, m) => Date.UTC(pdate[0], pdate[1] - 1, pdate[2], h, m) / 1000;
-  const tailBars = pt ? pt.bars.map(b => { const [h, m] = b.t.split(":").map(Number); return { time: pat(h, m), value: b.close, open: b.open, high: b.high, low: b.low, close: b.close }; }) : [];
+  const tailBars = pt ? pt.bars.map(b => ({ time: ep(b.d || pt.date, b.t), value: b.close, open: b.open, high: b.high, low: b.low, close: b.close })) : [];
   const dimUp = "rgba(240,68,82,.45)", dimDown = "rgba(61,139,255,.45)";   // 전 거래일 캔들은 흐리게
   const tailCandles = tailBars.map(b => { const up = b.close >= b.open, c = up ? dimUp : dimDown; return { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, color: c, wickColor: c, borderColor: c }; });
   if (pre) { const tail = bars.filter(b => b.time >= tailStart); if (tail.length) bars = tail; }
@@ -6153,8 +6157,8 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   const byTime = new Map(bars.map(b => [b.time, b])), lastT = bars.at(-1).time, grid = [];
   if (pre) for (let t = tailStart; t <= at(15, 30); t += step * 60) grid.push(t);
   tailBars.forEach(b => grid.push(b.time));
-  for (let t = tat(9, 0); t <= tat(15, 30); t += step * 60) grid.push(t);
-  d1PreOpenT = pre || tailBars.length ? tat(9, 0) : null;
+  for (let t = S0; t <= S1; t += step * 60) grid.push(t);
+  d1PreOpenT = pre || tailBars.length ? S0 : null;
   chartState.d1Tail = tailBars.length > 0;
   tailSeries.applyOptions({ visible: tailBars.length > 0 && !candle }); tailSeries.setData(candle ? [] : tailBars.map(b => ({ time: b.time, value: b.value })));
   if (d1Line) { d1LineOwner.removePriceLine(d1Line); d1Line = null; }
@@ -6176,7 +6180,7 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
     let carry = bars[0].close;
     // 선은 5분봉 종가로 그리므로 최고·최저가 선 위가 아니라 허공에 찍히던 문제: 그날 최고·최저가 나온 봉의 점만 고가·저가 값으로 둠 (선이 실제 최고·최저를 지나고, 표시 글자 값 = 상단 고가·저가와 같음)
     const hb = bars.reduce((m, x) => (x.high > m.high ? x : m), bars[0]), lb = bars.reduce((m, x) => (x.low < m.low ? x : m), bars[0]);
-    baseSeries.setData(grid.map(t => { if (byTime.has(t)) { carry = byTime.get(t).close; return { time: t, value: hb.time !== lb.time && t !== lastT && t === hb.time ? hb.high : hb.time !== lb.time && t !== lastT && t === lb.time ? lb.low : carry }; } return t > lastT || t < tat(9, 0) ? { time: t } : { time: t, value: carry }; }));
+    baseSeries.setData(grid.map(t => { if (byTime.has(t)) { carry = byTime.get(t).close; return { time: t, value: hb.time !== lb.time && t !== lastT && t === hb.time ? hb.high : hb.time !== lb.time && t !== lastT && t === lb.time ? lb.low : carry }; } return t > lastT || t < S0 ? { time: t } : { time: t, value: carry }; }));
     d1LineOwner = baseSeries;
   }
   d1Line = d1LineOwner.createPriceLine({ price: chartState.prevClose, color: "#8a93a8", lineWidth: 1, lineStyle: LightweightCharts.LineStyle.Dotted, axisLabelVisible: true, title: "전일" });
@@ -6899,7 +6903,7 @@ function openUsChart(code) {
     document.body.style.overflow = "hidden";
   }
   ensureChart();
-  normPeriod(false);
+  normPeriod(false, false, true);   // 미국 종목도 '1일'(분 차트)로 시작
   chartState = { code, kind: "index", us: true, period: currentPeriod, bars: [], includesToday: false };
   updateDetailNav();
   if (!startInput.value || !endInput.value) { startInput.value = kstDate(3); endInput.value = kstDate(); }

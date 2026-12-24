@@ -1043,6 +1043,21 @@ def stock_min():
         return jsonify({"error": f"종목 분 데이터 조회 실패: {e}"}), 502
 
 
+@app.route("/api/us-min")
+def us_min():
+    """미국 종목 당일 분 차트('1일', 정규장만, 한국시간 축): ?code=US.NVDA"""
+    code = request.args.get("code", "").strip().upper()
+    if not re.fullmatch(r"US\.[A-Z]{1,5}", code):
+        return jsonify({"error": "미국 종목 코드가 올바르지 않아요."}), 400
+    try:
+        return jsonify(kis_client.get_us_minutes(code[3:]))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        print(f"[KIS REST] 미국 종목 분 차트 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"미국 종목 분 데이터 조회 실패: {e}"}), 502
+
+
 @app.route("/api/index-min-debug")
 def index_min_debug():
     """[확인용] 지수 당일 분 데이터 API 후보 3개의 응답 모양(코스피·미국 지수). ?code=0001(코스닥 1001)&us=SPX(COMP·.DJI·SOX)"""
@@ -1449,6 +1464,53 @@ def fx_min_debug():
                     out[key] = {"error": f"{type(e).__name__}: {e}"}
                 time.sleep(0.3)
     return jsonify(out)
+
+
+@app.route("/api/yahoo-index-debug")
+def yahoo_index_debug():
+    """[확인용] 야후 지수 분 차트 응답 모양 (미국 지수 1일 차트 소스 후보, 조회만 함): ?sym=^GSPC,^IXIC,^DJI,^SOX&interval=5m&range=5d
+    볼 것: 하루 전체(정규장 현지 09:30~16:00)와 전 거래일이 오는지, 시각(타임스탬프)·gmtoffset, 마지막 값의 지연, 빈 값(null) 비율, 거래량"""
+    import requests
+    from datetime import datetime, timezone
+    syms = [x for x in request.args.get("sym", "^GSPC,^IXIC,^DJI,^SOX").split(",") if x]
+    interval, rng = request.args.get("interval", "5m"), request.args.get("range", "5d")
+    out = {"확인시각(KST)": time.strftime("%Y-%m-%d %H:%M:%S")}
+    for sym in syms:
+        try:
+            r = requests.get("https://query1.finance.yahoo.com/v8/finance/chart/" + requests.utils.quote(sym, safe=""),
+                             params={"interval": interval, "range": rng, "includePrePost": "false"},
+                             headers={"User-Agent": "Mozilla/5.0"}, timeout=10)
+            info = {"http": r.status_code}
+            j = r.json()
+            res = (j.get("chart") or {}).get("result")
+            if not res:
+                info["error"] = (j.get("chart") or {}).get("error")
+                out[sym] = info
+                continue
+            res = res[0]
+            m = res.get("meta", {})
+            ts = res.get("timestamp") or []
+            q = ((res.get("indicators") or {}).get("quote") or [{}])[0]
+            cl = q.get("close") or []
+
+            def at(i):
+                t = ts[i]
+                return {"UTC": datetime.fromtimestamp(t, timezone.utc).strftime("%Y-%m-%d %H:%M"), "현지(gmtoffset)": datetime.fromtimestamp(t + (m.get("gmtoffset") or 0), timezone.utc).strftime("%Y-%m-%d %H:%M"),
+                        "open": (q.get("open") or [None] * len(ts))[i], "high": (q.get("high") or [None] * len(ts))[i], "low": (q.get("low") or [None] * len(ts))[i], "close": cl[i], "volume": (q.get("volume") or [None] * len(ts))[i]}
+            days = {}
+            for i, t in enumerate(ts):
+                d = datetime.fromtimestamp(t + (m.get("gmtoffset") or 0), timezone.utc).strftime("%Y-%m-%d")
+                days[d] = days.get(d, 0) + 1
+            info.update({"symbol": m.get("symbol"), "거래소시간대": m.get("exchangeTimezoneName"), "gmtoffset": m.get("gmtoffset"),
+                         "현재값": m.get("regularMarketPrice"), "시세시각(UTC)": datetime.fromtimestamp(m["regularMarketTime"], timezone.utc).strftime("%Y-%m-%d %H:%M") if m.get("regularMarketTime") else None,
+                         "전일종가(chartPreviousClose)": m.get("chartPreviousClose"), "전일종가(previousClose)": m.get("previousClose"),
+                         "정규장시간": (m.get("currentTradingPeriod") or {}).get("regular"), "봉수": len(ts), "날짜별봉수(현지)": days,
+                         "close가 null인 봉": sum(1 for x in cl if x is None), "첫봉": at(0) if ts else None, "마지막봉": at(len(ts) - 1) if ts else None})
+            out[sym] = info
+        except Exception as e:
+            out[sym] = {"error": f"{type(e).__name__}: {e}"}
+        time.sleep(0.3)
+    return app.response_class(json.dumps(out, ensure_ascii=False, indent=1), mimetype="application/json")
 
 
 @app.route("/api/us-min-debug")

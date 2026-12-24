@@ -362,6 +362,55 @@ class StockMinuteTest(unittest.TestCase):
         finally:
             K._STOCK_TAIL_FILE = old
 
+    def test_us_minutes_regular_only_with_tail_and_prev(self):
+        import kis_client
+        K = kis_client
+        saved = (K._us_min_page, K.US_EXCD_FOUND.get("TST"), dict(K.US_MIN_CACHE))
+        K.US_EXCD_FOUND["TST"] = "NAS"
+        K.US_MIN_CACHE.clear()
+
+        def row(xd, xh, px):    # 겨울: 한국 = 현지 + 14시간
+            from datetime import datetime, timedelta
+            k = datetime.strptime(xd + xh, "%Y%m%d%H%M%S") + timedelta(hours=14)
+            return {"tymd": xd, "xymd": xd, "xhms": xh, "kymd": k.strftime("%Y%m%d"), "khms": k.strftime("%H%M%S"),
+                    "open": str(px), "high": str(px + 1), "low": str(px - 1), "last": str(px), "evol": "10"}
+
+        def mins(xd, a, b):
+            out, m = [], a
+            while m <= b:
+                out.append((xd, f"{m // 60:02d}{m % 60:02d}00"))
+                m += 5
+            return out
+        allrows = [row(d, h, 100 + i) for d, a, b in (("20261223", 4 * 60, 19 * 60 + 55), ("20261224", 4 * 60, 19 * 60 + 55), ("20261228", 4 * 60, 17 * 60)) for i, (d, h) in enumerate(mins(d, a, b))]
+        allrows.sort(key=lambda r: (r["xymd"], r["xhms"]), reverse=True)    # 최신이 먼저
+        pages = [allrows[i:i + 120] for i in range(0, len(allrows), 120)]
+        calls = []
+
+        def fake(excd, symb, key):
+            calls.append(key)
+            return 200, {"rt_cd": "0", "output2": pages[len(calls) - 1] if len(calls) <= len(pages) else []}
+        K._us_min_page = fake
+        try:
+            d = K.get_us_minutes("TST")
+            self.assertEqual(d["date"], "2026-12-28")
+            self.assertEqual(d["bars"][0]["t"], "23:30")        # 현지 09:30 = 한국 23:30(겨울)
+            self.assertEqual(d["bars"][0]["d"], "2026-12-28")
+            self.assertEqual(d["sess"], {"d": "2026-12-28", "t": "23:30", "len": 385})
+            self.assertTrue(all(b["t"] != "22:00" for b in d["bars"]))    # 프리·애프터 봉은 빠짐
+            self.assertEqual(len(d["prev_tail"]["bars"]), 36)
+            self.assertEqual(d["prev_tail"]["date"], "2026-12-24")
+            self.assertEqual(d["prev_tail"]["bars"][-1]["t"], "02:55")     # 12/24는 조기 폐장: 마지막 정규장 봉 현지 12:55 = 한국 다음 날 02:55
+            self.assertEqual(d["prev"], d["prev_tail"]["bars"][-1]["close"])
+            # 12/24는 조기 폐장(현지 13:00): 정규장은 12:55까지
+            e = K._us_regular({(r["xymd"], r["xhms"]): r for r in allrows})
+            self.assertEqual(e["20261224"][-1]["xhms"], "125500")
+            self.assertTrue(K._us_early_close("20261224") and not K._us_early_close("20261223") and K._us_early_close("20261127"))
+        finally:
+            K._us_min_page = saved[0]
+            if saved[1] is None:
+                K.US_EXCD_FOUND.pop("TST", None)
+            K.US_MIN_CACHE.clear(); K.US_MIN_CACHE.update(saved[2])
+
     def test_anchor_is_now_during_session(self):
         import kis_client as K
         from datetime import datetime

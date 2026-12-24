@@ -1028,11 +1028,57 @@ def get_stock_minutes(code):
     return {"date": f"{day:%Y-%m-%d}", "prev": base, "step": 5, "bars": bars}
 
 
+def get_us_minutes(symb):
+    """데모: 미국 종목 5분 가짜 분 데이터 (정규장 현지 09:30~16:00 = 한국 23:30~06:00 겨울 기준) + 전 거래일 마지막 3시간 꼬리"""
+    import re
+    if not re.fullmatch(r"[A-Z]{1,5}", symb or ""):
+        raise ValueError("미국 종목 코드가 아니에요.")
+    q = get_us_quote(symb)
+    price, base = q["price"], round(q["price"] - (q.get("change") or 0), 2)
+    day = today_date()
+    while day.weekday() >= 5:
+        day -= timedelta(days=1)
+    pday = day - timedelta(days=1)
+    while pday.weekday() >= 5:
+        pday -= timedelta(days=1)
+
+    def walk(d, n, start, end, seed):
+        rnd = random.Random(f"usmin-{symb}-{d:%Y%m%d}-{seed}")
+        w, p = [], start
+        for _ in range(n):
+            p *= 1 + rnd.gauss(0, 0.0012)
+            w.append(p)
+        k = (end - w[-1]) / n
+        w = [x + k * (i + 1) for i, x in enumerate(w)]
+        out, o = [], start
+        for i, c in enumerate(w):
+            hi, lo = max(o, c) * (1 + abs(rnd.gauss(0, 0.0006))), min(o, c) * (1 - abs(rnd.gauss(0, 0.0006)))
+            out.append((i, round(o, 2), round(hi, 2), round(lo, 2), round(c, 2), int(rnd.uniform(2e4, 2e5))))
+            o = c
+        return out
+
+    def kst_bar(d, i, row, base_min):
+        m = base_min + i * 5            # 한국시간 분(자정부터, 다음 날로 넘어갈 수 있음)
+        dd = d + timedelta(days=m // 1440)
+        mm = m % 1440
+        return {"t": f"{mm // 60:02d}:{mm % 60:02d}", "d": f"{dd:%Y-%m-%d}", "open": row[1], "high": row[2], "low": row[3], "close": row[4], "volume": row[5]}
+
+    open_min = 23 * 60 + 30
+    prev_close = base
+    pw = walk(pday, 78, base * 0.99, base, "p")
+    tail = [kst_bar(pday, i, r, open_min) for i, r in enumerate(pw)][-36:]
+    cw = walk(day, 78, base, price, "c")
+    bars = [kst_bar(day, i, r, open_min) for i, r in enumerate(cw)]
+    return {"date": f"{day:%Y-%m-%d}", "prev": prev_close, "step": 5, "bars": bars, "live": False,
+            "sess": {"d": f"{day:%Y-%m-%d}", "t": "23:30", "len": 385},
+            "prev_tail": {"date": f"{pday:%Y-%m-%d}", "bars": tail}}
+
+
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
                  "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
-                 "get_index_history", "get_index_minutes", "get_stock_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_us_info", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors", "get_feature_rank",
+                 "get_index_history", "get_index_minutes", "get_stock_minutes", "get_us_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_us_info", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors", "get_feature_rank",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])
     kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)

@@ -3026,6 +3026,109 @@ def _stock_prev_tail(code, data):
     return {"date": older[-1], "bars": store[older[-1]]} if older else None
 
 
+US_MIN_CACHE = {}        # 티커 -> {"at", "data"}
+US_MIN_TTL = 20
+US_MIN_PAGES = 6         # 5분봉 120건 x 6쪽 = 약 60시간(프리·애프터·주간거래 포함이라 하루 약 288건)
+
+
+def _us_early_close(ymd):
+    """미국장 조기 폐장(현지 13:00) 날: 추수감사절 다음 날, 12/24(월~목), 7/3(월~목)"""
+    d = datetime.strptime(ymd, "%Y%m%d")
+    if d.month == 11 and d.weekday() == 4 and 23 <= d.day <= 29:
+        return True
+    return d.weekday() <= 3 and ((d.month == 12 and d.day == 24) or (d.month == 7 and d.day == 3))
+
+
+def _us_min_page(excd, symb, key):
+    params = {"AUTH": "", "EXCD": excd, "SYMB": symb, "NMIN": "5", "PINC": "1", "NEXT": "1" if key else "", "NREC": "120", "FILL": "", "KEYB": key or ""}
+    return _kis_get("HHDFS76950200", "/uapi/overseas-price/v1/quotations/inquire-time-itemchartprice", params)
+
+
+def _us_regular(rows):
+    """5분봉 행 {(현지일, 현지시각): 행} -> {현지일: [정규장 행(시각순)]} (현지 09:30~15:55 봉, 조기 폐장일은 12:55까지)"""
+    reg = {}
+    for (xd, xh), r in sorted(rows.items()):
+        if "093000" <= xh <= ("125500" if _us_early_close(xd) else "155500"):
+            reg.setdefault(xd, []).append(r)
+    return reg
+
+
+def _us_bars(rs):
+    out = []
+    for r in rs:
+        px = _num(r.get("last"))
+        if not px or not r.get("kymd") or not r.get("khms"):
+            continue
+        k, h = r["kymd"], r["khms"]
+        out.append({"t": f"{h[:2]}:{h[2:4]}", "d": f"{k[:4]}-{k[4:6]}-{k[6:]}", "open": _num(r.get("open")) or px, "high": _num(r.get("high")) or px,
+                    "low": _num(r.get("low")) or px, "close": px, "volume": _num(r.get("evol")) or 0})
+    return out
+
+
+def get_us_minutes(symb):
+    """미국 종목 당일 분 데이터(정규장만) -> {"date": 현지 거래일, "prev", "step": 5, "sess": {"d","t","len"}, "live", "bars", "prev_tail"}
+    해외주식 분봉(HHDFS76950200)은 프리·애프터·주간거래까지 24시간치를 120건씩 주므로 쪽을 넘겨 가며 받고, 정규장(현지 09:30~16:00)만 남김.
+    시각은 한국시간(KIS가 kymd·khms로 줌)이라 서머타임이 자동 반영됨. 전 거래일 정규장 마지막 3시간(꼬리)과 전일 종가도 같은 응답에서 나옴"""
+    if not re.fullmatch(r"[A-Z]{1,5}", symb or ""):
+        raise ValueError("미국 종목 코드가 아니에요.")
+    now = time.time()
+    c = US_MIN_CACHE.get(symb)
+    if c and now - c["at"] < US_MIN_TTL:
+        return c["data"]
+    if symb not in US_EXCD_FOUND:
+        get_us_quote(symb, None)   # 거래소를 찾아 둠
+    order = [US_EXCD_FOUND[symb]] if symb in US_EXCD_FOUND else ["NAS", "NYS", "AMS"]
+    rows, reg = {}, {}
+    for excd in order:
+        key = ""
+        for page in range(US_MIN_PAGES):
+            status, body = _us_min_page(excd, symb, key)
+            if body.get("rt_cd") != "0":
+                if rows:
+                    break
+                raise RuntimeError(f"KIS 응답 오류 [{body.get('msg_cd')}] {body.get('msg1')}")
+            got = [r for r in (body.get("output2") or []) if r.get("xymd") and r.get("xhms")]
+            if not got:
+                break
+            for r in got:
+                rows[(r["xymd"], r["xhms"])] = r
+            oldest = min(rows)
+            reg = _us_regular(rows)
+            days = sorted(reg)
+            if len(days) >= 2 and oldest <= (days[-2], "130000"):   # 전 거래일 오후(꼬리)까지 받음
+                break
+            key = oldest[0] + oldest[1]
+            time.sleep(0.06)
+        if rows:
+            break
+    reg = _us_regular(rows)
+    days = sorted(reg)
+    if not days:
+        raise RuntimeError("미국 종목 분 데이터가 없어요.")
+    day = days[-1]
+    bars = _us_bars(reg[day])
+    if not bars:
+        raise RuntimeError("미국 종목 분 데이터가 없어요.")
+    early = _us_early_close(day)
+    first = reg[day][0]    # 한국시간 - 현지시간 차이(서머타임이면 13시간, 아니면 14시간)로 정규장 시작(현지 09:30)을 한국시간으로
+    off = datetime.strptime(first["kymd"] + first["khms"], "%Y%m%d%H%M%S") - datetime.strptime(first["xymd"] + first["xhms"], "%Y%m%d%H%M%S")
+    open_k = datetime.strptime(day + "093000", "%Y%m%d%H%M%S") + off
+    length = 205 if early else 385
+    now_k = datetime.now(KST).replace(tzinfo=None)
+    live = open_k <= now_k <= open_k + timedelta(minutes=length + 5)
+    data = {"date": f"{day[:4]}-{day[4:6]}-{day[6:]}", "prev": None, "step": 5, "bars": bars, "live": live,
+            "sess": {"d": open_k.strftime("%Y-%m-%d"), "t": open_k.strftime("%H:%M"), "len": length}}
+    if len(days) >= 2:
+        p = days[-2]
+        pb = _us_bars(reg[p])
+        if pb:
+            data["prev"] = pb[-1]["close"]
+            if len(pb) >= 6:
+                data["prev_tail"] = {"date": f"{p[:4]}-{p[4:6]}-{p[6:]}", "bars": pb[-36:]}
+    US_MIN_CACHE[symb] = {"at": now, "data": data}
+    return data
+
+
 def get_stock_minutes(code):
     """국내 종목 당일 분 데이터 -> {"date", "prev", "step", "bars"} (지수 get_index_minutes와 같은 모양)"""
     import re
