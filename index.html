@@ -603,6 +603,39 @@
   .ord-chip.fill { border-color: var(--dim); color: var(--text); }   /* 오늘 체결 건수 칩(미체결 칩 옆) */
   #dAfterTag:empty { display: none; }   /* 빈 태그가 flex 간격을 차지하지 않게 */
   .q-sub .tag-close { margin-left: 0; vertical-align: 0; font-size: 11px; padding: 2px 6px; }
+  /* ---------- PC 종목 상세: 가격 줄 가운데 빈 공간에 카드 3장(내 보유 · 핵심 지표 · 시장 대비). 폭이 모자라면 시장 대비 → 핵심 지표 순으로 숨김 ---------- */
+  .q-cards { display: none; }
+  @media (min-width: 900px) and (min-height: 500px) {
+    .detail-body:not(.coin-mode):not(.index-mode):not(.fx-mode) .q-cards, .detail-body.us-stock .q-cards { display: flex; }
+    .q-cards[hidden] { display: none !important; }
+    .q-cards { flex: 1 1 0; min-width: 0; align-self: stretch; justify-content: flex-end; align-items: stretch; gap: 10px; margin: 0 6px 0 18px; overflow: hidden; font-size: 12px; line-height: 1.3; }
+    .q-card { flex: 0 0 auto; display: flex; flex-direction: column; justify-content: center; gap: 4px; min-width: 0; padding: 7px 14px; border-radius: 12px; background: var(--panel); border: 1px solid var(--line); white-space: nowrap; }
+    .q-card[hidden] { display: none; }
+    .qc-t { color: var(--dim); font-size: 11.5px; font-weight: 500; display: flex; gap: 8px; align-items: baseline; justify-content: space-between; }
+    .qc-t b { color: var(--text); font-weight: 700; }
+    .qc-big { font-size: 18px; font-weight: 800; letter-spacing: -0.01em; display: flex; align-items: baseline; gap: 8px; }
+    .qc-big small { font-size: 12.5px; font-weight: 700; }
+    .qc-sub { color: var(--dim); font-size: 11.5px; display: flex; gap: 12px; }
+    .qc-sub b { font-weight: 700; color: var(--text); }
+    .qc-sub .up, .qc-big .up { color: var(--up); } .qc-sub .down, .qc-big .down { color: var(--down); }
+    /* 핵심 지표: 3칸 × 2줄, 라벨은 작게 값은 굵게 */
+    .qc-kv { display: grid; grid-template-columns: repeat(3, auto); gap: 4px 22px; align-content: center; height: 100%; }
+    .qc-kv > div { display: flex; flex-direction: column; gap: 1px; }
+    .qc-kv span { color: var(--dim); font-size: 11px; }
+    .qc-kv b { font-size: 13px; font-weight: 700; color: var(--text); }
+    /* 시장 대비: 가운데 0선을 기준으로 왼쪽(하락, 파랑) · 오른쪽(상승, 빨강) 가는 막대. 지수는 회색으로 눌러서 종목이 먼저 보이게 */
+    .qc-mk { display: grid; grid-template-columns: auto 132px auto; align-items: center; gap: 3px 9px; }
+    .qc-mk .nm { color: var(--dim); max-width: 104px; overflow: hidden; text-overflow: ellipsis; }
+    .qc-mk .nm.me { color: var(--text); font-weight: 600; }
+    .qc-mk .tr { position: relative; height: 7px; }
+    .qc-mk .tr::before { content: ""; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: var(--line); }
+    .qc-mk .tr i { position: absolute; top: 0; height: 7px; border-radius: 4px; min-width: 2px; }
+    .qc-mk .tr i.up { left: 50%; background: var(--up); border-radius: 0 4px 4px 0; } .qc-mk .tr i.down { right: 50%; background: var(--down); border-radius: 4px 0 0 4px; }
+    .qc-mk .tr i.idx { background: var(--faint, #5b6479); opacity: .85; }
+    .qc-mk .v { font-weight: 700; text-align: right; min-width: 52px; } .qc-mk .v.up { color: var(--up); } .qc-mk .v.down { color: var(--down); } .qc-mk .v.flat { color: var(--dim); }
+    .qc-gap { font-weight: 700; } .qc-gap.up { color: var(--up); } .qc-gap.down { color: var(--down); }
+  }
+  @media print { .q-cards { display: none !important; } }
   .q-tools { display: flex; gap: 6px; flex: none; align-self: flex-start; margin-top: 2px; }   /* 가격 줄 오른쪽 끝에, 가격 글자 높이에 맞춰 붙임 (아래 줄이 늘어나도 따라 내려가지 않게) */
   .q-tool { position: relative; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; color: var(--dim); background: var(--raised); border: 1px solid transparent; border-radius: 10px; cursor: pointer; }
   .q-tool:hover { color: var(--text); border-color: var(--line); }
@@ -1932,6 +1965,7 @@
           <span id="dPrice" class="d-price num">-</span>
           <div class="q-sub"><span id="dAfterTag"></span><span id="dChange" class="pill big flat num">-</span><span id="liveTag" class="live-tag" hidden>실시간</span><button id="ordChip" class="ord-chip" type="button" hidden></button><button id="fillChip" class="ord-chip fill" type="button" hidden></button></div>
         </div>
+        <div class="q-cards" id="qCards" hidden></div>
         <div class="q-tools">
           <button id="ordBtn" class="q-tool q-ord" type="button" hidden aria-label="주문" title="KB증권 신규 주문 (지정가 매수·매도)">주문</button>
           <button id="calcBtn" class="q-tool" type="button" aria-label="평단 계산" title="평단 계산: 추가 매수했을 때 평균 매입단가를 계산해요">
@@ -7122,6 +7156,74 @@ function krIndexLoop() {
   setTimeout(krIndexLoop, open ? 10000 : 60000);
 }
 krIndexLoop();
+
+// ---------- PC 종목 상세 헤더 카드: 내 보유 · 핵심 지표 · 시장 대비 (이미 받은 값만 읽음 -> 시세 호출 없음) ----------
+(() => {
+  const box = $("qCards"); if (!box) return;
+  let last = "";
+  const mode = () => !isWide() || !chartState || chartState.coin || chartState.fx ? null : chartState.us ? "us" : chartState.kind === "index" ? null : "kr";
+  const rateTxt = r => `${r > 0 ? "+" : ""}${Number(r).toFixed(2)}%`;
+  const build = () => {
+    const m = mode();
+    if (!m) return "";
+    const code = chartState.code, q = lastQuotes[code], item = watchlist.find(w => w.code === code);
+    if (!q || q.price == null || !item) return "";
+    const us = m === "us", money = us ? fmtUsd : v => `${fmtNum(Math.round(v))}원`;
+    const out = [];
+    // ① 내 보유: 관심종목에 적어 둔 수량·평단(KB 반영분 포함)으로 계산
+    const qty = Number(item.qty) || 0, avg = Number(item.avg) || 0;
+    if (qty > 0) {
+      const val = qty * q.price, today = qty * (q.change || 0);
+      let big = "", sub = "";
+      if (avg > 0) {
+        const pnl = (q.price - avg) * qty, rate = (q.price / avg - 1) * 100, c = dirOf(pnl);
+        big = `<div class="qc-big"><span class="${c}">${signed(Math.round(pnl * 100) / 100, v => us ? fmtUsd(v) : money(v))}</span><small class="${c}">${rateTxt(rate)}</small></div>`;
+      } else big = `<div class="qc-big"><span>${money(val)}</span></div>`;
+      sub = `<div class="qc-sub"><span>평가 <b>${us ? fmtUsd(val) : money(val)}</b></span><span>오늘 <b class="${dirOf(today)}">${signed(Math.round(today * 100) / 100, v => us ? fmtUsd(v) : money(v))}</b></span></div>`;
+      out.push(`<div class="q-card" data-k="hold" title="관심종목에 입력된 수량·평단 기준 (KB 반영분 포함)"><div class="qc-t"><span>내 보유 <b>${fmtNum(qty)}주</b></span><span>${avg > 0 ? "평단 " + (us ? fmtUsd(avg) : fmtNum(Math.round(avg))) : ""}</span></div>${big}${sub}</div>`);
+    }
+    // ② 핵심 지표
+    let kv = null;
+    if (us) {
+      const i = usInfo.code === code ? usInfo.data : null;
+      if (i) kv = [["시가총액", fmtUsBig(i.cap)], ["PER", i.per == null ? "-" : fmt2(i.per)], ["PBR", i.pbr == null ? "-" : fmt2(i.pbr)], ["거래대금", fmtUsBig(i.amount)], ["EPS", i.eps == null ? "-" : fmtUsd(i.eps)], ["BPS", i.bps == null ? "-" : fmtUsd(i.bps)]];
+    } else if (stockInfo) {
+      const i = stockInfo, u = (v, x, d = 2) => v == null ? "-" : `${Number(v).toLocaleString("ko-KR", { minimumFractionDigits: d, maximumFractionDigits: d })}${x}`;
+      kv = [["시가총액", fmtEok(i.market_cap_eok)], ["PER", u(i.per, "배")], ["PBR", u(i.pbr, "배")], ["외국인", u(i.foreign_ratio, "%")], ["거래대금", q.amount ? fmtWon(q.amount) : fmtWon(i.amount)], ["EPS", u(i.eps, "원", 0)]];
+    }
+    if (kv) out.push(`<div class="q-card" data-k="info" title="종목 정보 탭의 값 (1분마다 갱신)"><div class="qc-kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("")}</div></div>`);
+    // ③ 시장 대비: 코스피·코스닥(국내) / 나스닥(미국) 등락률과 나란히
+    const ik = us ? "comp" : /KOSDAQ|코스닥/i.test(item.market || "") ? "kosdaq" : "kospi", ix = idxData[ik];
+    if (ix && ix.rate != null && q.rate != null) {
+      const a = Number(q.rate), b = Number(ix.rate), mx = Math.max(0.6, Math.abs(a), Math.abs(b)), w = v => Math.max(1, Math.abs(v) / mx * 50).toFixed(1) + "%";
+      const gap = a - b, gc = Math.abs(gap) < 0.05 ? "" : gap > 0 ? "up" : "down", gt = Math.abs(gap) < 0.05 ? "지수와 비슷" : `${gap > 0 ? "+" : ""}${gap.toFixed(2)}%p ${gap > 0 ? "강세" : "약세"}`;
+      const nm = (item.name || "").length > 8 ? item.name.slice(0, 8) + "…" : item.name;
+      out.push(`<div class="q-card" data-k="mkt" title="오늘 등락률: ${esc(item.name)} ${rateTxt(a)} · ${esc(ix.name)} ${rateTxt(b)}"><div class="qc-t"><span>${esc(ix.name)} 대비</span><span class="qc-gap ${gc}">${gt}</span></div>`
+        + `<div class="qc-mk"><span class="nm me">${esc(nm)}</span><span class="tr"><i class="${dirOf(a)}" style="width:${w(a)}"></i></span><span class="v ${dirOf(a)}">${rateTxt(a)}</span>`
+        + `<span class="nm">${esc(ix.name)}</span><span class="tr"><i class="idx ${b >= 0 ? "up" : "down"}" style="width:${w(b)}"></i></span><span class="v ${dirOf(b)}">${rateTxt(b)}</span></div></div>`);
+    }
+    return out.join("");
+  };
+  const fit = () => {   // 폭이 모자라면 시장 대비 -> 핵심 지표 순으로 숨김 (내 보유가 마지막까지 남음)
+    const cards = [...box.children]; cards.forEach(c => { c.hidden = false; });
+    const need = () => { const v = [...box.children].filter(c => !c.hidden); return v.reduce((t, c) => t + c.offsetWidth, 0) + 10 * Math.max(0, v.length - 1); };   // 오른쪽 정렬이라 넘친 부분이 왼쪽으로 가서 scrollWidth로는 못 잼
+    for (const k of ["mkt", "info", "hold"]) {
+      if (need() <= box.clientWidth) break;
+      const c = box.querySelector(`[data-k="${k}"]`); if (c) c.hidden = true;
+    }
+  };
+  const render = () => {
+    const h = build();
+    if (h === last) return;
+    last = h; box.innerHTML = h; box.hidden = !h;
+    if (h) fit();
+  };
+  new ResizeObserver(() => { if (!box.hidden) fit(); }).observe(box);
+  new MutationObserver(render).observe($("dPrice"), { childList: true, characterData: true, subtree: true });
+  window.addEventListener("resize", () => { last = ""; setTimeout(render, 120); });
+  setInterval(render, 1500);   // 정보·지수·보유 수량이 늦게 오거나 바뀌어도 1.5초 안에 맞춤 (값이 같으면 다시 그리지 않음)
+  window.qcRender = () => { last = ""; render(); };
+})();
 
 // ---------- 하단 상태줄 가운데: 지수·선물·VIX·환율 흐르는 줄 (PC만) ----------
 // 이미 화면에 그려진 칸의 값을 읽음 -> 추가 시세 호출 없음. 폭보다 길면 복사본을 이어 붙여 끊김 없이 흐르고, 값이 바뀌어도 흐르던 위치는 유지
