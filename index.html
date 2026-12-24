@@ -266,13 +266,13 @@
   .stk-sum .ss-inv { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 2px 10px; margin-top: 8px; font-size: 11.5px; color: var(--dim); }
   .stk-sum .ss-inv b { font-size: 12.5px; font-weight: 700; margin-left: 3px; }
   .stk-sum .ss-row + .ss-52, .us-line .ss-row + .ss-52 { margin-top: 18px; }
-  .stk-sum .ss-day + .ss-52, .us-line .ss-day + .ss-52, .idx-info.idx-info .ss-day + .ss-52 { margin-top: 8px; }
-  :is(.stk-sum, .us-line, .idx-info) .od-top { grid-column: 1 / -1; grid-row: 1; display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 11px; font-weight: 700; color: var(--dim); } :is(.stk-sum, .us-line, .idx-info) .od-top span + span { font-weight: 500; color: var(--faint); font-variant-numeric: tabular-nums; }
+  .stk-sum .ss-day + .ss-52, .us-line .ss-day + .ss-52, .coin-line .ss-day + .ss-52, .idx-info.idx-info .ss-day + .ss-52 { margin-top: 8px; }
+  :is(.stk-sum, .us-line, .coin-line, .idx-info) .od-top { grid-column: 1 / -1; grid-row: 1; display: flex; justify-content: space-between; margin-bottom: 8px; font-size: 11px; font-weight: 700; color: var(--dim); } :is(.stk-sum, .us-line, .coin-line, .idx-info) .od-top span + span { font-weight: 500; color: var(--faint); font-variant-numeric: tabular-nums; }
   .ss-day .od { grid-column: 2; grid-row: 3; position: relative; height: 14px; } .ss-day .od span { position: absolute; top: 3px; white-space: nowrap; font-size: 10.5px; color: var(--dim); }
   .ss-day .w52-track { background: linear-gradient(90deg, rgba(61,139,255,.35), rgba(255,255,255,.12) 50%, rgba(240,68,82,.35)); border-radius: 3px; }
   .ss-day .w52-track .otick { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: var(--dim); text-decoration: none; border-radius: 1px; }
   .coin-line #cnW52 { margin-top: 2px; }
-  .coin-line .ss-52 b { margin-left: 0; }   /* 최저 가격이 아래 '52주 최저' 글자와 왼쪽 끝이 맞게 */
+  .coin-line .ss-52 b { margin-left: 0; } .coin-line .ss-52 .od-top span { padding: 0; } .coin-line .ss-52 :is(.now, .od, .px) span { padding: 0; }   /* 최저 가격이 아래 '52주 최저' 글자와 왼쪽 끝이 맞게 */
   @media (max-width: 899px) and (min-height: 740px) {   /* 폰: 코인 카드 줄 간격을 넓힘(차트 높이는 fitChartHeight가 카드에 맞춰 줄임). 작은 폰은 예전 간격 */
     .coin-line { padding: 13px 14px; }
     .coin-line > span + span { margin-top: 5px; }
@@ -7014,7 +7014,9 @@ function renderCoinQuote(q) {
   loadKimp(chartState && chartState.code);
   const hi = Number(q.high52) || 0, lo = Number(q.low52) || 0, w = $("cnW52"), dd = v => (v ? String(v).replace(/-/g, "").slice(2).replace(/^(\d\d)(\d\d)(\d\d)$/, "$1.$2.$3") : "");
   if (hi && lo && hi > lo) {
-    w.innerHTML = w52Html(q.price, lo, hi, v => fmtCoin(v, v), dd(q.low52_date), dd(q.high52_date), dirOf(q.change || 0), true);   // 코인은 가격이 길어 점 위 현재가 생략
+    // 주식과 같은 `금일 변동` + `52주 변동폭` 막대. 업비트 시·고·저는 오전 9시(UTC 0시)부터의 당일 값. 세로가 낮은 화면은 차트가 우선이라 예전처럼 52주 막대만
+    const roomy = matchMedia(isWide() ? "(min-height: 760px)" : "(min-height: 740px)").matches, dir = dirOf(q.change || 0), fm = v => fmtCoin(v, v), day = roomy ? dayHtml(q, dir, false, fm) : "";
+    w.innerHTML = day + w52Html(q.price, lo, hi, fm, dd(q.low52_date), dd(q.high52_date), dir, !day || !isWide(), day ? "52주 변동폭" : "");   // 폰은 막대가 짧아 52주 쪽 현재가가 % 글자와 닿으므로 금일 막대에만 표시
   } else w.innerHTML = "";
   const d = dirOf(q.change);
   ch.className = `pill big ${d} num`;
@@ -7199,7 +7201,7 @@ krIndexLoop();
     const mx = Math.max(0.6, Math.abs(a), Math.abs(b)), w = v => Math.max(1, Math.abs(v) / mx * 50).toFixed(1) + "%";
     const gap = a - b, gc = Math.abs(gap) < 0.05 ? "" : gap > 0 ? "up" : "down", gt = Math.abs(gap) < 0.05 ? `${ixName}와 비슷` : `${gap > 0 ? "+" : ""}${gap.toFixed(2)}%p ${gap > 0 ? "강세" : "약세"}`;
     const nm = (name || "").length > 8 ? name.slice(0, 8) + "…" : name;
-    return `<div class="q-card" data-k="mkt" title="24시간 등락률: ${esc(name)} ${rateTxt(a)} · ${esc(ixName)} ${rateTxt(b)}"><div class="qc-t"><span>${esc(ixName)} 대비</span><span class="qc-gap ${gc}">${gt}</span></div>`
+    return `<div class="q-card" data-k="mkt" title="오늘 등락률: ${esc(name)} ${rateTxt(a)} · ${esc(ixName)} ${rateTxt(b)}"><div class="qc-t"><span>${esc(ixName)} 대비</span><span class="qc-gap ${gc}">${gt}</span></div>`
       + `<div class="qc-mk"><span class="nm me">${esc(nm)}</span><span class="tr"><i class="${dirOf(a)}" style="width:${w(a)}"></i></span><span class="v ${dirOf(a)}">${rateTxt(a)}</span>`
       + `<span class="nm">${esc(ixName)}</span><span class="tr"><i class="idx ${b >= 0 ? "up" : "down"}" style="width:${w(b)}"></i></span><span class="v ${dirOf(b)}">${rateTxt(b)}</span></div></div>`;
   };
@@ -7214,8 +7216,8 @@ krIndexLoop();
       out.push(`<div class="q-card" data-k="hold" title="관심종목에 입력된 수량·평단 기준 (업비트 반영분 포함)"><div class="qc-t"><span>내 보유 <b>${fmtCoinHold(qty)} ${esc(sym)}</b></span><span>${avg > 0 ? "평단 " + fmtCoin(avg, avg) + "원" : ""}</span></div>${big}`
         + `<div class="qc-sub"><span>평가 <b>${won(val)}</b></span><span>오늘 <b class="${dirOf(today)}">${signed(Math.round(today), won)}</b></span></div></div>`);
     }
-    const kv = [["24h 고가", px(q.high)], ["24h 저가", px(q.low)], ["24h 거래대금", q.amount ? fmtWon(q.amount) : "-"], ["52주 최고", px(q.high52)], ["52주 최저", px(q.low52)], ["김치프리미엄", kimp.code === code && kimp.v != null ? fmtRate(kimp.v) : "-"]];
-    out.push(`<div class="q-card" data-k="info" title="업비트 24시간·52주 값, 김치프리미엄은 해외 가격 기준 참고용"><div class="qc-kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("")}</div></div>`);
+    const kv = [["금일 고가", px(q.high)], ["금일 저가", px(q.low)], ["24h 거래대금", q.amount ? fmtWon(q.amount) : "-"], ["52주 최고", px(q.high52)], ["52주 최저", px(q.low52)], ["김치프리미엄", kimp.code === code && kimp.v != null ? fmtRate(kimp.v) : "-"]];
+    out.push(`<div class="q-card" data-k="info" title="금일 고가·저가는 오전 9시부터의 값, 거래대금은 최근 24시간. 김치프리미엄은 해외 가격 기준 참고용"><div class="qc-kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("")}</div></div>`);
     const nm = (item && item.name) || $("dName").textContent;
     if (code === "CR.KRW-BTC") {
       const ix = idxData.comp;
