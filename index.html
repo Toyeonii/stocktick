@@ -272,6 +272,13 @@
   .ss-day .w52-track { background: linear-gradient(90deg, rgba(61,139,255,.35), rgba(255,255,255,.12) 50%, rgba(240,68,82,.35)); border-radius: 3px; }
   .ss-day .w52-track .otick { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: var(--dim); text-decoration: none; border-radius: 1px; }
   .coin-line #cnW52 { margin-top: 2px; }
+  .coin-line .ss-52 b { margin-left: 0; }   /* 최저 가격이 아래 '52주 최저' 글자와 왼쪽 끝이 맞게 */
+  @media (max-width: 899px) and (min-height: 740px) {   /* 폰: 코인 카드 줄 간격을 넓힘(차트 높이는 fitChartHeight가 카드에 맞춰 줄임). 작은 폰은 예전 간격 */
+    .coin-line { padding: 13px 14px; }
+    .coin-line > span + span { margin-top: 5px; }
+    .coin-line #cnW52 { margin-top: 11px; }
+    .coin-line .ss-52 :is(.lo, .hi) { gap: 4px; }
+  }
   @media (max-width: 899px), (max-height: 499px) {   /* 폰: 순매수는 한 줄에 안 들어가서 3칸(이름 위·값 아래)으로 */
     .stk-sum .ss-inv { display: grid; grid-template-columns: auto repeat(3, 1fr); gap: 2px 8px; text-align: center; margin-top: 10px; align-items: baseline; }
     .stk-sum .ss-inv small { grid-column: 1; grid-row: 1; text-align: left; white-space: nowrap; }
@@ -1574,6 +1581,10 @@
     .detail-body.coin-mode:not(.us-stock) .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 150px; }
     .detail-body.coin-mode:not(.us-stock) .chart-col .coin-line { flex: none; margin: 8px 0 0; padding: 8px 12px 6px; display: grid; grid-template-columns: auto 1fr; column-gap: 18px; align-items: baseline; }
     .detail-body.coin-mode:not(.us-stock) .coin-line #cnW52 { grid-column: 1 / -1; }
+    @media (min-height: 760px) {   /* 세로가 넉넉하면 카드 여백을 넓힘(그만큼 차트가 줄어듦). 낮은 창은 차트가 우선이라 촘촘하게 유지 */
+      .detail-body.coin-mode:not(.us-stock) .chart-col .coin-line { padding: 14px 16px; row-gap: 12px; }
+      .detail-body.coin-mode:not(.us-stock) .coin-line .ss-52 :is(.lo, .hi) { gap: 5px; }
+    }
     /* PC 미국 종목 상세도 같은 방식: 차트가 남는 높이를 쓰고, 아래 시세 요약(시·고·저·거래량, 52주 막대, 시총·PER 등)은 항상 보이게 */
     .detail-body.coin-mode.us-stock .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 150px; }
     .detail-body.coin-mode.us-stock .chart-col .us-line { flex: none; margin: 8px 0 0; padding: 8px 12px 6px; }
