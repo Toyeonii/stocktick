@@ -1043,6 +1043,19 @@ def stock_min():
         return jsonify({"error": f"종목 분 데이터 조회 실패: {e}"}), 502
 
 
+@app.route("/api/us-index-min")
+def us_index_min():
+    """미국 지수 당일 분 차트('1일', 정규장만, 한국시간 축): ?key=dji|spx|comp|sox"""
+    key = request.args.get("key", "")
+    try:
+        return jsonify(kis_client.get_us_index_minutes(key))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        print(f"[KIS REST] 미국 지수 분 차트 조회 실패 ({key}): {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"미국 지수 분 데이터 조회 실패: {e}"}), 502
+
+
 @app.route("/api/us-min")
 def us_min():
     """미국 종목 당일 분 차트('1일', 정규장만, 한국시간 축): ?code=US.NVDA"""

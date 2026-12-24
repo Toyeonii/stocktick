@@ -6105,7 +6105,7 @@ async function loadDay1(quiet) {
   const reqId = ++historyReq, { code } = chartState;
   if (!quiet) showChartMsg("시세를 불러오는 중…");
   try {
-    const res = await fetch(chartState.us ? `/api/us-min?code=${encodeURIComponent(code)}` : chartState.kind === "index" ? `/api/index-min?key=${code}` : `/api/stock-min?code=${code}`), data = await res.json();
+    const res = await fetch(chartState.us ? `/api/us-min?code=${encodeURIComponent(code)}` : chartState.usIdx ? `/api/us-index-min?key=${code}` : chartState.kind === "index" ? `/api/index-min?key=${code}` : `/api/stock-min?code=${code}`), data = await res.json();
     if (reqId !== historyReq || !chartState || chartState.period !== "d1") return;
     if (!res.ok) { if (!quiet) showChartMsg(data.error || "시세를 불러오지 못했어요.", true); return; }
     chartState.d1Data = data;
@@ -6116,7 +6116,7 @@ async function loadDay1(quiet) {
     d1Timer = setInterval(() => {   // 장중이면 30초마다 새로 받아 그래프를 이어 그림 (다른 화면으로 가면 스스로 멈춤)
       if (!chartState || chartState.period !== "d1" || chartState.code !== code) { clearInterval(d1Timer); return; }
       tick++;
-      if (chartState.us ? ((chartState.d1Data && chartState.d1Data.live) || tick % 10 === 0) : krOpenNow()) loadDay1(true);   // 미국은 장중이면 30초, 아니면 5분마다(개장 시각을 화면이 모르므로)
+      if (chartState.us || chartState.usIdx ? ((chartState.d1Data && chartState.d1Data.live) || tick % 10 === 0) : krOpenNow()) loadDay1(true);   // 미국은 장중이면 30초, 아니면 5분마다(개장 시각을 화면이 모르므로)
     }, 30000);
   } catch (e) {
     if (reqId !== historyReq) return;
@@ -6852,8 +6852,8 @@ function openIndexChart(key) {
     document.body.style.overflow = "hidden";
   }
   ensureChart();
-  normPeriod(false, i.kind === "kr");
-  chartState = { code: key, kind: "index", period: currentPeriod, bars: [], includesToday: false };
+  normPeriod(false, i.kind === "kr", i.kind === "us");   // 미국 지수도 '1일'(분 차트)로 시작
+  chartState = { code: key, kind: "index", usIdx: i.kind === "us", period: currentPeriod, bars: [], includesToday: false };
   $("idxTabs").hidden = false;   // 차트 | 일별 지수 탭 (PC 2열에서는 CSS로 숨기고 표를 오른쪽에 바로 보임)
   syncIdxWide();
   if (i.kind === "us") loadUsIdxInfo(key);   // 미국 지수: 차트 아래 지수 정보(시·고·저, 기간별 변동률, 52주)

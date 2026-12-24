@@ -3129,6 +3129,70 @@ def get_us_minutes(symb):
     return data
 
 
+def _us_dst(d):
+    """미국 서머타임 여부(날짜 기준): 3월 둘째 일요일 ~ 11월 첫째 일요일"""
+    def nth_sun(y, mo, n):
+        first = datetime(y, mo, 1)
+        return first + timedelta(days=(6 - first.weekday()) % 7 + 7 * (n - 1))
+    return nth_sun(d.year, 3, 2) <= d < nth_sun(d.year, 11, 1)
+
+
+def _us_index_min_kis(key):
+    """야후가 안 될 때의 대체: KIS 해외지수 분봉(최근 약 100분의 1분봉)을 5분봉으로 묶음 -> 하루 전체가 아니라 끝부분만 나옴"""
+    us = {k: c for k, n, c in US_INDICES}
+    if key not in us:
+        raise ValueError("지원하지 않는 미국 지수예요.")
+    status, body = _fetch_us_index_min_raw(us[key])
+    if body.get("rt_cd") != "0":
+        raise RuntimeError(f"KIS 응답 오류 [{body.get('msg_cd')}] {body.get('msg1')}")
+    rows = [r for r in (body.get("output2") or []) if r.get("stck_bsop_date") and r.get("stck_cntg_hour") and _num(r.get("optn_prpr"))]
+    if not rows:
+        raise RuntimeError("미국 지수 분 데이터가 없어요.")
+    day = max(r["stck_bsop_date"] for r in rows)
+    last_ok = 12 * 60 + 55 if _us_early_close(day) else 15 * 60 + 55
+    d0 = datetime.strptime(day, "%Y%m%d")
+    off = timedelta(hours=13 if _us_dst(d0) else 14)
+    by = {}
+    for r in sorted((r for r in rows if r["stck_bsop_date"] == day), key=lambda r: r["stck_cntg_hour"]):
+        m = int(r["stck_cntg_hour"][:2]) * 60 + int(r["stck_cntg_hour"][2:4])
+        k = m // 5 * 5
+        if not (9 * 60 + 30 <= k <= last_ok):
+            continue
+        px = _num(r["optn_prpr"])
+        b = by.get(k)
+        hi, lo = _num(r.get("optn_hgpr")) or px, _num(r.get("optn_lwpr")) or px
+        if not b:
+            by[k] = {"open": _num(r.get("optn_oprc")) or px, "high": max(hi, px), "low": min(lo, px), "close": px, "volume": _num(r.get("cntg_vol")) or 0}
+        else:
+            b["high"], b["low"], b["close"] = max(b["high"], hi, px), min(b["low"], lo), px
+            b["volume"] += _num(r.get("cntg_vol")) or 0
+    if not by:
+        raise RuntimeError("미국 지수 분 데이터가 없어요.")
+    bars = []
+    for k in sorted(by):
+        kst = d0 + timedelta(minutes=k) + off
+        bars.append({"t": kst.strftime("%H:%M"), "d": kst.strftime("%Y-%m-%d"), **by[k]})
+    open_k = d0 + timedelta(hours=9, minutes=30) + off
+    length = 205 if _us_early_close(day) else 385
+    now_k = datetime.now(KST).replace(tzinfo=None)
+    o1 = body.get("output1") or {}
+    return {"date": d0.strftime("%Y-%m-%d"), "prev": _num(o1.get("ovrs_nmix_prdy_clpr")), "step": 5, "bars": bars, "source": "kis",
+            "live": open_k <= now_k <= open_k + timedelta(minutes=length + 5),
+            "sess": {"d": open_k.strftime("%Y-%m-%d"), "t": open_k.strftime("%H:%M"), "len": length}}
+
+
+def get_us_index_minutes(key):
+    """미국 지수 당일 분 데이터(정규장, 한국시간 축) -> get_us_minutes와 같은 모양. 야후 5분봉(하루 전체+전 거래일 꼬리), 안 되면 KIS 최근 100분"""
+    import us_index_client
+    try:
+        return us_index_client.get_minutes(key)
+    except ValueError:
+        raise
+    except Exception as e:
+        print(f"[미국 지수 1일] 야후 실패, KIS 최근 100분으로 대체: {e}", flush=True)
+        return _us_index_min_kis(key)
+
+
 def get_stock_minutes(code):
     """국내 종목 당일 분 데이터 -> {"date", "prev", "step", "bars"} (지수 get_index_minutes와 같은 모양)"""
     import re

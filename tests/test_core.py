@@ -411,6 +411,43 @@ class StockMinuteTest(unittest.TestCase):
                 K.US_EXCD_FOUND.pop("TST", None)
             K.US_MIN_CACHE.clear(); K.US_MIN_CACHE.update(saved[2])
 
+    def test_us_index_yahoo_parse_and_kis_fallback(self):
+        import kis_client, us_index_client
+        from datetime import datetime, timedelta, timezone
+
+        def utc(day, h, mi):
+            return int(datetime(int(day[:4]), int(day[5:7]), int(day[8:]), h, mi, tzinfo=timezone.utc).timestamp())
+        ts, close = [], []
+        for day, last in (("2026-12-23", None), ("2026-12-24", 13 * 60)):     # 현지 09:30(=UTC 14:30)부터 5분
+            m = 9 * 60 + 30
+            while m <= (last or 15 * 60 + 55):
+                ts.append(utc(day, (m + 300) // 60, (m + 300) % 60)); close.append(100.0 + len(ts) / 10)
+                m += 5
+        j = {"chart": {"result": [{"meta": {"gmtoffset": -18000, "previousClose": 99.5},
+                                   "timestamp": ts, "indicators": {"quote": [{"open": close, "high": close, "low": close, "close": close, "volume": [5] * len(ts)}]}}]}}
+        d = us_index_client.parse_chart(j, now=utc("2026-12-24", 20, 0))
+        self.assertEqual(d["date"], "2026-12-24")
+        self.assertEqual(d["bars"][0]["t"], "23:30")                   # 현지 09:30 = 한국 23:30
+        self.assertEqual(d["sess"], {"d": "2026-12-24", "t": "23:30", "len": 210})    # 조기 폐장(마지막 봉 13:00)
+        self.assertEqual(len(d["bars"]), 43)
+        self.assertEqual(d["prev"], 99.5)
+        self.assertEqual(d["prev_tail"]["date"], "2026-12-23")
+        self.assertEqual(len(d["prev_tail"]["bars"]), 36)
+        self.assertEqual(d["prev_tail"]["bars"][-1]["t"], "05:55")    # 현지 15:55 = 한국 다음 날 05:55
+        self.assertFalse(d["live"])
+        self.assertTrue(kis_client._us_dst(datetime(2026, 7, 1)) and not kis_client._us_dst(datetime(2026, 12, 24)))
+        saved = kis_client._fetch_us_index_min_raw
+        rows = [{"stck_bsop_date": "20261223", "stck_cntg_hour": f"{m // 60:02d}{m % 60:02d}00", "optn_prpr": str(100 + m % 7), "optn_oprc": "100", "optn_hgpr": "108", "optn_lwpr": "95", "cntg_vol": "0"}
+                for m in range(15 * 60 + 59, 15 * 60 + 59 - 70, -1)]
+        kis_client._fetch_us_index_min_raw = lambda sym: (200, {"rt_cd": "0", "output1": {"ovrs_nmix_prdy_clpr": "99"}, "output2": rows})
+        try:
+            f = kis_client._us_index_min_kis("spx")
+            self.assertEqual(f["prev"], 99.0)
+            self.assertEqual(f["bars"][-1]["t"], "05:55")
+            self.assertTrue(all(b["t"] >= "04:50" or b["t"] < "06:00" for b in f["bars"]))
+        finally:
+            kis_client._fetch_us_index_min_raw = saved
+
     def test_anchor_is_now_during_session(self):
         import kis_client as K
         from datetime import datetime

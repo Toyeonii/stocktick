@@ -1074,11 +1074,25 @@ def get_us_minutes(symb):
             "prev_tail": {"date": f"{pday:%Y-%m-%d}", "bars": tail}}
 
 
+def get_us_index_minutes(key):
+    """데모: 미국 지수 5분 가짜 분 데이터 (get_us_minutes와 같은 모양)"""
+    if key not in ("dji", "spx", "comp", "sox"):
+        raise ValueError("지원하지 않는 미국 지수예요.")
+    r = get_us_minutes("IDX" + key.upper()[:2])
+    base = {"dji": 50000.0, "spx": 7200.0, "comp": 24000.0, "sox": 8800.0}[key]
+    f = base / (r["prev"] or base)
+    for b in r["bars"] + r["prev_tail"]["bars"]:
+        for k in ("open", "high", "low", "close"):
+            b[k] = round(b[k] * f, 2)
+    r["prev"] = round(r["prev"] * f, 2)
+    return r
+
+
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
                  "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
-                 "get_index_history", "get_index_minutes", "get_stock_minutes", "get_us_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_us_info", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors", "get_feature_rank",
+                 "get_index_history", "get_index_minutes", "get_stock_minutes", "get_us_minutes", "get_us_index_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_us_info", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors", "get_feature_rank",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])
     kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)
