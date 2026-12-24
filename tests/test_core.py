@@ -340,6 +340,28 @@ class StockMinuteTest(unittest.TestCase):
             K._fetch_stock_min_raw, K.time.sleep, K._stock_min_anchor = old, oldsleep, oldanc
             K.STOCK_MIN_CACHE.clear()
 
+    def test_stock_prev_tail_saved_and_used_next_day(self):
+        import kis_client
+        K = kis_client
+        old = K._STOCK_TAIL_FILE
+        K._STOCK_TAIL_FILE = os.path.join(tempfile.mkdtemp(), "stock_tail.json")
+        try:
+            def day(d, last="15:30"):
+                ts = ["12:30", "13:00", "13:30", "14:00", "14:30", "15:00", "15:30"]
+                if last != "15:30":
+                    ts = [x for x in ts if x < last]
+                return {"date": d, "bars": [{"t": "09:00", "d": d, "open": 1, "high": 1, "low": 1, "close": 1, "volume": 1}] +
+                        [{"t": x, "d": d, "open": 1, "high": 2, "low": 1, "close": 2, "volume": 1} for x in ts]}
+            self.assertIsNone(K._stock_prev_tail("005930", day("2026-12-23")))      # 처음엔 전일 꼬리 없음 (오늘 것을 저장)
+            self.assertEqual(K._stock_prev_tail("005930", day("2026-12-24", "14:00"))["date"], "2026-12-23")   # 장중 데이터는 저장 안 함, 전일 꼬리는 줌
+            self.assertNotIn("2026-12-24", json.load(open(K._STOCK_TAIL_FILE, encoding="utf-8"))["005930"])
+            t = K._stock_prev_tail("005930", day("2026-12-28"))
+            self.assertEqual(t["date"], "2026-12-23")
+            self.assertEqual(t["bars"][0]["t"], "12:30")
+            self.assertIsNone(K._stock_prev_tail("000660", day("2026-12-28")))
+        finally:
+            K._STOCK_TAIL_FILE = old
+
     def test_anchor_is_now_during_session(self):
         import kis_client as K
         from datetime import datetime

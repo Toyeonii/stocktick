@@ -3001,6 +3001,31 @@ def _stock_min_anchor(now=None):
     return (hm + "00") if "0900" <= hm < "1530" else "153000"
 
 
+_STOCK_TAIL_FILE = app_path("stock_tail.json")
+_STOCK_TAIL_KEEP_DAYS, _STOCK_TAIL_MAX_CODES = 3, 400
+
+
+def _stock_prev_tail(code, data):
+    """종목 차트 왼쪽에 어둡게 붙일 '전 거래일 12:30~15:30' 봉 {"date", "bars"} (지수의 _index_prev_tail과 같은 방식).
+    마감된 날(15:30 봉이 있는 날)의 12:30 이후 봉을 파일에 저장해 두고 다음 거래일에 씀 -> 마감 후·휴장일에 한 번이라도 그 종목 1일 차트를 열어야 다음 거래일에 보임"""
+    bars, day = data["bars"], data["date"]
+    allv = _load_json(_STOCK_TAIL_FILE, {})
+    store = allv.get(code) or {}
+    if bars and bars[-1]["t"] == "15:30":
+        tail = [b for b in bars if b["t"] >= "12:30"]
+        if len(tail) >= 6 and store.get(day) != tail:
+            store[day] = tail
+            for d in sorted(store)[:-_STOCK_TAIL_KEEP_DAYS]:
+                del store[d]
+            allv[code] = store
+            if len(allv) > _STOCK_TAIL_MAX_CODES:      # 오래 안 본 종목부터 정리 (가장 최근 저장일 기준)
+                for k in sorted(allv, key=lambda k: max(allv[k]) if allv[k] else "")[:len(allv) - _STOCK_TAIL_MAX_CODES]:
+                    del allv[k]
+            _save_json(_STOCK_TAIL_FILE, allv)
+    older = [d for d in sorted(store) if d < day]
+    return {"date": older[-1], "bars": store[older[-1]]} if older else None
+
+
 def get_stock_minutes(code):
     """국내 종목 당일 분 데이터 -> {"date", "prev", "step", "bars"} (지수 get_index_minutes와 같은 모양)"""
     import re
@@ -3052,5 +3077,8 @@ def get_stock_minutes(code):
         raise RuntimeError("종목 분 데이터가 없어요.")
     day = c["day"]
     data = {"date": f"{day[:4]}-{day[4:6]}-{day[6:]}", "prev": c["prev"], "step": 5, "bars": bars}
+    tail = _stock_prev_tail(code, data)
+    if tail:
+        data["prev_tail"] = tail
     c["data"], c["fetched_at"] = data, now
     return data
