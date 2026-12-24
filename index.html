@@ -6138,7 +6138,8 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   const tailStart = at(12, 30), S0 = us ? ep(data.sess.d, data.sess.t) : tat(9, 0), S1 = S0 + (us ? data.sess.len : 390) * 60;   // 가로축: 정규장 시작~끝
   // 장중에도 네이버처럼 전 거래일 12:30~15:30을 왼쪽에 회색 선으로 붙임(서버가 마감된 날의 봉을 저장해 둔 경우만)
   const pt = !pre && data.prev_tail && data.prev_tail.bars && data.prev_tail.bars.length ? data.prev_tail : null;
-  const tailBars = pt ? pt.bars.map(b => ({ time: ep(b.d || pt.date, b.t), value: b.close, open: b.open, high: b.high, low: b.low, close: b.close })) : [];
+  let tailBars = pt ? pt.bars.map(b => ({ time: ep(b.d || pt.date, b.t), value: b.close, open: b.open, high: b.high, low: b.low, close: b.close })) : [];
+  if (us && tailBars.length) tailBars = tailBars.slice(-Math.max(6, Math.floor(((data.sess.len / step) + 1) * 0.4)));   // 미국: 조기 폐장일처럼 정규장이 짧은 날 꼬리가 화면의 절반을 차지하지 않게 정규장 칸 수의 40%까지만
   const dimUp = "rgba(240,68,82,.45)", dimDown = "rgba(61,139,255,.45)";   // 전 거래일 캔들은 흐리게
   const tailCandles = tailBars.map(b => { const up = b.close >= b.open, c = up ? dimUp : dimDown; return { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, color: c, wickColor: c, borderColor: c }; });
   if (pre) { const tail = bars.filter(b => b.time >= tailStart); if (tail.length) bars = tail; }
