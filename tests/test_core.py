@@ -348,6 +348,14 @@ class StockMinuteTest(unittest.TestCase):
         self.assertEqual(K._stock_min_anchor(mk(15, 29)), "152900")
         self.assertEqual(K._stock_min_anchor(mk(15, 45)), "153000")
         self.assertEqual(K._stock_min_anchor(mk(8, 10)), "153000")
+        self.assertEqual(K._stock_min_anchor(datetime(2026, 12, 26, 11, 0, tzinfo=K.KST)), "153000")   # 토요일은 장중 시각이어도 15:30 기준
+        old = K._load_json
+        K._load_json = lambda p, d=None: {"days": ["20261225"]}
+        try:
+            self.assertEqual(K._stock_min_anchor(datetime(2026, 12, 25, 11, 0, tzinfo=K.KST)), "153000")   # 평일 휴장(크리스마스)도 마찬가지
+            self.assertEqual(K._stock_min_anchor(mk(9, 58)), "095800")
+        finally:
+            K._load_json = old
 
     def test_rejects_bad_code(self):
         import kis_client as K

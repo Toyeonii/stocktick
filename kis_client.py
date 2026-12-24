@@ -2989,7 +2989,15 @@ def _stock_min_bars(rows, day, step=5):
 
 def _stock_min_anchor(now=None):
     """분봉 조회 시작 시각: 장중이면 현재 시각(미래인 15:30을 주면 KIS가 전 거래일 데이터를 줄 수 있음), 마감 후·개장 전이면 15:30"""
-    hm = (now or datetime.now(KST)).strftime("%H%M")
+    n = now or datetime.now(KST)
+    hm = n.strftime("%H%M")
+    if n.weekday() >= 5:                       # 주말·휴장일엔 마지막 거래일 데이터를 받아야 하니 15:30 기준(현재 시각으로 자르면 그날 차트가 중간에서 끊김)
+        return "153000"
+    try:
+        if n.strftime("%Y%m%d") in set((_load_json(_HOLIDAY_FILE, {}) or {}).get("days") or []):   # 하루 한 번 받아 둔 휴장일 파일만 읽음(여기서 KIS를 부르지 않음)
+            return "153000"
+    except Exception:
+        pass
     return (hm + "00") if "0900" <= hm < "1530" else "153000"
 
 
