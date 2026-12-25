@@ -2497,7 +2497,16 @@ $("gList").addEventListener("wheel", e => {
   e.preventDefault();
 }, { passive: false });
 // 그룹을 바꾸거나 서버에서 불러왔을 때 목록·시세·상세를 현재 그룹 기준으로 다시 맞춤
-function applyActiveGroup() {
+// pickFirst: 사용자가 그룹을 바꾼 경우 → PC는 보던 것이 무엇이든(국내·미국·코인·지수·환율) 새 그룹 목록의 맨 위 종목을 엶
+let groupFirst = null;   // 방금 자동으로 연 첫 종목 (시세가 온 뒤 정렬이 바뀌어 맨 위가 달라지면 한 번 따라감)
+function openGroupFirst() {
+  const f = displayList()[0];
+  if (!f) { groupFirst = null; showDetailEmpty(); return; }
+  openChart(f.code);
+  groupFirst = resortSoon ? f.code : null;
+  $("list").parentElement.scrollTop = 0;   // 첫 종목이 보이게 목록도 맨 위로
+}
+function applyActiveGroup(pickFirst) {
   watchlist = gstate.groups[gstate.active].items;
   localStorage.setItem(GROUPS_KEY, JSON.stringify(gstate));
   localStorage.setItem(STORAGE_KEY, JSON.stringify(watchlist));
@@ -2507,17 +2516,19 @@ function applyActiveGroup() {
   fetchQuotes();
   loadSparks(sparkCodes());
   syncSearchHint();
+  groupFirst = null;
   if (isWide()) {
-    if (chartState && chartState.kind === "index") updateDetailNav();   // 지수·코인·미국 종목 차트를 보고 있으면 그대로 (이전·다음 버튼만 새 그룹에 맞춤)
+    if (pickFirst) openGroupFirst();
+    else if (chartState && chartState.kind === "index") updateDetailNav();   // 지수·코인·미국 종목 차트를 보고 있으면 그대로 (이전·다음 버튼만 새 그룹에 맞춤)
     else if (!chartState || !watchlist.some(w => w.code === chartState.code)) initDetail();
     else document.querySelector(`#row-${chartState.code}`)?.classList.add("sel");
   } else if (chartState && chartState.kind !== "index" && !watchlist.some(w => w.code === chartState.code)) closeChart();
   renderSearchResults();
 }
-function switchGroup(i) {
+function switchGroup(i, keepDetail) {   // keepDetail: 이어서 특정 종목을 바로 열 때
   if (i === gstate.active) return;
   gstate.active = i;
-  applyActiveGroup();
+  applyActiveGroup(!keepDetail);
   scheduleServerSave();
 }
 function closeGroupMenu() { document.getElementById("gMenu")?.remove(); }
@@ -2555,7 +2566,7 @@ $("groups").addEventListener("click", e => {
     if (!name) return;
     gstate.groups.push({ name, items: [] });
     gstate.active = gstate.groups.length - 1;
-    applyActiveGroup();
+    applyActiveGroup(true);
     scheduleServerSave();
     searchInput.focus();
     return;
@@ -2592,7 +2603,7 @@ document.addEventListener("click", e => {
     if (!confirm(`'${g.name}' 그룹을 삭제할까요? (종목 ${g.items.length}개, 다른 그룹에는 영향 없어요)`)) return;
     gstate.groups.splice(gstate.active, 1);
     gstate.active = Math.max(0, gstate.active - 1);
-    applyActiveGroup();
+    applyActiveGroup(true);
     scheduleServerSave();
   }
 });
@@ -2732,6 +2743,9 @@ function maybeResort(codesKey) {   // 첫 시세가 도착한 뒤 한 번만 (�
   resortSoon = false;
   computeViewOrder();
   renderList();
+  const f = displayList()[0], follow = groupFirst && isWide() && f && f.code !== groupFirst && chartState && chartState.code === groupFirst;
+  groupFirst = null;
+  if (follow) openChart(f.code);   // 그사이 다른 종목을 고르지 않았을 때만
 }
 function syncSortBtn() {
   const o = SORT_OPTS.find(x => x[0] === sortState.key);
@@ -3316,7 +3330,7 @@ $("kbDetPrice").addEventListener("click", () => {
   const gi = gstate.groups[gstate.active].items.some(it => it.code === code) ? gstate.active : gstate.groups.findIndex(g => g.items.some(it => it.code === code));
   if (gi < 0) return;
   closeKbDet(); $("kbModal").hidden = true;
-  if (gi !== gstate.active) switchGroup(gi);   // 다른 그룹에 있는 종목이면 그 그룹으로 이동
+  if (gi !== gstate.active) switchGroup(gi, true);   // 다른 그룹에 있는 종목이면 그 그룹으로 이동
   openChart(code); showTab("book", true);
   kbBack = !isWide();   // 폰: 상세를 닫으면 내 주식 목록으로 돌아감
 });
@@ -3790,7 +3804,7 @@ $("cxDetPrice").addEventListener("click", () => {
   if (!gstate.groups.some(g => g.items.some(x => x.code === h.code))) addStock({ code: h.code, name: h.name, market: "코인" });   // 관심종목에 없으면 현재 그룹에 담음
   const gi = gstate.groups[gstate.active].items.some(x => x.code === h.code) ? gstate.active : gstate.groups.findIndex(g => g.items.some(x => x.code === h.code));
   closeCxDet(); $("cxModal").hidden = true;
-  if (gi >= 0 && gi !== gstate.active) switchGroup(gi);
+  if (gi >= 0 && gi !== gstate.active) switchGroup(gi, true);
   openChart(h.code); showTab("book", true, true);
   cxBack = !isWide();
 });
