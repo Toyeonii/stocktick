@@ -233,6 +233,9 @@
   .fx-tip { position: absolute; z-index: 3; display: none; pointer-events: none; padding: 6px 10px; border-radius: 8px; font-size: 12px; line-height: 1.45; white-space: nowrap; background: rgba(30, 36, 52, .95); border: 1px solid var(--line); box-shadow: 0 4px 14px rgba(0,0,0,.35); }
   .fx-tip .ft-d { color: var(--dim); font-size: 11px; }
   .fx-tip .ft-v { font-size: 15px; font-weight: 700; color: var(--text); }
+  .fx-tip .ft-kv { display: grid; grid-template-columns: auto auto; gap: 1px 14px; margin-top: 5px; padding-top: 5px; border-top: 1px solid var(--line); font-size: 11.5px; }
+  .fx-tip .ft-kv span { color: var(--dim); } .fx-tip .ft-kv b { font-weight: 600; text-align: right; }
+  .fx-tip .ft-kv b.up { color: var(--up); } .fx-tip .ft-kv b.down { color: var(--down); }
   .fx-stats { display: none; }
   .detail-body.fx-mode .fx-stats { display: grid; grid-template-columns: repeat(3, 1fr); padding: 2px 0 12px; border-bottom: 1px solid var(--line); }
   /* 폰 종목 상세 차트 탭: 차트 아래 요약 (시·고·저·거래량 / 52주 / 투자자 순매수) */
@@ -5090,26 +5093,35 @@ function ensureChart() {
     fxTip(param, key);
   });
 }
-// 환율 차트: 마우스(PC)를 올린 점 옆에 날짜·값·전일 대비를 띄움
+// 차트 말풍선(PC 마우스 전용, 폰은 윗줄 값만): 1일·환율은 점 옆에 값·전일 대비, 봉 차트(일~년, 코인 분·시간)는 마우스 반대편 위 모서리에 종가·직전 봉 대비·시고저·거래량
 let fxTipEl = null;
 function fxTip(param, key) {
   if (!fxTipEl) { fxTipEl = document.createElement("div"); fxTipEl.className = "fx-tip num"; chartBox.appendChild(fxTipEl); }
   const d1 = !!(chartState && chartState.period === "d1");   // 국내 지수 '1일': 시각·값·전일 종가 대비
-  const bars = chartState && (chartState.fx || d1) ? chartState.bars : null;
+  const bars = chartState ? chartState.bars : null, box = !!chartState && !chartState.fx && !d1;
   const i = bars && key ? bars.findIndex(b => b.time === key) : -1;
   if (i < 0 || !param.point || !window.matchMedia("(hover: hover)").matches) { fxTipEl.style.display = "none"; return; }
   const b = bars[i], base = d1 ? chartState.prevClose : bars[i - 1] && bars[i - 1].close;
-  const y = (d1 ? (d1Type === "candle" ? candleSeries : baseSeries) : areaSeries).priceToCoordinate(b.close);
+  const y = box ? 0 : (d1 ? (d1Type === "candle" ? candleSeries : baseSeries) : areaSeries).priceToCoordinate(b.close);
   if (y === null) { fxTipEl.style.display = "none"; return; }
   let diff = "";
   if (base) {
     const d = b.close - base, r = d / base * 100, dir = dirOf(r);
-    diff = `<span class="${dir}">${dir === "up" ? "▲" : dir === "down" ? "▼" : ""}${chartState.kind === "index" || chartState.fx ? Math.abs(d).toFixed(2) : fmtNum(Math.abs(d))} (${fmtRate(r)})</span>`;
+    diff = `<span class="${dir}">${dir === "up" ? "▲" : dir === "down" ? "▼" : ""}${chartState.coin ? fmtCoin(Math.abs(d), b.close) : chartState.kind === "index" || chartState.fx ? Math.abs(d).toFixed(2) : fmtNum(Math.abs(d))} (${fmtRate(r)})</span>`;
   }
   fxTipEl.innerHTML = `<div class="ft-d">${d1 ? barLabel(b.time).slice(6) : barLabel(b.time)}</div><div class="ft-v">${chartNum(b.close)}</div>${diff}`;
+  if (box) {
+    const c = v => vsBase(v, base), kv = (k, v, cl = "") => `<span>${k}</span><b class="${cl}">${v}</b>`;   // 색은 직전 봉 종가 대비
+    fxTipEl.innerHTML += `<div class="ft-kv">${kv("시가", chartNum(b.open), c(b.open))}${kv("고가", chartNum(b.high), c(b.high))}${kv("저가", chartNum(b.low), c(b.low))}${b.volume > 0 ? kv("거래량", fmtNum(b.volume)) : ""}</div>`;
+  }
   fxTipEl.style.display = "block";
   const w = fxTipEl.offsetWidth, h = fxTipEl.offsetHeight, cw = chartBox.clientWidth, ch = chartBox.clientHeight;
   const x = param.point.x;
+  if (box) {
+    const plot = cw - chart.priceScale("right").width();
+    fxTipEl.style.left = (x < plot / 2 ? Math.max(8, plot - w - 8) : 8) + "px"; fxTipEl.style.top = "6px";
+    return;
+  }
   fxTipEl.style.left = (x + 14 + w > cw - 60 ? x - 14 - w : x + 14) + "px";   // 오른쪽 끝이면 왼쪽으로
   fxTipEl.style.top = Math.max(4, Math.min(y - h / 2, ch - h - 24)) + "px";
 }
