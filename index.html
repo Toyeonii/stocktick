@@ -572,25 +572,38 @@
     .d-dock { display: none !important; }
     @page { size: A4 portrait; margin: 12mm; }
     html, body { background: #fff !important; height: auto !important; overflow: visible !important; display: block !important; }
-    body > *:not(#printArea) { display: none !important; }
+    body > *:not(#printArea), body::before { display: none !important; }
     #printArea { display: block !important; color: #111; font-family: var(--font); -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   }
-  .pa-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 10px; }
-  .pa-head h1 { margin: 0; font-size: 22px; }
-  .pa-head .sub { font-size: 11px; color: #555; margin-top: 3px; }
-  .pa-head .px { text-align: right; }
+  .pa-head { display: flex; justify-content: space-between; align-items: flex-end; border-bottom: 2px solid #111; padding-bottom: 6px; margin-bottom: 8px; }
+  .pa-head h1 { margin: 0; font-size: 22px; line-height: 1.2; }
+  .pa-head .sub { font-size: 11px; color: #555; margin-top: 2px; }
+  .pa-head .px { text-align: right; white-space: nowrap; }
   .pa-head .px b { font-size: 24px; }
   .pa-head .px .chg { font-size: 13px; font-weight: 700; margin-left: 6px; }
-  .pa-meta { font-size: 11px; color: #444; margin-bottom: 6px; }
-  .pa-chart { width: 100%; border: 1px solid #ddd; }
-  .pa-legend { font-size: 10.5px; color: #333; margin: 6px 0 12px; line-height: 1.6; }
-  .pa-tables { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
-  .pa-tables h3 { font-size: 13px; margin: 0 0 4px; }
-  .pa-tables table { width: 100%; border-collapse: collapse; font-size: 11.5px; }
-  .pa-tables td { padding: 4px 2px; border-bottom: 1px solid #e3e3e3; }
-  .pa-tables td:last-child { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pa-hold { display: grid; grid-template-columns: repeat(6, auto); justify-content: space-between; gap: 0 12px; background: #f4f5f7; border-radius: 6px; padding: 7px 12px; margin-bottom: 8px; }
+  .pa-hold span { display: block; font-size: 10px; color: #666; } .pa-hold b { font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .pa-meta { font-size: 11px; color: #444; margin-bottom: 4px; }
+  .pa-chart { display: block; width: 100%; border: 1px solid #ddd; }
+  .pa-legend { font-size: 10.5px; color: #333; margin: 5px 0 8px; line-height: 1.5; }
+  .pa-sec { break-inside: avoid; margin-top: 10px; }
+  .pa-sec h3 { font-size: 12.5px; margin: 0 0 3px; } .pa-sec h3 small { font-size: 10px; font-weight: 500; color: #777; }
+  .pa-bars { display: grid; grid-template-columns: 1fr 1fr; gap: 26px; }
+  .pa-bar .tr { position: relative; height: 6px; border-radius: 3px; margin: 20px 0 6px; background: linear-gradient(90deg, #a9c8f5, #ececec 50%, #f3b3b3); }
+  .pa-bar .tr i { position: absolute; top: 50%; width: 10px; height: 10px; border-radius: 50%; border: 2px solid #fff; background: #333; transform: translate(-50%, -50%); }
+  .pa-bar .tr i.pa-up { background: #d32f2f; } .pa-bar .tr i.pa-down { background: #1565c0; }
+  .pa-bar .tr u { position: absolute; top: -3px; width: 2px; height: 12px; margin-left: -1px; background: #666; }
+  .pa-bar .tr span { position: absolute; bottom: 9px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .pa-bar .lh { display: flex; justify-content: space-between; font-size: 11px; font-variant-numeric: tabular-nums; } .pa-bar .lh div:last-child { text-align: right; }
+  .pa-bar .lh em { font-style: normal; font-size: 10px; } .pa-bar .lh small { display: block; font-size: 9.5px; color: #777; }
+  .pa-kv { display: grid; grid-template-columns: repeat(3, 1fr); column-gap: 22px; border-top: 1px solid #999; }
+  .pa-kv div { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 11px; padding: 3.5px 2px; border-bottom: 1px solid #e3e3e3; white-space: nowrap; }
+  .pa-kv span { color: #555; } .pa-kv b { font-weight: 600; font-variant-numeric: tabular-nums; }
+  .pa-day { width: 100%; border-collapse: collapse; font-size: 11px; font-variant-numeric: tabular-nums; border-top: 1px solid #999; }
+  .pa-day th { font-weight: 600; color: #555; background: #f4f5f7; } .pa-day th, .pa-day td { padding: 3px 4px; text-align: right; border-bottom: 1px solid #e3e3e3; }
+  .pa-day th:first-child, .pa-day td:first-child { text-align: left; }
   .pa-up { color: #d32f2f; } .pa-down { color: #1565c0; }
-  .pa-foot { margin-top: 14px; font-size: 9.5px; color: #777; border-top: 1px solid #ddd; padding-top: 6px; }
+  .pa-foot { margin-top: 10px; font-size: 9.5px; color: #777; border-top: 1px solid #ddd; padding-top: 5px; }
   .d-close {
     background: var(--raised); border: none; color: var(--dim); cursor: pointer;
     width: 32px; height: 32px; border-radius: 10px; font-size: 20px; line-height: 1; flex-shrink: 0;
@@ -7777,34 +7790,108 @@ const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
 async function captureChartForPrint() {
   // 흰 배경으로 잠시 바꾸고 인쇄용 크기로 다시 그린 뒤 캡처, 끝나면 원래대로
   const dark = {
-    layout: { background: { type: "solid", color: "transparent" }, textColor: C.text },
+    layout: { background: { type: "solid", color: "transparent" }, textColor: C.text, fontSize: 11 },
     grid: { vertLines: { color: C.grid }, horzLines: { color: C.grid } },
     rightPriceScale: { borderColor: C.border }, timeScale: { borderColor: C.border },
   };
   chart.applyOptions({
     autoSize: false,
-    layout: { background: { type: "solid", color: "#ffffff" }, textColor: "#333333" },
+    layout: { background: { type: "solid", color: "#ffffff" }, textColor: "#333333", fontSize: 15 },   // 용지 폭으로 약 0.64배 줄어들어 인쇄되므로 글자를 키움
     grid: { vertLines: { color: "#eeeeee" }, horzLines: { color: "#eeeeee" } },
     rightPriceScale: { borderColor: "#cccccc" }, timeScale: { borderColor: "#cccccc" },
   });
-  chart.resize(1100, 680);
+  chart.resize(1100, 500);
   await nextFrame(); await nextFrame();
   const url = chart.takeScreenshot().toDataURL("image/png");
   chart.applyOptions({ ...dark, autoSize: true });
   return url;
 }
-function kvRows(ids) {
-  return ids.map(([label, id]) => {
-    const el = $(id);
-    const cls = el?.classList.contains("up") ? "pa-up" : el?.classList.contains("down") ? "pa-down" : "";
-    return `<tr><td>${label}</td><td class="${cls}">${esc(el ? el.textContent : "-")}</td></tr>`;
-  }).join("");
+const paCls = v => (v > 0 ? "pa-up" : v < 0 ? "pa-down" : "");
+const paPct = r => `${r > 0 ? "+" : ""}${Number(r).toFixed(2)}%`;
+// 인쇄용 막대: 저가~고가(또는 52주) 안에서 현재가 위치. 시가를 주면 눈금도
+function paBar(title, lo, hi, price, fm, dir, o) {
+  if (![lo, hi, price].every(v => typeof v === "number" && v > 0) || hi < lo) return "";
+  const { open, loSub = "", hiSub = "" } = o || {}, pos = v => (hi > lo ? Math.min(100, Math.max(0, (v - lo) / (hi - lo) * 100)) : 50), p = pos(price), c = paCls(dir);
+  const pc = r => `<em class="${paCls(r)}">(${paPct(r)})</em>`;
+  return `<div class="pa-bar"><h3>${title}${open > 0 ? ` <small>시가 ${fm(open)}</small>` : ""}</h3><div class="tr">${open > 0 ? `<u style="left:${pos(open)}%"></u>` : ""}<i class="${c}" style="left:${p}%"></i><span class="${c}" style="left:${p}%;transform:translateX(-${p}%)">${fm(price)}</span></div>`
+    + `<div class="lh"><div><b>${fm(lo)}</b> ${pc((price / lo - 1) * 100)}<small>${loSub}</small></div><div>${pc((price / hi - 1) * 100)} <b>${fm(hi)}</b><small>${hiSub}</small></div></div></div>`;
+}
+// 인쇄에 쓸 값 모으기: 화면이 이미 받아 둔 시세를 쓰고, 일별 시세만 한 번 새로 받음 (늦거나 실패하면 그 표만 빼고 인쇄)
+async function collectForPrint() {
+  const cs = chartState, code = cs.code, us = !!cs.us, coin = !!cs.coin, fx = !!cs.fx, idx = cs.kind === "index" && !us && !coin && !fx;
+  const q = idx ? idxData[code] || {} : fx ? fxData[code] || {} : lastQuotes[code] || {}, d = idx ? q.detail || {} : q, dir = Number(q.change) || 0;
+  const info = us && usInfo.code === code ? usInfo.data || {} : {}, si = !us && !coin && !fx && !idx ? stockInfo || {} : {};
+  const fm = coin ? v => fmtCoin(v, v) : us ? fmtUsd : idx || fx ? f2 : v => fmtNum(Math.round(v)), px = v => (v ? fm(v) : "-");
+  let bars = [];
+  const long = idx || fx;   // 지수·환율은 52주 막대도 일봉으로 계산하므로 1년치
+  try {
+    const st = long ? ymd(kstDate(13)) : dstr(shiftDays(kstDate(), -24)), en = ymd(kstDate());
+    const job = long ? fetch(`/api/${fx ? "fx" : "index"}-history?key=${code}&start=${st}&end=${en}&period=D`).then(r => r.json()).then(j => j.bars || []) : fetchDaily(code, st, en);
+    bars = await Promise.race([job, new Promise((_, no) => setTimeout(() => no(new Error("시간 초과")), 6000))]);
+  } catch (e) { console.error("인쇄용 일별 시세 실패", e); }
+  // 내 보유
+  let hold = "";
+  const item = watchlist.find(w => w.code === code), qty = Number(item && item.qty) || 0, avg = Number(item && item.avg) || 0;
+  if (!idx && !fx && qty > 0 && q.price) {
+    const money = us ? fmtUsd : v => `${fmtKrw(v)}원`, val = qty * q.price, today = qty * (Number(q.change) || 0), pnl = (q.price - avg) * qty;
+    const c = (k, v, cl = "") => `<div><span>${k}</span><b class="${cl}">${v}</b></div>`;
+    hold = `<div class="pa-hold">${c("보유 수량", coin ? `${fmtCoinHold(qty)} ${esc(code.split("-")[1] || "")}` : `${fmtNum(qty)}주`)}${c("평균 단가", avg > 0 ? (us ? fmtUsd(avg) : coin ? `${fmtCoin(avg, avg)}원` : money(avg)) : "-")}${c("평가 금액", money(val))}`
+      + `${c("평가 손익", avg > 0 ? signed(pnl, money) : "-", avg > 0 ? paCls(pnl) : "")}${c("수익률", avg > 0 ? paPct((q.price / avg - 1) * 100) : "-", avg > 0 ? paCls(pnl) : "")}${c("오늘 손익", signed(today, money), paCls(today))}</div>`;
+  }
+  // 막대
+  const dt = v => { const t = String(v || "").replace(/\D/g, ""); return t.length === 8 ? `${t.slice(0, 4)}.${t.slice(4, 6)}.${t.slice(6)}` : ""; };
+  let w = {};
+  if (coin) w = { lo: q.low52, hi: q.high52, ld: q.low52_date, hd: q.high52_date };
+  else if (us) w = { lo: info.w52_low, hi: info.w52_high, ld: info.w52_low_date, hd: info.w52_high_date };
+  else if (idx && d.year_low) w = { lo: d.year_low, hi: d.year_high, ld: d.year_low_date, hd: d.year_high_date };
+  else if (!long) w = { lo: si.w52_low, hi: si.w52_high, ld: si.w52_low_date, hd: si.w52_high_date };
+  else {
+    const yr = bars.filter(b => b.time >= kstDate(12)), L = fx ? "close" : "low", H = fx ? "close" : "high";
+    if (yr.length > 200) { const lo = yr.reduce((a, b) => (b[L] < a[L] ? b : a)), hi = yr.reduce((a, b) => (b[H] > a[H] ? b : a)); w = { lo: Math.min(lo[L], q.price), hi: Math.max(hi[H], q.price), ld: q.price < lo[L] ? "" : lo.time, hd: q.price > hi[H] ? "" : hi.time }; }
+  }
+  const b1 = fx ? "" : paBar("금일 변동", Math.min(d.low, q.price) || 0, Math.max(d.high, q.price) || 0, q.price, fm, dir, { open: d.open, loSub: "저가", hiSub: "고가" });
+  const b2 = paBar(`52주 변동폭${fx ? " <small>종가 기준</small>" : ""}`, Number(w.lo) || 0, Number(w.hi) || 0, q.price, fm, dir, { loSub: `최저 ${dt(w.ld)}`, hiSub: `최고 ${dt(w.hd)}` });
+  // 핵심 지표
+  const prev = q.price && q.change != null ? q.price - q.change : null, ohl = v => (v ? `<i style="font-style:normal" class="${prev ? paCls(v - prev) : ""}">${fm(v)}</i>` : "-");
+  const n2 = (v, u = "") => (v == null || v === "" ? "-" : fmt2(v) + u), eok = v => (v == null ? "-" : `<i style="font-style:normal" class="${paCls(v)}">${v > 0 ? "+" : ""}${fmtNum(v)}억</i>`);
+  const base = [["전일 종가", px(prev)], ["시가", ohl(d.open)], ["고가", ohl(d.high)], ["저가", ohl(d.low)]];
+  const ret = m => { const t = kstDate(m), past = [...bars].reverse().find(b => b.time <= t); if (!past || !bars.length || bars[0].time > t || !q.price) return "-"; const r = (q.price / past.close - 1) * 100; return `<i style="font-style:normal" class="${paCls(r)}">${paPct(r)}</i>`; };
+  let kv;
+  if (coin) kv = [...base, ["거래량(24h)", q.volume ? fmtCoinHold(q.volume) : "-"], ["거래대금(24h)", q.amount ? fmtWon(q.amount) : "-"], ["김치프리미엄", kimp.code === code && kimp.v != null ? fmtRate(kimp.v) : "-"]];
+  else if (us) kv = [...base, ["거래량", fmtUsVol(info.volume != null ? info.volume : q.volume)], ["거래대금", fmtUsBig(info.amount)], ["시가총액", fmtUsBig(info.cap)], ["PER", n2(info.per)], ["PBR", n2(info.pbr)], ["EPS", info.eps == null ? "-" : fmtUsd(info.eps)], ["BPS", info.bps == null ? "-" : fmtUsd(info.bps)]];
+  else if (fx) kv = [["전일 종가", px(prev)], ["1개월 변동률", ret(1)], ["3개월 변동률", ret(3)], ["1년 변동률", ret(12)]];
+  else if (idx) {
+    kv = [...base];
+    if (q.kind === "kr") {
+      const iv = (mktInv && mktInv[code]) || {}, pg = (pgmData && pgmData[code]) || {};
+      kv.push(["거래량", d.volume_k ? fmtNum(d.volume_k * 1000) : "-"], ["거래대금", d.amount_mil ? fmtEok(d.amount_mil / 100) : "-"], ["외국인", eok(iv.foreign)], ["기관", eok(iv.inst)], ["개인", eok(iv.person)], ["프로그램", eok(pg.total)], ["상승 / 보합 / 하락", d.up || d.down ? `${fmtNum(d.up)} / ${fmtNum(d.flat)} / ${fmtNum(d.down)}` : "-"]);
+    }
+    kv.push(["1개월 변동률", ret(1)], ["3개월 변동률", ret(3)], ["1년 변동률", ret(12)]);
+  } else {
+    const t = id => esc($(id) ? $(id).textContent : "-");
+    kv = [...base, ["거래량", t("iVol")], ["거래대금", t("iAmt")], ["시가총액", t("iCap")], ["외국인 소진율", t("iFrgn")], ["PER", t("iPer")], ["PBR", t("iPbr")], ["EPS", t("iEps")], ["BPS", t("iBps")]];
+  }
+  // 일별 시세 (최근 10거래일, 최신이 위)
+  let day = "";
+  const last = bars.slice(-11);
+  if (last.length > 1) {
+    const vol = !fx && last.some(b => b.volume > 0), ohlc = !fx, vf = v => (coin ? fmtCoinHold(v) : us ? fmtUsVol(v) : fmtNum(v));
+    const rows = last.map((b, i) => {
+      if (!i) return "";
+      const p = last[i - 1].close, c = b.close - p, cl = paCls(c), [, m, dd] = b.time.split("-"), wd = "일월화수목금토"[new Date(b.time + "T00:00:00").getDay()];
+      return `<tr><td>${m}.${dd} (${wd})</td><td><b>${fm(b.close)}</b></td><td class="${cl}">${c > 0 ? "▲" : c < 0 ? "▼" : ""} ${us ? fmt2(Math.abs(c)) : coin ? fmtCoin(Math.abs(c), b.close) : fm(Math.abs(c))}</td><td class="${cl}">${paPct(c / p * 100)}</td>${ohlc ? `<td>${px(b.open)}</td><td>${px(b.high)}</td><td>${px(b.low)}</td>` : ""}${vol ? `<td>${vf(b.volume)}</td>` : ""}</tr>`;
+    }).reverse().join("");
+    day = `<div class="pa-sec"><h3>${fx ? "일별 환율" : "일별 시세"} <small>최근 ${last.length - 1}거래일</small></h3><table class="pa-day"><thead><tr><th>날짜</th><th>종가</th><th>전일 대비</th><th>등락률</th>${ohlc ? "<th>시가</th><th>고가</th><th>저가</th>" : ""}${vol ? "<th>거래량</th>" : ""}</tr></thead><tbody>${rows}</tbody></table></div>`;
+  }
+  return { hold, bars: b1 || b2 ? `<div class="pa-sec pa-bars">${b1}${b2}</div>` : "", kv: `<div class="pa-sec"><h3>핵심 지표</h3><div class="pa-kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("")}</div></div>`, day };
 }
 // 인쇄용 범례: 마지막 봉의 시고저종·거래량과 이동평균 값 (화면 글자가 아니라 데이터로 직접)
 function legendForPrint() {
-  const b = chartState.bars.at(-1);
+  let b = chartState.bars.at(-1);
   if (!b) return "";
   const n = v => esc(chartNum(v));
+  if (chartState.fx) return `${esc(barLabel(b.time))} 기준　종가 ${n(b.close)}`;   // 환율은 종가만 있음
+  if (chartState.period === "d1" && chartState.d1Sum && b.time === chartState.d1Sum.time) b = { ...b, ...chartState.d1Sum };   // 1일 차트는 화면처럼 당일 요약
   const line1 = `${esc(barLabel(b.time))} 기준　시가 ${n(b.open)} · 고가 ${n(b.high)} · 저가 ${n(b.low)} · 종가 ${n(b.close)} · 거래량 ${esc(fmtNum(b.volume))}`;
   const mas = MA_DEFS.filter(d => maSet().includes(d.n)).map(d => {
     const v = maValues[d.n]?.get(b.time);
@@ -7812,38 +7899,33 @@ function legendForPrint() {
   });
   return line1 + (mas.length ? `<br>이동평균　${mas.join("　")}` : "");
 }
+let printBusy = false;
 async function printChart() {
-  if (!chartState || !chart) return;
-  const isIndex = chartState.kind === "index";
+  if (!chartState || !chart || printBusy) return;
+  printBusy = true;
+  try { await buildPrint(); } finally { printBusy = false; }
+}
+async function buildPrint() {
+  const code0 = chartState.code, x = await collectForPrint();
+  if (!chartState || chartState.code !== code0) return;   // 기다리는 사이 다른 종목으로 옮겼으면 취소
   const img = await captureChartForPrint();
   const chEl = $("dChange");
   const chCls = chEl.classList.contains("up") ? "pa-up" : chEl.classList.contains("down") ? "pa-down" : "";
-  const periodName = { D: "일봉", W: "주봉", M: "월봉", Y: "연봉" }[chartState.period] || "";
+  const periodName = { D: "일봉", W: "주봉", M: "월봉", Y: "연봉", m1: "1분봉", m5: "5분봉", m15: "15분봉", h1: "1시간봉", h4: "4시간봉", d1: "1일(분 차트)" }[chartState.period] || "";
   const maText = MA_DEFS.filter(d => maSet().includes(d.n)).map(d => d.n).join("/") || "없음";
   const now = getKST(), p2 = n => String(n).padStart(2, "0");
   const stamp = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())} ${p2(now.getHours())}:${p2(now.getMinutes())}`;
   const priceText = $("dPrice").childNodes[0]?.textContent || $("dPrice").textContent;
-  let tables = "";
-  if (!isIndex) {
-    tables = `<div class="pa-tables">
-      <div><h3>시세정보</h3><table>
-        <tr><td>52주 최저 / 최고</td><td>${stockInfo && stockInfo.w52_low ? esc(fmtNum(stockInfo.w52_low)) + " / " + esc(fmtNum(stockInfo.w52_high)) : "-"}</td></tr>
-        ${kvRows([["기준가", "iBase"], ["시가", "iOpen"], ["고가", "iHigh"], ["저가", "iLow"], ["거래량", "iVol"], ["거래대금", "iAmt"]])}
-      </table></div>
-      <div><h3>투자정보</h3><table>
-        ${kvRows([["시가총액", "iCap"], ["외국인 소진율", "iFrgn"], ["PER", "iPer"], ["EPS", "iEps"], ["PBR", "iPbr"], ["BPS", "iBps"]])}
-      </table></div>
-    </div>`;
-  }
   $("printArea").innerHTML = `
     <div class="pa-head">
       <div><h1>${esc($("dName").textContent)}</h1><div class="sub">${esc($("dCode").innerText.replace(/\s+/g, " "))}</div></div>
       <div class="px"><b>${esc(priceText)}</b><span class="chg ${chCls}">${esc(chEl.textContent)}</span></div>
     </div>
-    <div class="pa-meta">조회 기간 ${esc(startInput.value)} ~ ${esc(endInput.value)} · ${periodName} · 이동평균 ${maText}</div>
+    ${x.hold}
+    <div class="pa-meta">${isIntra(chartState.period) ? periodName : `${periodName} · 조회 기간 ${esc(startInput.value)} ~ ${esc(endInput.value)}`}${chartState.period === "d1" || chartState.fx ? "" : ` · 이동평균 ${maText}`}</div>
     <img class="pa-chart" src="${img}" alt="차트">
     <div class="pa-legend">${legendForPrint()}</div>
-    ${tables}
+    ${x.bars}${x.kv}${x.day}
     <div class="pa-foot">StockTick · ${stamp} 출력 · ${window.IS_DEMO ? "가상 데모 시세(실제 시세 아님)" : "한국투자증권 Open API 시세 기준"} · 투자 참고용이며 매매 판단의 책임은 본인에게 있습니다.</div>`;
   const imgEl = $("printArea").querySelector("img");
   if (!imgEl.complete) await new Promise(r => { imgEl.onload = r; imgEl.onerror = r; });
