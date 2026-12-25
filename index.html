@@ -1291,6 +1291,10 @@
     .bk-ticks .t-p { font-weight: 700; padding-left: 6px; }
     .bk-ticks .up { color: var(--up); } .bk-ticks .down { color: var(--down); }
   }
+  @container bk (min-width: 330px) {   /* 코인: 8~9자리 가격이라 옆 칸(시·고·저)에서 끝자리가 잘리던 것 */
+    .detail-body.coin-mode .bk-side:not(.solo) { font-size: 10.5px; letter-spacing: -.3px; padding-left: 5px; padding-right: 2px; }
+    .detail-body.coin-mode .bk-side:not(.solo) .bs-r { gap: 2px; } .detail-body.coin-mode .bk-side:not(.solo) small { font-size: 10px; }
+  }
   /* 거래원: 매도 상위(파랑) | 이름 | 이름 | 매수 상위(빨강) */
   .mem { font-size: 12.5px; font-variant-numeric: tabular-nums; }
   .mem-chart { display: flex; align-items: flex-end; gap: 14px; height: 168px; padding: 0 2px 6px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
@@ -2504,7 +2508,7 @@ function applyActiveGroup() {
   loadSparks(sparkCodes());
   syncSearchHint();
   if (isWide()) {
-    if (chartState && chartState.kind === "index") { /* 지수 차트를 보고 있으면 그대로 */ }
+    if (chartState && chartState.kind === "index") updateDetailNav();   // 지수·코인·미국 종목 차트를 보고 있으면 그대로 (이전·다음 버튼만 새 그룹에 맞춤)
     else if (!chartState || !watchlist.some(w => w.code === chartState.code)) initDetail();
     else document.querySelector(`#row-${chartState.code}`)?.classList.add("sel");
   } else if (chartState && chartState.kind !== "index" && !watchlist.some(w => w.code === chartState.code)) closeChart();
@@ -4502,7 +4506,14 @@ $("calcModal").addEventListener("keydown", e => { if (e.key === "Escape") closeC
 // ---------- 목표가·손절가 알림 ----------
 // 종목마다 alertUp(이상이면 알림)·alertDown(이하면 알림)을 목록 데이터에 저장. 시세를 받을 때마다 확인하고, 알린 건 자동으로 해제(한 번만)
 let alertCode = null;
-function alertItem(code) { return watchlist.find(w => w.code === code); }
+// 상세에 띄운 종목 찾기: 지금 그룹에 없으면 다른 그룹에서(보유 수량이 있는 쪽 먼저). 코인·미국 종목은 그룹을 바꿔도 상세가 그대로 남기 때문
+function findItem(code) {
+  const cur = watchlist.find(w => w.code === code);
+  if (cur) return cur;
+  const all = gstate.groups.flatMap(g => g.items || []).filter(w => w.code === code);
+  return all.find(w => Number(w.qty) > 0) || all[0];
+}
+function alertItem(code) { return findItem(code); }
 function paintAlertBtn() {
   const it = chartState && (chartState.kind !== "index" || chartState.coin) ? alertItem(chartState.code) : null;
   const on = !!(it && (it.alertUp > 0 || it.alertDown > 0));
@@ -4790,11 +4801,12 @@ document.addEventListener("click", e => { if (!e.target.closest(".search-box")) 
 let lastQuoteOk = 0;   // 마지막으로 시세를 정상 수신한 시각(ms) - 하단 상태바용
 let quotesBusy = false, quotesAgain = false;   // 이전 응답을 받기 전에는 다음 시세 요청을 보내지 않음 (느릴 때 요청이 쌓이지 않게)
 async function fetchQuotes() {
-  if (!watchlist.length) return;
+  const extra = chartState && (chartState.coin || chartState.us) && !watchlist.some(w => w.code === chartState.code) ? [chartState.code] : [];   // 그룹을 바꿔 목록에 없어도 상세에 떠 있는 코인·미국 종목은 계속 시세를 받음
+  if (!watchlist.length && !extra.length) return;
   if (quotesBusy) { quotesAgain = true; return; }   // 그룹 전환 등은 지금 요청이 끝나면 바로 한 번 더
   quotesBusy = true; quotesAgain = false;
   try {
-    const codes = watchlist.map(w => w.code), reqKey = codes.join(",");
+    const listCodes = watchlist.map(w => w.code), reqKey = listCodes.join(","), codes = [...listCodes, ...extra];
     // 미국 종목은 서버가 종목마다 조회해 느리므로 3개씩 나눠 동시에 요청 → 먼저 온 묶음부터 화면에 채움
     const us = codes.filter(c => c.startsWith("US.")), rest = codes.filter(c => !c.startsWith("US."));
     const chunks = rest.length ? [rest] : [];
@@ -7250,7 +7262,7 @@ krIndexLoop();
   const build = () => {
     const m = mode();
     if (!m) return "";
-    const code = chartState.code, q = lastQuotes[code], item = watchlist.find(w => w.code === code);
+    const code = chartState.code, q = lastQuotes[code], item = findItem(code);
     if (m === "coin") return q && q.price != null ? buildCoin(code, q, item) : "";
     if (!q || q.price == null || !item) return "";
     const us = m === "us", money = us ? fmtUsd : v => `${fmtNum(Math.round(v))}원`;
@@ -7831,7 +7843,7 @@ async function collectForPrint() {
   } catch (e) { console.error("인쇄용 일별 시세 실패", e); }
   // 내 보유
   let hold = "";
-  const item = watchlist.find(w => w.code === code), qty = Number(item && item.qty) || 0, avg = Number(item && item.avg) || 0;
+  const item = findItem(code), qty = Number(item && item.qty) || 0, avg = Number(item && item.avg) || 0;
   if (!idx && !fx && qty > 0 && q.price) {
     const money = us ? fmtUsd : v => `${fmtKrw(v)}원`, val = qty * q.price, today = qty * (Number(q.change) || 0), pnl = (q.price - avg) * qty;
     const c = (k, v, cl = "") => `<div><span>${k}</span><b class="${cl}">${v}</b></div>`;
