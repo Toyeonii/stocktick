@@ -6341,7 +6341,7 @@ document.addEventListener("keydown", e => {
 // 창 크기가 바뀌어 2단 <-> 시트 모드가 전환될 때
 // PC 2열(isWide2)에서는 지수 상세의 일별 지수 표를 탭 없이 오른쪽 열(.d-main 안)에 항상 보여줌, 그 밖에는 원래대로 차트 | 일별 지수 탭
 function syncIdxWide() {
-  const d = $("idxDaily"), main = document.querySelector(".d-main"), w2 = isWide2(), isIdx = !!chartState && chartState.kind === "index";
+  const d = $("idxDaily"), main = document.querySelector(".d-main"), w2 = isWide2(), isIdx = !!chartState && chartState.kind === "index" && !chartState.coin && !chartState.us && !chartState.fx;   // 코인·미국 종목·환율도 kind가 "index"라 제외 (인쇄·창 크기 변경 뒤 빈 지수 표가 생겼음)
   if (w2) { if (d.parentElement !== main) main.appendChild(d); }
   else if (d.parentElement !== detailScrollEl) detailScrollEl.insertBefore(d, main);
   if (!isIdx) return;
@@ -6354,8 +6354,13 @@ function syncFxWide() {
   if (isWide2()) { if (t.parentElement !== main) main.appendChild(t); }
   else if (t.parentElement !== col) col.insertBefore(t, $("idxInfo"));
 }
-wide2MQ.addEventListener("change", () => { placeInfoGrid(); if (chartState) showTab(curTab); renderStkSum(); syncIdxWide(); syncFxWide(); });
+// 인쇄(미리보기)하면 용지 폭 때문에 폭 조건이 잠깐 바뀌었다 돌아오는데, 그걸 창 크기 변경으로 알고 상세를 닫았다 다시 열어서 보던 지수·환율이 첫 종목으로 바뀌었음 -> 인쇄 중엔 무시
+let printing = false, printEndT = null;
+window.addEventListener("beforeprint", () => { clearTimeout(printEndT); printing = true; });
+window.addEventListener("afterprint", () => { clearTimeout(printEndT); printEndT = setTimeout(() => { printing = false; }, 800); });   // 폭이 돌아오는 알림이 조금 늦게 올 수 있어 잠깐 더 기다림
+wide2MQ.addEventListener("change", () => { if (printing) return; placeInfoGrid(); if (chartState) showTab(curTab); renderStkSum(); syncIdxWide(); syncFxWide(); });
 wideMQ.addEventListener("change", e => {
+  if (printing) return;
   placeTabs();
   placeInfoGrid();
   curTab = e.matches ? activeTab : "chart";
