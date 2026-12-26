@@ -449,6 +449,35 @@ class StockMinuteTest(unittest.TestCase):
         finally:
             kis_client._fetch_us_index_min_raw = saved
 
+    def test_staking_merged_into_balance(self):
+        import upbit_client as U
+        saved = (U.STAKING_FILE, U._accounts, U.markets, U.get_quotes, dict(U._bal_cache))
+        U.STAKING_FILE = os.path.join(tempfile.mkdtemp(), "staking.json")
+        U.markets = lambda: [{"market": m, "name": m, "en": m} for m in ("KRW-BTC", "KRW-ETH", "KRW-SOL")]
+        U._accounts = lambda: [{"currency": "KRW", "balance": "1000", "locked": "0"}, {"currency": "ETH", "balance": "1", "locked": "0", "avg_buy_price": "100", "unit_currency": "KRW"}]
+        U.get_quotes = lambda codes: {c: {"price": 300.0, "rate": 1.0} for c in codes}
+        try:
+            self.assertEqual(U.get_balance(force=True)["total"], 1300)
+            U.set_staking([{"sym": "eth", "qty": 3, "avg": 200}, {"sym": "SOL", "qty": 2, "avg": None}])
+            d = U.get_balance()                      # 저장하면 캐시가 비워져 바로 반영
+            h = {x["sym"]: x for x in d["holdings"]}
+            self.assertEqual((h["ETH"]["qty"], h["ETH"]["avg"], h["ETH"]["staked"]), (4, 175, 3))   # (1*100 + 3*200) / 4
+            self.assertEqual((h["SOL"]["qty"], h["SOL"]["avg"], h["SOL"]["staked"]), (2, 0, 2))      # 일반 잔고에 없던 코인
+            self.assertEqual(d["total"], 1000 + 6 * 300)
+            self.assertEqual(d["pnl"], 4 * 300 - 700)   # 평단 모르는 SOL은 손익에서 빠짐
+            for bad in ([{"sym": "XXX", "qty": 1}], [{"sym": "ETH", "qty": 0}], [{"sym": "ETH", "qty": float("nan")}], [{"sym": "ETH", "qty": 1}, {"sym": "eth", "qty": 2}], "x"):
+                with self.assertRaises(ValueError):
+                    U.set_staking(bad)
+            self.assertEqual(len(U.get_staking()), 2)   # 잘못된 저장은 기존 값을 건드리지 않음
+            U.set_staking([])
+            self.assertEqual(U.get_balance()["total"], 1300)
+            with open(U.STAKING_FILE, "w") as f:
+                f.write("{깨짐")
+            self.assertEqual(U.get_staking(), {})
+        finally:
+            U.STAKING_FILE, U._accounts, U.markets, U.get_quotes = saved[:4]
+            U._bal_cache.update(saved[4])
+
     def test_anchor_is_now_during_session(self):
         import kis_client as K
         from datetime import datetime

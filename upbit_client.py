@@ -14,6 +14,8 @@ import time
 import uuid
 from datetime import datetime, timedelta, timezone
 
+from paths import app_path
+
 MOCK = os.environ.get("STOCKTICK_MOCK", "").strip() == "1"
 BASE = "https://api.upbit.com/v1"
 KST = timezone(timedelta(hours=9))
@@ -513,8 +515,77 @@ def get_open_orders():
     return out
 
 
+# ---------- 스테이킹 수량 (직접 입력) ----------
+# 업비트 Open API에는 스테이킹 조회가 없고(2026-12-27 문서 목록 확인), 스테이킹한 코인은 /accounts 잔고에서도 빠짐(사용자 확인)
+# -> 화면에서 입력한 수량을 파일에 두고 get_balance에서 합침. 그래서 내 코인·전체 자산·포트폴리오·일일 리포트·자산 기록에 모두 들어감
+STAKING_FILE = app_path("staking_demo.json" if MOCK else "staking.json")
+_stake_lock = threading.Lock()
+
+
+def get_staking():
+    """-> {심볼: {"qty": 수량, "avg": 평단(원, 모르면 0)}}. 파일이 없거나 깨졌으면 빈 값"""
+    try:
+        with open(STAKING_FILE, encoding="utf-8") as f:
+            d = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    out = {}
+    for sym, v in (d.items() if isinstance(d, dict) else []):
+        try:
+            q, a = float(v["qty"]), float(v.get("avg") or 0)
+        except (TypeError, KeyError, ValueError, AttributeError):
+            continue
+        if math.isfinite(q) and math.isfinite(a) and q > 0 and a >= 0:
+            out[str(sym)] = {"qty": q, "avg": a}
+    return out
+
+
+def set_staking(items):
+    """[{sym, qty, avg}] 전체를 새로 저장 (빈 목록이면 모두 지움). 값이 이상하면 ValueError"""
+    if not isinstance(items, list) or len(items) > 50:
+        raise ValueError("스테이킹 형식이 올바르지 않아요.")
+    listed, out = {m["market"] for m in markets()}, {}
+    for it in items:
+        if not isinstance(it, dict):
+            raise ValueError("스테이킹 형식이 올바르지 않아요.")
+        sym = str(it.get("sym") or "").strip().upper()
+        if f"KRW-{sym}" not in listed:
+            raise ValueError(f"업비트 원화 마켓에 없는 코인이에요: {sym or '(빈칸)'}")
+        if sym in out:
+            raise ValueError(f"{sym}이(가) 두 번 들어 있어요. 한 줄로 합쳐 주세요.")
+        q, a = it.get("qty"), it.get("avg") or 0
+        for v in (q, a):
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 or v > 1e13:
+                raise ValueError(f"{sym} 숫자가 올바르지 않아요.")
+        if q <= 0:
+            raise ValueError(f"{sym} 수량을 넣어 주세요.")
+        out[sym] = {"qty": float(q), "avg": float(a)}
+    with _stake_lock:
+        tmp = STAKING_FILE + ".tmp"
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(out, f, ensure_ascii=False, indent=1)
+        os.replace(tmp, STAKING_FILE)
+    _bal_cache["data"] = None   # 다음 조회부터 바로 반영
+    return out
+
+
+def _merge_staking(hold, staking, listed):
+    """잔고 목록에 스테이킹 수량을 더함. 평단: 둘 다 알면 가중평균, 한쪽만 알면 아는 쪽"""
+    by = {h["market"]: h for h in hold}
+    for sym, v in staking.items():
+        mk = f"KRW-{sym}"
+        if mk not in listed:
+            continue
+        h = by.get(mk)
+        if not h:
+            hold.append({"market": mk, "qty": v["qty"], "locked": 0.0, "avg": v["avg"], "staked": v["qty"]})
+            continue
+        avg = (h["qty"] * h["avg"] + v["qty"] * v["avg"]) / (h["qty"] + v["qty"]) if h["avg"] > 0 and v["avg"] > 0 else (h["avg"] or v["avg"])
+        h.update(qty=h["qty"] + v["qty"], avg=avg, staked=v["qty"])
+
+
 def get_balance(force=False):
-    """-> {total, cash, coin_val, cost, pnl, rate, holdings: [{code, name, sym, qty, locked, avg, price, val, pnl, rate, day_rate}], others}
+    """-> {total, cash, coin_val, cost, pnl, rate, holdings: [{code, name, sym, qty, locked, avg, price, val, pnl, rate, day_rate, staked}], others}
     total = 코인 평가금액 + 원화. 원화 마켓(KRW-)이 없는 코인은 평가에서 빠지고 others 개수로만 알림"""
     now = time.time()
     if not force and _bal_cache["data"] and now - _bal_cache["at"] < BAL_TTL:
@@ -535,6 +606,7 @@ def get_balance(force=False):
             others += 1
             continue
         hold.append({"market": mk, "qty": qty + lk, "locked": lk, "avg": float(a.get("avg_buy_price") or 0)})
+    _merge_staking(hold, get_staking(), listed)
     quotes = get_quotes(["CR." + h["market"] for h in hold]) if hold else {}
     out, coin_val, cost = [], 0.0, 0.0
     for h in hold:
@@ -544,7 +616,7 @@ def get_balance(force=False):
             continue
         val, c = h["qty"] * q["price"], h["qty"] * h["avg"]
         out.append({"code": "CR." + h["market"], "name": name_of(h["market"]), "sym": h["market"][4:], "qty": h["qty"], "locked": h["locked"], "avg": h["avg"],
-                    "price": q["price"], "val": val, "pnl": val - c if c > 0 else 0, "rate": (val / c - 1) * 100 if c > 0 else 0, "day_rate": q["rate"]})
+                    "price": q["price"], "val": val, "pnl": val - c if c > 0 else 0, "rate": (val / c - 1) * 100 if c > 0 else 0, "day_rate": q["rate"], "staked": h.get("staked", 0)})
         coin_val += val
         cost += c
     out.sort(key=lambda x: -x["val"])

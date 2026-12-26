@@ -751,6 +751,13 @@
   .hold-card label { display: block; margin-top: 10px; font-size: 12px; color: var(--dim); }
   .hold-card input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 10px 12px; font-size: 16px; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; outline: none; }
   .hold-card input:focus { border-color: var(--gold); }
+  .st-row { display: grid; grid-template-columns: 70px minmax(0, 1fr) minmax(0, 1.15fr) 28px; gap: 6px; align-items: center; margin-top: 6px; }
+  .st-hd { margin-top: 10px; font-size: 11.5px; color: var(--dim); } .hold-card .st-row input { margin-top: 0; padding: 9px 9px; min-width: 0; }
+  .st-del { width: 28px; height: 36px; padding: 0; border: 0; background: none; color: var(--dim); font-size: 15px; cursor: pointer; }
+  .st-open { margin-left: auto; padding: 4px 10px; border: 1px solid var(--line); border-radius: 8px; background: none; color: var(--gold); font: inherit; font-size: 12px; cursor: pointer; }
+  .kb-badge.stk { color: var(--gold); background: none; border: 1px solid color-mix(in srgb, var(--gold) 45%, transparent); }
+  #stErr { margin: 8px 0; color: var(--up); font-size: 13px; font-weight: 600; }
+  .st-add { width: 100%; margin: 8px 0 10px; padding: 9px; border: 1px dashed var(--line); border-radius: 10px; background: none; color: var(--dim); font: inherit; font-size: 13px; cursor: pointer; }
   .hold-hint { min-height: 16px; margin-top: 8px; font-size: 12px; color: var(--faint); }
   .hold-hint.err { color: var(--up); }
   .hold-actions { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
@@ -1909,6 +1916,17 @@
     <h3 id="coTitle">미체결 주문</h3>
     <div id="coBody" class="kb-body">불러오는 중…</div>
     <div class="hold-actions"><button id="coRefresh" type="button">새로고침</button><span class="sp"></span><button id="coClose" type="button" class="primary">닫기</button></div>
+  </div>
+</div>
+<div class="hold-modal kb-det-back" id="stModal" hidden>
+  <div class="hold-card st-card" role="dialog" aria-modal="true" aria-labelledby="stTitle">
+    <h3 id="stTitle">스테이킹 수량 입력</h3>
+    <div class="st-row st-hd"><span>코인</span><span>수량</span><span>평단 (원, 선택)</span><span></span></div>
+    <div id="stRows"></div>
+    <button id="stAdd" type="button" class="st-add">+ 코인 추가</button>
+    <div class="hold-hint">업비트가 스테이킹 정보를 제공하지 않아 직접 넣은 수량을 자산에 더해요. 보상이 쌓이거나 해제하면 고쳐 주세요. 평단을 비우면 일반 보유분의 평단을 쓰고, 그것도 없으면 손익 계산에서 빼요.</div>
+    <div class="err" id="stErr" hidden></div>
+    <div class="hold-actions"><span class="sp"></span><button id="stCancel" type="button">취소</button><button id="stSave" type="button" class="primary">저장</button></div>
   </div>
 </div>
 <div class="hold-modal kb-det-back" id="cxDet" hidden>
@@ -3403,14 +3421,53 @@ function renderCx() {
       <div><span class="lb">매입금액</span><b>${fmtKrw(d.cost)}<small>원</small></b></div><div><span class="lb">보유 원화</span><b>${fmtKrw(d.cash)}<small>원</small></b></div></div></div>`;
   if (cxPage * KB_PER >= d.holdings.length) cxPage = 0;
   const rows = d.holdings.map((h, i) => i < cxPage * KB_PER || i >= (cxPage + 1) * KB_PER ? "" : `<div class="kb-it num" data-i="${i}"><span class="kb-logo">${esc(h.name.slice(0, 1))}</span>
-      <div class="kb-lt"><div class="kb-nm">${esc(h.name)}${listed(h.code) ? "" : `<span class="kb-badge new">+ 담기</span>`}</div><div class="kb-q">${fmtHoldQty(h.qty)} ${esc(h.sym)}</div></div>
+      <div class="kb-lt"><div class="kb-nm">${esc(h.name)}${h.staked > 0 ? `<span class="kb-badge stk">스테이킹</span>` : ""}${listed(h.code) ? "" : `<span class="kb-badge new">+ 담기</span>`}</div><div class="kb-q">${fmtHoldQty(h.qty)} ${esc(h.sym)}</div></div>
       <div class="kb-rt"><div class="kb-v">${won(h.val)}</div><div class="kb-r ${pnlCls(h.pnl)}">${h.avg > 0 ? pct(h.rate) : "평단 없음"}</div></div></div>`).join("");
   const p = cxPlan();
-  $("cxBody").innerHTML = `<div class="kb-fix">${hero}<div class="kb-sortbar"><span class="num">보유 ${d.holdings.length}종목 · 평가금액순</span></div></div>`
+  $("cxBody").innerHTML = `<div class="kb-fix">${hero}<div class="kb-sortbar"><span class="num">보유 ${d.holdings.length}종목 · 평가금액순</span><button type="button" class="st-open">스테이킹 입력</button></div></div>`
     + `<div class="kb-scroll${d.holdings.length > KB_PER ? " tall" : ""}"><div class="kb-cards">${rows || "<div class='kb-card2'>보유 코인이 없어요</div>"}</div></div>${pagerHtml(d.holdings.length, cxPage)}`;
   const can = p.upd.length || p.add.length;
   $("cxApply").hidden = !d.holdings.length; $("cxApply").disabled = !can; $("cxApply").textContent = can ? "관심종목에 반영" : "반영할 것 없음";
 }
+// ---------- 스테이킹 수량 직접 입력 (업비트 API에 스테이킹 조회가 없음 → 서버 staking.json에 저장, 잔고 조회 때 합쳐서 옴) ----------
+function stRow(it) {
+  const d = document.createElement("div"); d.className = "st-row";
+  d.innerHTML = `<input type="text" class="st-s" placeholder="ETH" aria-label="코인 심볼" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="12"><input type="text" class="st-q" inputmode="decimal" placeholder="예: 1.25" aria-label="수량" autocomplete="off"><input type="text" class="st-a" inputmode="decimal" placeholder="비워도 됨" aria-label="평단" autocomplete="off"><button type="button" class="st-del" aria-label="이 줄 삭제">✕</button>`;
+  if (it) { d.querySelector(".st-s").value = it.sym; d.querySelector(".st-q").value = String(r8(it.qty)); d.querySelector(".st-a").value = it.avg > 0 ? String(r4(it.avg)) : ""; }
+  $("stRows").appendChild(d); return d;
+}
+const stErr = m => { $("stErr").textContent = m || ""; $("stErr").hidden = !m; };
+async function openStake() {
+  $("stRows").innerHTML = ""; stErr(""); $("stSave").disabled = true; $("stModal").hidden = false;
+  try {
+    const r = await fetch("/api/upbit-staking"), d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+    d.items.forEach(stRow); if (!d.items.length) stRow();
+    $("stSave").disabled = false;   // 저장된 값을 못 읽었으면 저장을 막음 (빈 목록으로 덮어쓰지 않게)
+  } catch (e) { stErr("불러오지 못했어요: " + (e.message || e)); }
+}
+async function saveStake() {
+  const num = v => { const t = v.replace(/[,\s원]/g, ""); return t === "" ? null : /^\d*\.?\d+$|^\d+\.$/.test(t) ? Number(t) : NaN; }, items = [];
+  for (const el of $("stRows").children) {
+    const sym = el.querySelector(".st-s").value.trim().toUpperCase(), qty = num(el.querySelector(".st-q").value), avg = num(el.querySelector(".st-a").value);
+    if (!sym && qty == null && avg == null) continue;   // 빈 줄은 무시
+    if (!sym) return stErr("코인 심볼을 넣어 주세요 (예: ETH, SOL).");
+    if (!(qty > 0)) return stErr(`${sym} 수량을 숫자로 넣어 주세요.`);
+    if (Number.isNaN(avg)) return stErr(`${sym} 평단을 숫자로 넣어 주세요.`);
+    items.push({ sym, qty, avg });
+  }
+  stErr(""); $("stSave").disabled = true;
+  try {
+    const r = await fetch("/api/upbit-staking", { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ items }) }), d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+    $("stModal").hidden = true; openCx(true);
+  } catch (e) { stErr(e.message || String(e)); } finally { $("stSave").disabled = false; }
+}
+$("cxBody").addEventListener("click", e => { if (e.target.closest(".st-open")) openStake(); });
+$("stAdd").addEventListener("click", () => stRow().querySelector(".st-s").focus());
+$("stRows").addEventListener("click", e => { const b = e.target.closest(".st-del"); if (b) b.closest(".st-row").remove(); });
+$("stCancel").addEventListener("click", () => { $("stModal").hidden = true; });
+$("stSave").addEventListener("click", saveStake);
 // ---------- 미체결 주문 (업비트, 읽기 전용: 보기만 하고 주문·취소는 없음) ----------
 const CO_TYPE = { limit: "지정가", price: "시장가", market: "시장가", best: "최유리" };
 async function openCo() {
@@ -3788,6 +3845,7 @@ function paintCxDet(h, q) {
   $("cxDetCandle").innerHTML = kbCandle(q);
   $("cxDetHero").innerHTML = `<span class="lb">평가금액</span><span class="r"><b>${fmtKrw(h.val)}원</b><span class="${h.avg > 0 ? c : ""}">${h.avg > 0 ? `${signed(h.pnl, fmtKrw)}원 (${pct(h.rate)})` : "평단 없음"}</span></span>`;
   $("cxDetRows").innerHTML = row("보유수량", `${fmtHoldQty(h.qty)} ${esc(h.sym)}`)
+    + (h.staked > 0 ? row("스테이킹 (직접 입력)", `${fmtHoldQty(h.staked)} ${esc(h.sym)}`) : "")
     + (h.locked > 0 ? row("주문 중 수량", `${fmtHoldQty(h.locked)} ${esc(h.sym)}`) : "")
     + row("현재가", `${fmtCoin(h.price)}원${q && q.rate != null ? ` <span class="${qc}">(${pct(q.rate)})</span>` : ""}`)
     + row("매수평균가", h.avg > 0 ? `${fmtCoin(h.avg)}원` : "-")
@@ -4381,7 +4439,7 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
 
 /* 팝업 창을 아래로 쓸어 내리면 닫기 (아이폰 시트처럼). 창 안 목록이 맨 위일 때, 세로로 확실히 내릴 때만 */
 (function () {
-  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", koModal: "koClose", rlModal: "rlClose", anModal: "anClose", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel", usMore: "usClose", nwOrd: "nwCancel", ordPick: "opClose" };
+  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", koModal: "koClose", rlModal: "rlClose", anModal: "anClose", stModal: "stCancel", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel", usMore: "usClose", nwOrd: "nwCancel", ordPick: "opClose" };
   Object.keys(CLOSERS).forEach(id => {
     const modal = $(id), card = modal && modal.querySelector(".hold-card, .us-pop");
     if (!card) return;

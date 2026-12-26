@@ -1267,6 +1267,19 @@ def upbit_balance():
         return jsonify({"error": str(e)}), 502
 
 
+@app.route("/api/upbit-staking", methods=["GET", "PUT"])
+def upbit_staking():
+    """직접 입력한 스테이킹 수량. GET·PUT: {items: [{sym, qty, avg}]} (업비트 API가 스테이킹을 안 줘서 자산에 합칠 값을 파일에 보관)"""
+    try:
+        d = upbit_client.set_staking((request.get_json(silent=True) or {}).get("items")) if request.method == "PUT" else upbit_client.get_staking()
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        print(f"[업비트] 스테이킹 저장 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"저장하지 못했어요: {e}"}), 500
+    return jsonify({"items": [{"sym": k, **v} for k, v in d.items()]})
+
+
 @app.route("/api/upbit-orders")
 def upbit_orders():
     """내 업비트 미체결 주문 (읽기 전용, 주문조회 권한 키). 주문·취소 기능은 없음"""
