@@ -1727,6 +1727,40 @@ def themes():
     return jsonify({"themes": data.get("themes", [])})
 
 
+@app.route("/api/fin-debug")
+def fin_debug():
+    """[확인용] 재무·추정실적·투자의견 API 응답 모양 (정보 탭 '실적·의견' 구현 전 집 PC 확인용, 조회만 함): ?codes=005930,247540,069500
+    TR·경로·요청 값은 한국투자증권 공식 예제(open-trading-api) 기준. 첫 종목은 행을 넉넉히, 나머지는 행 수와 첫 행만"""
+    from datetime import datetime, timedelta, timezone
+    now = datetime.now(timezone(timedelta(hours=9)))
+    d2, d1 = now.strftime("%Y%m%d"), (now - timedelta(days=180)).strftime("%Y%m%d")
+    out = {"확인시각(KST)": now.strftime("%Y-%m-%d %H:%M:%S")}
+    codes = [c for c in request.args.get("codes", "005930,247540,007390,069500").split(",") if re.fullmatch(r"[0-9A-Z]{6}", c)][:5]
+    fin = "/uapi/domestic-stock/v1/finance/"
+    for n, code in enumerate(codes):
+        base = {"fid_cond_mrkt_div_code": "J", "fid_input_iscd": code}
+        jobs = [(f"{nm} {pn}", tr, fin + path, {"FID_DIV_CLS_CODE": pv, **base})
+                for nm, tr, path in (("손익계산서", "FHKST66430200", "income-statement"), ("재무비율", "FHKST66430300", "financial-ratio"), ("안정성비율", "FHKST66430600", "stability-ratio"))
+                for pn, pv in (("연간", "0"), ("분기", "1"))]
+        jobs += [("추정실적", "HHKST668300C0", "/uapi/domestic-stock/v1/quotations/estimate-perform", {"SHT_CD": code}),
+                 ("투자의견", "FHKST663300C0", "/uapi/domestic-stock/v1/quotations/invest-opinion",
+                  {"FID_COND_MRKT_DIV_CODE": "J", "FID_COND_SCR_DIV_CODE": "16633", "FID_INPUT_ISCD": code, "FID_INPUT_DATE_1": d1, "FID_INPUT_DATE_2": d2})]
+        res = out[code] = {}
+        for name, tr, path, params in jobs:
+            try:
+                status, body = kis_client._kis_get(tr, path, params)
+                r = {"http": status, "rt_cd": body.get("rt_cd"), "msg1": (body.get("msg1") or "").strip()}
+                for k, v in body.items():
+                    if k.startswith("output"):
+                        rows = v if isinstance(v, list) else [v]
+                        r[k] = {"행수": len(rows), "행": rows[:(12 if name in ("추정실적", "투자의견") else 6) if n == 0 else 1]}
+                res[name] = r
+            except Exception as e:
+                res[name] = {"error": f"{type(e).__name__}: {e}"}
+            time.sleep(0.15)
+    return app.response_class(json.dumps(out, ensure_ascii=False, indent=1), mimetype="application/json")
+
+
 @app.route("/api/kis-raw-debug")
 def kis_raw_debug():
     """[확인용] KIS 조회 API 원본 응답: ?tr=FHPST04830000&path=/uapi/domestic-stock/v1/quotations/daily-short-sale&p=KEY=값,KEY=값
