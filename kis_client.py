@@ -871,7 +871,7 @@ def get_nxt_quote(code):
         # base·change·rate: KIS가 계산한 기준가(전일 정규장 종가)와 그 대비 등락. 부호 포함
         # (11/30 08:11 실측: 기준가 821000, 전일대비 17000, 등락률 2.07 -> 날짜가 바뀐 직후에도 KIS 값이 정확)
         data = {"available": True, "price": price, "volume": _num(out.get("acml_vol")),
-                "high": _num(out.get("stck_hgpr")), "low": _num(out.get("stck_lwpr")),
+                "open": _num(out.get("stck_oprc")), "high": _num(out.get("stck_hgpr")), "low": _num(out.get("stck_lwpr")),
                 "base": _num(out.get("stck_sdpr")), "change": _num(out.get("prdy_vrss")),
                 "rate": _num(out.get("prdy_ctrt"))}
     NXT_CACHE[code] = {"data": data, "fetched_at": now}

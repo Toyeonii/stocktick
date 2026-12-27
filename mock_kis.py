@@ -432,7 +432,7 @@ def get_nxt_quote(code):
     r = _rng("nxt", code, int(time.time() // 30))
     p = _round_px(w.price * (1 + r.gauss(0, 0.002)))
     return {"available": True, "price": p, "volume": float(int(w.volume * 0.03)),
-            "high": max(p, _round_px(p * 1.003)), "low": min(p, _round_px(p * 0.997)),
+            "open": p, "high": max(p, _round_px(p * 1.003)), "low": min(p, _round_px(p * 0.997)),
             "base": w.base, "change": p - w.base, "rate": round((p - w.base) / w.base * 100, 2)}
 
 

@@ -245,6 +245,8 @@
   .stk-sum .ss-row.three { grid-template-columns: repeat(3, 1fr); }
   .stk-sum .ss-row span { display: block; font-size: 11px; color: var(--dim); margin-bottom: 2px; }
   .stk-sum .ss-row b { font-size: 13px; font-weight: 700; }
+  .stk-sum .d-tag { margin-left: 3px; font-weight: 500; }
+  .stk-sum .ss-wait b { color: var(--dim); }
   .stk-sum .ss-flow { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); }
   .stk-sum .ss-flow > div { min-width: 0; white-space: nowrap; } .stk-sum .ss-flow b { font-size: 12.5px; letter-spacing: -0.02em; }
   .stk-sum .ss-flow > :first-child { text-align: left; } .stk-sum .ss-flow > :last-child { text-align: right; }
@@ -6216,20 +6218,34 @@ function w52Html(price, lo, hi, fmt, loDate, hiDate, dir, noNow, title) {
     + `<div class="hi"><span class="px">${sg(dn)}<b>${fmt(hi)}</b></span>${lab("52주 최고", hiDate)}</div></div>`;
 }
 // 오늘 막대(국내 종목): 저가~고가 범위에 현재가(점)·시가(눈금)를 올림. 52주 막대와 같은 모양. 폰은 제목 줄에 거래량, PC는 차트 위 줄에 이미 있어 제목 줄 없음
-function dayHtml(q, dir, withTop, fm, volTxt) {
+function dayHtml(q, dir, withTop, fm, volTxt, tag) {   // tag: 제목 옆 작은 글자(NXT 프리마켓 등), 시가는 없어도 됨(tag가 있을 때만)
   fm = fm || fmtNum;
   const { open, high, low, price } = q;
-  if ([open, high, low, price].some(v => typeof v !== "number" || !(v > 0))) return "";
+  const hasOpen = typeof open === "number" && open > 0;
+  if ((!hasOpen && !tag) || [high, low, price].some(v => typeof v !== "number" || !(v > 0))) return "";
   const pos = v => (high > low ? Math.min(100, Math.max(0, (v - low) / (high - low) * 100)) : 50);
   const p = Math.min(97, Math.max(3, pos(price))), o = pos(open), op = Math.min(88, Math.max(12, o));
   const sg = v => `<em class="${v >= 0 ? "up" : "down"}">(${v >= 0 ? "+" : "-"}${Math.abs(v).toFixed(1)}%)</em>`;
   return `<div class="ss-52 ss-day">`
-    + `<div class="od-top"><span>금일 변동</span>${withTop ? `<span>거래량 ${volTxt != null ? volTxt : (q.volume == null ? "-" : fmtNum(q.volume))}</span>` : ""}</div>`
+    + `<div class="od-top"><span>금일 변동${tag ? ` <small class="d-tag">${tag}</small>` : ""}</span>${withTop ? `<span>거래량 ${volTxt != null ? volTxt : (q.volume == null ? "-" : fmtNum(q.volume))}</span>` : ""}</div>`
     + `<div class="now"><span class="${dir || ""}" style="left:${p}%;transform:translateX(-${p}%)">${fm(price)}</span></div>`
     + `<div class="lo"><span class="px"><b>${fm(low)}</b>${sg((price / low - 1) * 100)}</span><small>저가</small></div>`
-    + `<div class="w52-track"><u class="otick" style="left:${o}%"></u><i class="${dir || ""}" style="left:${p}%"></i></div>`
+    + `<div class="w52-track">${hasOpen ? `<u class="otick" style="left:${o}%"></u>` : ""}<i class="${dir || ""}" style="left:${p}%"></i></div>`
     + `<div class="hi"><span class="px">${sg((price / high - 1) * 100)}<b>${fm(high)}</b></span><small>고가</small></div>`
-    + `<div class="od"><span style="left:${op}%;transform:translateX(-${op}%)">시가 ${fm(open)}</span></div></div>`;
+    + `<div class="od"><span style="left:${op}%;transform:translateX(-${op}%)">${hasOpen ? "시가 " + fm(open) : "&nbsp;"}</span></div></div>`;
+}
+// 거래일 개장 전~첫 체결: KRX 시·고·저가가 비어 있으므로 NXT 프리마켓 값으로, 그것도 없으면 빈 막대로 자리를 지킴(카드·차트 높이가 9시에 바뀌지 않게)
+function preDayHtml(withTop) {
+  const k = getKST(), min = k.getHours() * 60 + k.getMinutes();
+  if (!isTradeDay(k) || min >= 930) return "";
+  const n = nxtData;
+  if (min >= 480 && min < 540 && n && n.available && n.volume > 0) {
+    const h = dayHtml(n, dirOf(n.change || 0), withTop, fmtNum, null, "NXT 프리마켓");
+    if (h) return h;
+  }
+  const msg = min >= 540 ? "첫 체결 후 표시돼요" : "09:00 개장 후 표시돼요";
+  return `<div class="ss-52 ss-day ss-wait"><div class="od-top"><span>금일 변동</span></div><div class="now"><span style="left:50%;transform:translateX(-50%);color:var(--dim);font-weight:500">${msg}</span></div>`
+    + `<div class="lo"><span class="px"><b>-</b></span><small>저가</small></div><div class="w52-track" style="background:#39415a"></div><div class="hi"><span class="px"><b>-</b></span><small>고가</small></div><div class="od"><span>&nbsp;</span></div></div>`;
 }
 // 폰 차트 탭의 차트 아래 요약: 오늘(시·고·저·현재가) 막대, 52주 막대, 투자자 순매수(최근 거래일)
 // 차트 아래 카드 맨 아랫줄: 오늘 거래·수급 4칸 (종목 정보와 같은 응답이라 추가 조회 없음). 값이 없는 종목·받는 중에는 '-'로 두어 카드 높이가 안 바뀜
@@ -6252,7 +6268,7 @@ function renderStkSum() {
   const base = q.price - (q.change || 0), c = v => (v == null ? "" : dirOf(v - base)), n = v => (v == null ? "-" : fmtNum(v));
   let h = "";
   // 오늘 막대(시·고·저·현재가): 시세 값이 모자라면(개장 전 등) 예전 시·고·저·거래량 4칸 줄로 대신 (PC는 차트 위 줄에 이미 있어 뺌)
-  const day = dayHtml(q, dirOf(q.change || 0), !isWide());
+  const day = dayHtml(q, dirOf(q.change || 0), !isWide()) || preDayHtml(!isWide());
   if (day) h += day;
   else if (!isWide()) h += `<div class="ss-row"><div><span>시가</span><b class="${c(q.open)}">${n(q.open)}</b></div><div><span>고가</span><b class="${c(q.high)}">${n(q.high)}</b></div>`
     + `<div><span>저가</span><b class="${c(q.low)}">${n(q.low)}</b></div><div><span>거래량</span><b>${n(q.volume)}</b></div></div>`;
@@ -6831,7 +6847,7 @@ async function loadNxt(code) {
   } catch (e) {
     if (reqId === nxtReq) nxtData = null;
   }
-  renderNxt();
+  renderNxt(); renderStkSum();
 }
 function startNxt(code) {
   nxtData = null; renderNxt();
