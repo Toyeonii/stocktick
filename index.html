@@ -1133,6 +1133,8 @@
   .tp-top .fb-v { font-size: 23px; }
   .tp-gap { text-align: right; font-size: 12px; color: var(--dim); white-space: nowrap; }
   .tp-gap b { display: block; margin-bottom: 1px; font-size: 16px; font-weight: 800; }
+  .tp-rec { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-top: 12px; padding: 9px 12px; border-radius: 9px; background: var(--raised); font-size: 12px; color: var(--dim); white-space: nowrap; }
+  .tp-rec small { font-size: 11px; } .tp-rec b { font-size: 13px; font-weight: 700; color: var(--text); } .tp-rec em { font-style: normal; }
   .tp-bar { position: relative; height: 8px; margin: 34px 7px 0; }
   .tp-bar::before { content: ""; position: absolute; left: 0; right: 0; top: 3px; height: 2px; background: #6b748c; }   /* 현재가 ~ 최저 목표가 빈 구간: 가는 선 (목표가 범위는 굵은 노란 막대) */
   .tp-bar .rng { position: absolute; top: 0; bottom: 0; min-width: 8px; border-radius: 4px; background: var(--gold); }
@@ -5360,7 +5362,7 @@ function renderDetailQuote(q) {
 
 // ---------- 정보 탭 '실적·의견' (국내 종목만): 최근 3년 실적·추정 + 증권사별 최신 투자의견 ----------
 // 정보 탭이 보일 때 조회하고(서버가 종목마다 하루 한 번만 KIS에 물어봄), 실적도 의견도 없는 종목과 ETF는 버튼을 숨김
-const FIN_VIEW_KEY = "stocktick_info_view", FIN_SHOW = 6;
+const FIN_VIEW_KEY = "stocktick_info_view", FIN_SHOW = 6, FIN_RECENT = 5;
 let fin = { code: null, data: null, error: null, loading: false, day: null, sel: null, all: false };
 let finView = localStorage.getItem(FIN_VIEW_KEY) === "fin" ? "fin" : "info";
 const finCode = () => {
@@ -5412,21 +5414,27 @@ function finBars(name, label, est, sel) {
       return `<button type="button" data-y="${i}" aria-pressed="${i === sel}" aria-label="${y.y}년${y.est ? " 추정" : ""} ${label} ${finEok(x)}"><span class="fb-bar" style="--z:${z}%">${bar}</span>${y.y.slice(2)}년</button>`;
     }).join("") + `</div></div>`;
 }
+function finPer(eps) {
+  const p = (lastQuotes[fin.code] || {}).price;
+  return p && eps > 0 ? p / eps : null;
+}
 function finEstHtml(est) {
   const ys = est.years, R = est.rows;
   let sel = fin.sel;
   if (sel == null || !ys[sel]) { sel = ys.findIndex(y => y.est); if (sel < 0) sel = ys.length - 1; }
   const won = v => (v == null ? "-" : Math.round(v).toLocaleString("ko-KR")), x1 = v => (v == null ? "-" : v.toFixed(1)), pc = v => (v == null ? "-" : v.toFixed(1) + "%");
   const margin = R.sales && R.op ? R.op.map((o, i) => (o == null || !R.sales[i] ? null : o / R.sales[i] * 100)) : null;
-  const rows = [["매출", R.sales, finEok], ["영업이익", R.op, finEok], ["영업이익률", margin, pc], ["순이익", R.net, finEok], ["EPS(원)", R.eps, won], ["PER(배)", R.per, x1], ["ROE", R.roe, pc], ["부채비율", R.debt, pc]].filter(r => r[1]);
+  // KIS가 주는 추정 PER은 추정한 날의 주가 기준이라, 추정 연도는 현재가 ÷ 추정 EPS로 다시 계산 (현재가가 움직이면 renderTarget이 갱신)
+  const per = R.per || (R.eps && ys.some(y => y.est)) ? ys.map((y, i) => (y.est && R.eps ? finPer(R.eps[i]) : R.per ? R.per[i] : null)) : null;
+  const rows = [["매출", R.sales, finEok], ["영업이익", R.op, finEok], ["영업이익률", margin, pc], ["순이익", R.net, finEok], ["EPS(원)", R.eps, won], ["PER(배)", per, x1], ["ROE", R.roe, pc], ["부채비율", R.debt, pc]].filter(r => r[1]);
   const cls = i => (i === sel ? ` class="sel"` : "");
   const bars = [["sales", "매출"], ["op", "영업이익"]].filter(b => R[b[0]]).map(b => finBars(b[0], b[1], est, sel)).join("");
   const d = est.date && est.date.length === 8 ? `${est.date.slice(0, 4)}.${est.date.slice(4, 6)}.${est.date.slice(6)}` : "";
   return `<section class="info-sec"><h3>재무 요약<span class="h3-sub">${ys[sel].y}년${ys[sel].est ? " 추정" : ""}</span></h3><div class="fb-row">${bars}</div>`
     + `<div class="fin-key"><span><i></i>실적</span>${ys.some(y => y.est) ? `<span><i class="est"></i>추정</span>` : ""}</div>`
     + `<table class="fin-t"><thead><tr><th scope="col"></th>${ys.map((y, i) => `<th scope="col"${cls(i)}>${y.y.slice(2)}년${y.est ? " <small>추정</small>" : ""}</th>`).join("")}</tr></thead><tbody>`
-    + rows.map(r => `<tr><th scope="row">${r[0]}</th>${r[1].map((v, i) => `<td${cls(i)}>${r[2](v)}</td>`).join("")}</tr>`).join("") + `</tbody></table>`
-    + `<p class="info-note">${ys.some(y => y.est) ? `추정은 애널리스트 한 명이 ${d ? d + "에 " : ""}낸 값이라 실제와 많이 다를 수 있어요. ` : ""}연간 실적이고 분기 실적은 한국투자증권이 주지 않아요.</p></section>`;
+    + rows.map(r => `<tr><th scope="row">${r[0]}</th>${r[1].map((v, i) => `<td${cls(i)}${r[1] === per && ys[i].est && R.eps ? ` data-per="${i}"` : ""}>${r[2](v)}</td>`).join("")}</tr>`).join("") + `</tbody></table>`
+    + `<p class="info-note">${ys.some(y => y.est) ? `추정은 애널리스트 한 명이 ${d ? d + "에 " : ""}낸 값이라 실제와 많이 다를 수 있어요. ${R.eps ? "추정 연도의 PER은 현재가로 계산했어요. " : ""}` : ""}연간 실적이고 분기 실적은 한국투자증권이 주지 않아요.</p></section>`;
 }
 const OPN = { buy: "매수", hold: "중립", sell: "매도", none: "의견 없음" };
 function finOpHtml(ops, days) {
@@ -5447,6 +5455,10 @@ function finOpHtml(ops, days) {
 }
 // 목표주가 막대: 현재가가 움직일 때마다 이 부분만 다시 그림
 function renderTarget() {
+  if (fin.data && fin.data.est && chartState && fin.code === chartState.code) document.querySelectorAll("#finBox [data-per]").forEach(td => {
+    const v = finPer(fin.data.est.rows.eps[+td.dataset.per]), t = v == null ? "-" : v.toFixed(1);
+    if (td.textContent !== t) td.textContent = t;
+  });
   const el = $("finTarget");
   if (!el || !fin.data || !chartState || fin.code !== chartState.code) return;
   const gs = fin.data.opinions.filter(o => o.goal).sort((a, b) => a.goal - b.goal), price = (lastQuotes[fin.code] || {}).price;
@@ -5455,6 +5467,15 @@ function renderTarget() {
   const gap = price ? (avg / price - 1) * 100 : null;
   let ends = "", h = `<div class="tp-top"><div><div class="fb-k">${one ? "목표주가" : "평균 목표주가"}</div><div class="fb-v">${fmtNum(Math.round(avg))}원</div></div>`
     + (gap == null ? "" : `<div class="tp-gap"><b class="${gap > 0 ? "up" : gap < 0 ? "down" : ""}">${gap > 0 ? "+" : ""}${gap.toFixed(1)}%</b>현재가 대비</div>`) + `</div>`;
+  // 평균에는 몇 달 전 의견도 섞이므로, 많은 종목은 가장 최근에 낸 곳만의 평균도 같이 (같은 날 나온 곳은 함께 넣음)
+  const by = fin.data.opinions.filter(o => o.goal);   // 최신순
+  if (by.length >= FIN_RECENT + 3) {
+    const since = by[FIN_RECENT - 1].date, rs = by.filter(o => o.date >= since);
+    if (rs.length < by.length) {
+      const ra = rs.reduce((s, o) => s + o.goal, 0) / rs.length, rg = price ? (ra / price - 1) * 100 : null;
+      h += `<div class="tp-rec"><span>최근 ${rs.length}곳 평균 <small>${+since.slice(4, 6)}/${+since.slice(6)} 이후</small></span><b>${fmtNum(Math.round(ra))}원${rg == null ? "" : ` <em class="${rg > 0 ? "up" : rg < 0 ? "down" : ""}">${rg > 0 ? "+" : ""}${rg.toFixed(1)}%</em>`}</b></div>`;
+    }
+  }
   if (price) {
     const a = Math.min(price, lo.goal), b = Math.max(price, hi.goal), pos = v => (b > a ? (v - a) / (b - a) * 100 : 50);
     const pp = pos(price), ap = pos(avg), lp = pos(lo.goal), rp = pos(hi.goal), lab = (p, c, t) => `<span class="tp-lab ${c}" style="left:${p}%;transform:translateX(-${p}%)">${t}</span>`;
