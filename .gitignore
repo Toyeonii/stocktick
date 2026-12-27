@@ -28,3 +28,7 @@ order_log.jsonl
 daily_report.json
 reports/
 event_seen.json
+stock_tail.json
+staking.json
+staking_demo.json
+.env.bak
