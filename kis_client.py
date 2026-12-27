@@ -2596,6 +2596,8 @@ def get_holidays():
             d = r.get("bass_dt")
             if d and r.get("opnd_yn") == "N" and datetime.strptime(d, "%Y%m%d").weekday() < 5:
                 days.add(d)
+        old = (datetime.strptime(today, "%Y%m%d") - timedelta(days=30)).strftime("%Y%m%d")
+        days |= {d for d in cached.get("days") or [] if old <= d < today}      # 응답은 오늘 이후만 줌 -> 지난 휴장일도 30일은 남겨야 '직전 거래일'을 맞게 구함
         out = {"fetched": today, "days": sorted(days)}
         _save_json(_HOLIDAY_FILE, out)
         return out
@@ -3019,7 +3021,7 @@ def _is_preopen(now=None):
 
 
 def _last_trade_day(now=None):
-    """오늘보다 앞선 가장 최근 거래일 YYYYMMDD (주말과, 받아 둔 휴장일 파일 기준)"""
+    """now(기본 오늘)보다 앞선 가장 최근 거래일 YYYYMMDD (주말과, 받아 둔 휴장일 파일 기준)"""
     off = set((_load_json(_HOLIDAY_FILE, {}) or {}).get("days") or [])
     d = (now or datetime.now(KST)) - timedelta(days=1)
     while d.weekday() >= 5 or d.strftime("%Y%m%d") in off:
@@ -3064,15 +3066,19 @@ def _close_before(code, day):
 
 def _preopen_minutes(code, c):
     """개장 전(오늘 분봉이 아직 없음): 지난 거래일 하루를 줌. 메모리에 있으면 그대로, 없으면 일별분봉으로 받고, 그것도 안 되면 저장해 둔 12:30~15:30"""
-    if not c["day"]:
+    if not c["day"] and time.time() - c.get("tried", 0) > 300:
+        c["tried"] = time.time()
         day = _last_trade_day()
         try:
-            rows = _fetch_day_min_rows(code, day)
+            for _ in range(5):                 # 휴장일 목록에 없는 휴장일이면 빈 응답이 오므로 하루씩 더 앞으로
+                rows = _fetch_day_min_rows(code, day)
+                if rows:
+                    c["rows"], c["day"], c["full"] = rows, day, True
+                    break
+                print(f"[KIS REST] {day} 분봉이 없어 그 전 거래일을 봄 ({code})", flush=True)
+                day = _last_trade_day(datetime.strptime(day, "%Y%m%d"))
         except Exception as e:
             print(f"[KIS REST] 지난 거래일 분봉 조회 실패 ({code}): {e}", flush=True)
-            rows = {}
-        if rows:
-            c["rows"], c["day"], c["full"] = rows, day, True
     if c["day"]:
         day, bars = c["day"], _stock_min_bars(c["rows"], c["day"])
     else:

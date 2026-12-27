@@ -342,6 +342,18 @@ class StockMinuteTest(unittest.TestCase):
             K.STOCK_MIN_CACHE.clear()
             K._is_preopen = oldpre
 
+    def test_past_holidays_kept(self):
+        import kis_client as K, tempfile, os
+        old = (K._HOLIDAY_FILE, K._kis_get, K.today_kst)
+        with tempfile.TemporaryDirectory() as td:
+            K._HOLIDAY_FILE, K.today_kst = os.path.join(td, "h.json"), lambda: "20261228"
+            K._kis_get = lambda *a: (200, {"rt_cd": "0", "output": [{"bass_dt": "20270101", "opnd_yn": "N"}]})
+            try:
+                K._save_json(K._HOLIDAY_FILE, {"fetched": "20261227", "days": ["20260925", "20261225"]})
+                self.assertEqual(K.get_holidays()["days"], ["20261225", "20270101"])
+            finally:
+                K._HOLIDAY_FILE, K._kis_get, K.today_kst = old
+
     def test_future_rows_dropped(self):
         import kis_client as K
         from datetime import datetime
@@ -375,14 +387,15 @@ class StockMinuteTest(unittest.TestCase):
         def kis(tr, path, params):
             if tr != "FHKST03010230":
                 raise RuntimeError("x")
-            self.assertEqual(params["FID_INPUT_DATE_1"], "20261224")
+            if params["FID_INPUT_DATE_1"] != "20261224":       # 휴장일 목록에서 빠진 12/25는 빈 응답 -> 하루 더 앞으로
+                return 200, {"rt_cd": "0", "output2": []}
             e = int(params["FID_INPUT_HOUR_1"][:2]) * 60 + int(params["FID_INPUT_HOUR_1"][2:4])
             return 200, {"rt_cd": "0", "output2": [self._row(hm(m), 180000 + m, 9, "20261224") for m in range(max(540, e - 119), e + 1)][::-1]}
         with tempfile.TemporaryDirectory() as td:
             import json
             hol = os.path.join(td, "h.json")
             with open(hol, "w") as f:
-                json.dump({"days": ["20261225"]}, f)
+                json.dump({"days": []}, f)
             names = ("datetime", "_fetch_stock_min_raw", "_kis_get", "_STOCK_TAIL_FILE", "_HOLIDAY_FILE", "_close_before")
             old, oldsleep = {n: getattr(K, n) for n in names}, K.time.sleep
             for n, v in zip(names, (Fake, minute, kis, os.path.join(td, "t.json"), hol, lambda c, d: 180800)):
