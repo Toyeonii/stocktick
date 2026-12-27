@@ -245,6 +245,9 @@
   .stk-sum .ss-row.three { grid-template-columns: repeat(3, 1fr); }
   .stk-sum .ss-row span { display: block; font-size: 11px; color: var(--dim); margin-bottom: 2px; }
   .stk-sum .ss-row b { font-size: 13px; font-weight: 700; }
+  .stk-sum .ss-flow { margin-top: 9px; padding-top: 8px; border-top: 1px solid var(--line); }
+  .stk-sum .ss-flow > div { min-width: 0; white-space: nowrap; } .stk-sum .ss-flow b { font-size: 12.5px; letter-spacing: -0.02em; }
+  .stk-sum .ss-flow > :first-child { text-align: left; } .stk-sum .ss-flow > :last-child { text-align: right; }
   .stk-sum .ss-t { font-size: 11px; color: var(--faint); margin: 10px 0 4px; }
   .stk-sum .up { color: var(--up); } .stk-sum .down { color: var(--down); }
   :is(.stk-sum, .us-line, .coin-line, .idx-info, .fx-extra, #w52Block) .ss-52 { display: grid; grid-template-columns: auto 1fr auto; align-items: center; column-gap: 12px; }
@@ -6229,6 +6232,18 @@ function dayHtml(q, dir, withTop, fm, volTxt) {
     + `<div class="od"><span style="left:${op}%;transform:translateX(-${op}%)">시가 ${fm(open)}</span></div></div>`;
 }
 // 폰 차트 탭의 차트 아래 요약: 오늘(시·고·저·현재가) 막대, 52주 막대, 투자자 순매수(최근 거래일)
+// 차트 아래 카드 맨 아랫줄: 오늘 거래·수급 4칸 (종목 정보와 같은 응답이라 추가 조회 없음). 값이 없는 종목·받는 중에는 '-'로 두어 카드 높이가 안 바뀜
+function flowRow(q, i) {
+  i = i || {};
+  const k = getKST(), pre = isTradeDay(k) && k.getHours() < 9;   // 개장 전 0은 '아직 없음'
+  const qty = v => (v == null || (pre && !v) ? ["-", ""] : [`${v > 0 ? "+" : ""}${fmtNum(v)}`, dirOf(v)]);
+  const amt = q.amount ?? i.amount, eok = amt ? amt / 1e8 : 0;
+  const amtTxt = !amt ? "-" : eok >= 1e4 ? `${(eok / 1e4).toFixed(1)}조` : eok >= 1 ? `${fmtNum(Math.round(eok))}억` : `${fmtNum(Math.round(amt / 1e4))}만`;
+  const cells = [isWide() ? ["회전율", i.turnover ? `${i.turnover}%` : "-", ""] : ["거래대금", amtTxt, ""],   // PC는 거래대금이 위 카드에 있음
+    ["거래량(전일비)", i.vol_vs_prev ? `${Math.round(i.vol_vs_prev)}%` : "-", "", "전일 하루 거래량을 100%로 본 오늘 거래량"],
+    ["외국인", ...qty(i.frgn_net_qty), "외국인 당일 순매수(주)"], ["프로그램", ...qty(i.pgm_net_qty), "프로그램매매 당일 순매수(주)"]];
+  return `<div class="ss-row ss-flow">` + cells.map(([n, v, c, t]) => `<div${t ? ` title="${t}"` : ""}><span>${n}</span><b class="${c}">${v}</b></div>`).join("") + `</div>`;
+}
 function renderStkSum() {
   const box = $("stkSum");
   const ok = (!isWide() || isWide2()) && chartState && !chartState.us && !chartState.coin && chartState.kind !== "index" && !chartState.fx;
@@ -6245,6 +6260,7 @@ function renderStkSum() {
   if (i && i.w52_high && i.w52_low) {
     h += w52Html(q.price, i.w52_low, i.w52_high, fmtNum, yymmdd(i.w52_low_date), yymmdd(i.w52_high_date), dirOf(q.change || 0), false, "52주 변동폭");
   }
+  if (h) h += flowRow(q, i);
   if (!h) { if (!box.hidden) { box.hidden = true; fitChartHeight(); } return; }
   if (box.innerHTML !== h) box.innerHTML = h;
   if (box.hidden) box.hidden = false;
