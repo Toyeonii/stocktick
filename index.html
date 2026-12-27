@@ -403,7 +403,8 @@
   }
   .gbtn:hover { color: var(--text); border-color: var(--dim); }
   .gbtn.gdrop { border-style: solid; font-size: 13px; }   /* 그룹 목록 펼치기 (칩 줄 맨 앞) */
-  .gbtn.gsrc { width: auto; padding: 0 8px; border-style: solid; font-size: 11px; font-weight: 800; letter-spacing: .03em; }   /* 목록 가격 기준 KRX/NXT */
+  .src-auto { margin-right: 4px; font-size: .86em; font-weight: 600; letter-spacing: 0; opacity: .75; }
+  .gbtn.gsrc { width: auto; white-space: nowrap; padding: 0 8px; border-style: solid; font-size: 11px; font-weight: 800; letter-spacing: .03em; }   /* 목록 가격 기준 KRX/NXT */
   .gbtn.gsrc.nxt { color: var(--gold); border-color: var(--gold); }
   .gbtn.gasset { width: auto; padding: 0 9px; border-style: solid; font-size: 11.5px; font-weight: 700; white-space: nowrap; }   /* 내 주식·내 코인 메뉴 */
   .gbtn.gsort { border-style: solid; display: inline-flex; align-items: center; justify-content: center; padding: 0; }
@@ -4765,14 +4766,24 @@ $("alertModal").addEventListener("keydown", e => { if (e.key === "Enter") saveAl
 
 // ---------- 목록 가격 기준: KRX / NXT ----------
 // var로 선언: renderList가 이 줄보다 먼저 불려도 안전하게 (그때는 KRX로 취급)
-var listSrc = (function () { try { return localStorage.getItem("stocktick_list_src") === "NXT" ? "NXT" : "KRX"; } catch (e) { return "KRX"; } })();
+// srcMode: 버튼으로 고른 것(AUTO·KRX·NXT), listSrc: 지금 실제로 보여주는 시장. 자동은 NXT 프리마켓(08:00~08:50)만 NXT, 나머지는 KRX(동시호가 예상가·정규장·종가·애프터)
+var srcMode = (function () { try { const v = localStorage.getItem("stocktick_list_mode"); return v === "KRX" || v === "NXT" ? v : "AUTO"; } catch (e) { return "AUTO"; } })();
+function resolveSrc() {
+  if (srcMode !== "AUTO") return srcMode;
+  const k = getKST(), min = k.getHours() * 60 + k.getMinutes();
+  return isTradeDay(k) && min >= 480 && min < 530 ? "NXT" : "KRX";
+}
+var listSrc = resolveSrc();
 var nxtQuotes = {}, lastNxtPrices = {}, nxtListTimer = null, nxtListBusy = false;
 function syncSrcBtn() {
-  const b = $("srcBtn");
-  b.textContent = listSrc;
-  b.classList.toggle("nxt", listSrc === "NXT");
-  $("sbSrc").textContent = listSrc; $("sbSrc").classList.toggle("nxt", listSrc === "NXT");
-  b.title = listSrc === "NXT" ? "목록 가격: NXT (넥스트레이드). 누르면 KRX로 바뀌어요" : "목록 가격: KRX (한국거래소). 누르면 NXT로 바뀌어요";
+  const auto = srcMode === "AUTO", ex = listSrc === "NXT" ? "NXT(넥스트레이드)" : "KRX(한국거래소)";
+  const next = { AUTO: "KRX로 고정돼요", KRX: "NXT로 고정돼요", NXT: "시간대에 맞춰 자동으로 바뀌어요" }[srcMode];
+  [$("srcBtn"), $("sbSrc")].forEach(b => {
+    b.innerHTML = (auto ? `<small class="src-auto">자동</small>` : "") + listSrc;
+    b.classList.toggle("nxt", listSrc === "NXT");
+    b.title = `목록 가격: ${ex}${auto ? ", 자동 (08:00~08:50은 NXT 프리마켓, 그 밖은 KRX)" : ""}. 누르면 ${next}`;
+    b.setAttribute("aria-label", b.title);
+  });
 }
 function applyNxtToRow(code, animate) {
   const priceEl = $(`price-${code}`), chEl = $(`change-${code}`), row = $(`row-${code}`), q = nxtQuotes[code];
@@ -4819,17 +4830,24 @@ function startNxtList() {
   nxtListTimer = setInterval(() => { if (!document.hidden) fetchNxtList(); }, 5000);   // 서버가 종목별로 5초 캐시
 }
 $("srcBtn").addEventListener("click", () => {
-  listSrc = listSrc === "KRX" ? "NXT" : "KRX";
-  try { localStorage.setItem("stocktick_list_src", listSrc); } catch (e) {}
+  srcMode = { AUTO: "KRX", KRX: "NXT", NXT: "AUTO" }[srcMode];
+  try { localStorage.setItem("stocktick_list_mode", srcMode); } catch (e) {}
+  applySrc();
+});
+function applySrc() {   // 고른 기준·시간대에 맞는 시장으로 목록을 다시 칠함
+  const was = listSrc;
+  listSrc = resolveSrc();
   syncSrcBtn();
+  if (listSrc === was) return;
   watchlist.forEach(w => {
     if (listSrc === "NXT") applyNxtToRow(w.code, false);
     else if (lastQuotes[w.code]) applyQuoteToRow(lastQuotes[w.code], false);
   });
   startNxtList();
-});
+}
 syncSrcBtn();
 startNxtList();
+setInterval(() => { if (srcMode === "AUTO" && resolveSrc() !== listSrc) applySrc(); }, 2000);   // 08:00·08:50에 저절로 바뀜
 
 // ---------- 상세에서 이전/다음 종목으로 이동 (폰) ----------
 function updateDetailNav() {
