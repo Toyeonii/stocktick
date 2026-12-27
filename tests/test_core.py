@@ -1262,3 +1262,46 @@ class FinOpinionTest(unittest.TestCase):
             self.assertEqual(len(calls), 4)     # 일부 실패는 저장하지 않고, 다 받은 뒤에는 다시 묻지 않음
         finally:
             self.K._kis_get = old
+
+
+class NxtPanelTest(unittest.TestCase):
+    """호가·체결·거래원을 NXT(NX)로 조회: 시장 구분값이 KIS까지 가고, KRX 캐시와 섞이지 않음"""
+    def test_market_param_and_cache(self):
+        import kis_client as K
+        asked = []
+
+        class R:
+            status_code = 200
+
+            def __init__(self, body):
+                self._b = body
+
+            def json(self):
+                return self._b
+
+        def get(url, headers=None, params=None, timeout=None):
+            mk = params["FID_COND_MRKT_DIV_CODE"]
+            asked.append((url.rsplit("/", 1)[-1], mk))
+            px = "919000" if mk == "NX" else "940000"
+            if "asking" in url:
+                return R({"rt_cd": "0", "output1": {"askp1": px, "askp_rsqn1": "10", "bidp1": px, "bidp_rsqn1": "5", "aspr_acpt_hour": "083325"}, "output2": {}})
+            if "ccnl" in url:
+                return R({"rt_cd": "0", "output": [{"stck_cntg_hour": "083351", "stck_prpr": px, "cntg_vol": "3"}]})
+            return R({"rt_cd": "0", "output": [{"seln_mbcr_name1": "키움증권", "total_seln_qty1": "7776" if mk == "NX" else "1"}]})
+
+        class S:
+            pass
+        s = S(); s.get = get
+        old = K._rest_session, K._get_access_token
+        K._rest_session, K._get_access_token = s, lambda: "t"
+        for c in (K.ASKING_RAW_CACHE, K.TICKS_CACHE, K.MEMBERS_CACHE):
+            c.clear()
+        try:
+            self.assertEqual([K.get_orderbook("009150", m)["asks"][-1]["price"] for m in ("J", "NX", "J")], [940000, 919000, 940000])
+            self.assertEqual([K.get_ticks("009150", m)["rows"][0]["price"] for m in ("J", "NX")], [940000, 919000])
+            self.assertEqual([K.get_members("009150", m)["sell"][0]["qty"] for m in ("J", "NX")], [1, 7776])
+            self.assertEqual(len(asked), 6)
+        finally:
+            K._rest_session, K._get_access_token = old
+            for c in (K.ASKING_RAW_CACHE, K.TICKS_CACHE, K.MEMBERS_CACHE):
+                c.clear()

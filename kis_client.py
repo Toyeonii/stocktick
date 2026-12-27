@@ -932,23 +932,23 @@ ASKING_RAW_CACHE = {}   # code -> (fetched_at, http_status, body)
 ASKING_RAW_TTL = 1.5
 
 
-def _asking_raw_cached(code):
-    now = time.time()
-    c = ASKING_RAW_CACHE.get(code)
+def _asking_raw_cached(code, market="J"):
+    now, key = time.time(), (code, market)
+    c = ASKING_RAW_CACHE.get(key)
     if c and now - c[0] < ASKING_RAW_TTL:
         return c[1], c[2]
-    status, body = _fetch_expected_raw(code, "J")
-    ASKING_RAW_CACHE[code] = (now, status, body)
+    status, body = _fetch_expected_raw(code, market)
+    ASKING_RAW_CACHE[key] = (now, status, body)
     if len(ASKING_RAW_CACHE) > 40:   # 오래된 것부터 정리
         for k in sorted(ASKING_RAW_CACHE, key=lambda x: ASKING_RAW_CACHE[x][0])[:10]:
             ASKING_RAW_CACHE.pop(k, None)
     return status, body
 
 
-def get_orderbook(code):
-    """매도·매수 10단 호가 -> {"available", "asks": [ask10..ask1], "bids": [bid1..bid10], "total_ask", "total_bid", "time"}
+def get_orderbook(code, market="J"):
+    """매도·매수 10단 호가 (market: J=KRX, NX=NXT) -> {"available", "asks": [ask10..ask1], "bids": [bid1..bid10], "total_ask", "total_bid", "time"}
     asks/bids 항목은 {"price", "qty"}. 호가가 비어 있으면(장 시작 전·마감 후 등) available=False"""
-    status, body = _asking_raw_cached(code)
+    status, body = _asking_raw_cached(code, market)
     o = body.get("output1")
     if status != 200 or body.get("rt_cd") != "0" or not isinstance(o, dict) or not o:
         return {"available": False, "msg": body.get("msg1") or "호가 정보가 없어요."}
@@ -967,17 +967,19 @@ TICKS_CACHE = {}
 TICKS_TTL = 1.5
 
 
-def get_ticks(code):
-    """주식현재가 체결(FHKST01010300) -> {"available", "rows": [{"time", "price", "qty"}]} 최신 체결이 맨 앞, 최대 10건"""
+def get_ticks(code, market="J"):
+    """주식현재가 체결(FHKST01010300, market: J=KRX, NX=NXT) -> {"available", "rows": [{"time", "price", "qty"}]} 최신 체결이 맨 앞, 최대 10건"""
     now = time.time()
-    c = TICKS_CACHE.get(code)
+    key = (code, market)
+    sided = (lambda d: _with_sides(code, d)) if market == "J" else (lambda d: d)   # 매수·매도 구분은 KRX 웹소켓 기록이라 NXT 체결에는 붙이지 않음
+    c = TICKS_CACHE.get(key)
     if c and now - c[0] < TICKS_TTL:
-        return _with_sides(code, c[1])
+        return sided(c[1])
     token = _get_access_token()
     headers = {"authorization": f"Bearer {token}", "appkey": APP_KEY, "appsecret": APP_SECRET,
                "tr_id": "FHKST01010300", "custtype": "P"}
     resp = _rest_session.get(f"{REST_BASE}/uapi/domestic-stock/v1/quotations/inquire-ccnl",
-                             headers=headers, params={"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code},
+                             headers=headers, params={"FID_COND_MRKT_DIV_CODE": market, "FID_INPUT_ISCD": code},
                              timeout=REST_TIMEOUT)
     body = resp.json()
     out = body.get("output")
@@ -987,11 +989,11 @@ def get_ticks(code):
         rows = [{"time": (r.get("stck_cntg_hour") or "").strip(), "price": _num(r.get("stck_prpr")), "qty": _num(r.get("cntg_vol"))}
                 for r in out[:10] if _num(r.get("stck_prpr"))]
         data = {"available": bool(rows), "rows": rows}
-    TICKS_CACHE[code] = (now, data)
+    TICKS_CACHE[key] = (now, data)
     if len(TICKS_CACHE) > 40:
         for k in sorted(TICKS_CACHE, key=lambda x: TICKS_CACHE[x][0])[:10]:
             TICKS_CACHE.pop(k, None)
-    return _with_sides(code, data)
+    return sided(data)
 
 
 def _with_sides(code, data):
@@ -1013,12 +1015,12 @@ MEMBERS_CACHE = {}
 MEMBERS_TTL = 2
 
 
-def _fetch_members_raw(code):
+def _fetch_members_raw(code, market="J"):
     token = _get_access_token()
     headers = {"authorization": f"Bearer {token}", "appkey": APP_KEY, "appsecret": APP_SECRET,
                "tr_id": "FHKST01010600", "custtype": "P"}
     resp = _rest_session.get(f"{REST_BASE}/uapi/domestic-stock/v1/quotations/inquire-member",
-                             headers=headers, params={"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code},
+                             headers=headers, params={"FID_COND_MRKT_DIV_CODE": market, "FID_INPUT_ISCD": code},
                              timeout=REST_TIMEOUT)
     return resp.status_code, resp.json()
 
@@ -1034,14 +1036,15 @@ def _member_output(body):
     return None
 
 
-def get_members(code):
-    """주식현재가 회원사(FHKST01010600) -> {"available", "sell": [{name, qty, ratio, chg}], "buy": [...], "glob": {"sell", "buy"}}
+def get_members(code, market="J"):
+    """주식현재가 회원사(FHKST01010600, market: J=KRX, NX=NXT) -> {"available", "sell": [{name, qty, ratio, chg}], "buy": [...], "glob": {"sell", "buy"}}
     sell·buy는 거래량 많은 순 최대 5개 회원사. glob은 외국계 증권사 합계(없으면 None)"""
     now = time.time()
-    c = MEMBERS_CACHE.get(code)
+    key = (code, market)
+    c = MEMBERS_CACHE.get(key)
     if c and now - c[0] < MEMBERS_TTL:
         return c[1]
-    status, body = _fetch_members_raw(code)
+    status, body = _fetch_members_raw(code, market)
     o = _member_output(body)
     if status != 200 or body.get("rt_cd") != "0":
         data = {"available": False, "msg": body.get("msg1") or "거래원 정보가 없어요."}
@@ -1066,7 +1069,7 @@ def get_members(code):
             data = {"available": False, "msg": "거래원 정보가 아직 없어요. 장이 열려 있지 않거나 필드 이름이 달라서일 수 있어요. /api/members-debug?code=" + code + " 확인"}
         else:
             data = {"available": True, "sell": sell, "buy": buy, "glob": {"sell": gs, "buy": gb} if gs is not None or gb is not None else None}
-    MEMBERS_CACHE[code] = (now, data)
+    MEMBERS_CACHE[key] = (now, data)
     if len(MEMBERS_CACHE) > 40:
         for k in sorted(MEMBERS_CACHE, key=lambda x: MEMBERS_CACHE[x][0])[:10]:
             MEMBERS_CACHE.pop(k, None)

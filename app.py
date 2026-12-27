@@ -831,6 +831,11 @@ def expected_quotes():
     return jsonify(out)
 
 
+def _kr_market():
+    """?market=NX 이면 NXT(프리마켓 때 화면이 붙임), 그 밖에는 모두 KRX(J)"""
+    return "NX" if request.args.get("market", "").strip().upper() == "NX" else "J"
+
+
 @app.route("/api/orderbook")
 def orderbook():
     """호가창: 매도·매수 10단과 잔량 (선택한 종목만, 화면이 2초마다 조회)"""
@@ -844,7 +849,7 @@ def orderbook():
     if not re.fullmatch(r"[0-9A-Z]{6}", code):
         return jsonify({"error": "종목코드는 6자리여야 해요."}), 400
     try:
-        return jsonify(kis_client.get_orderbook(code))
+        return jsonify(kis_client.get_orderbook(code, _kr_market()))
     except Exception as e:
         print(f"[KIS REST] 호가 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
         return jsonify({"error": f"호가 조회 실패: {e}"}), 502
@@ -863,7 +868,7 @@ def ticks():
     if not re.fullmatch(r"[0-9A-Z]{6}", code):
         return jsonify({"error": "종목코드는 6자리여야 해요."}), 400
     try:
-        return jsonify(kis_client.get_ticks(code))
+        return jsonify(kis_client.get_ticks(code, _kr_market()))
     except Exception as e:
         print(f"[KIS REST] 체결 내역 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
         return jsonify({"error": f"체결 내역 조회 실패: {e}"}), 502
@@ -876,7 +881,7 @@ def members():
     if not re.fullmatch(r"[0-9A-Z]{6}", code):
         return jsonify({"error": "종목코드는 6자리여야 해요."}), 400
     try:
-        return jsonify(kis_client.get_members(code))
+        return jsonify(kis_client.get_members(code, _kr_market()))
     except Exception as e:
         print(f"[KIS REST] 거래원 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
         return jsonify({"error": f"거래원 조회 실패: {e}"}), 502

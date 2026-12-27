@@ -387,7 +387,7 @@ def get_investor_daily(code, date):
     return {"rows": rows, "market": "UN"}
 
 
-def get_orderbook(code):
+def get_orderbook(code, market="J"):
     """가상 호가 10단: 현재가 위로 매도, 아래로 매수. 2초마다 잔량만 바뀜"""
     w = _stock(code)
     t = _tick(w.price)
@@ -402,7 +402,7 @@ def get_orderbook(code):
             "time": _now().strftime("%H%M%S")}
 
 
-def get_ticks(code):
+def get_ticks(code, market="J"):
     """가상 최근 체결 10건: 현재가 근처 가격, 2초마다 새로 만들어짐"""
     w = _stock(code)
     t = _tick(w.price)
@@ -412,7 +412,7 @@ def get_ticks(code):
     return {"available": True, "rows": rows, "strength": {"buy": 35 + int(_rng("str", code, int(time.time() // 20)).random() * 40), "n": 100}}
 
 
-def get_members(code):
+def get_members(code, market="J"):
     """가상 거래원: 회원사 이름은 실제 증권사 이름, 수량은 거래량 기준으로 2초마다 조금씩 흔들림"""
     w = _stock(code)
     r = _rng("mem", code, int(time.time() // 3))

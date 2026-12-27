@@ -6949,6 +6949,12 @@ function bookStripHtml(base, q, coin) {   // 스크롤하면 맨 위에 고정�
   const l2 = it("상한", up, "up") + it("하한", dn, "down") + it("상VI", o ? tickUp(o * 11 / 10) : 0, "up") + it("하VI", o ? tickDown(o * 9 / 10) : 0, "down");
   return `<div class="bk-strip"><div><div class="sr">${l1}</div><div class="sr">${l2}</div></div></div>`;
 }
+// 프리마켓(08:00~08:50)에는 KRX 호가·체결·거래원이 비어 있어 NXT 것을 보여줌. NXT에 없는 종목은 KRX 그대로(08:30부터 동시호가 호가가 들어옴)
+function panelNx() {
+  const k = getKST(), min = k.getHours() * 60 + k.getMinutes();
+  return !!chartState && !chartState.coin && isTradeDay(k) && min >= 480 && min < 530 && !(nxtData && nxtData.available === false);
+}
+const mktQ = nx => (nx ? "&market=NX" : "");
 function renderBook() {
   const box = $("bookBox"), note = $("bookNote"), d = bookData, coin = !!(chartState && chartState.coin);
   const qn = coin ? fmtCoinQty : fmtNum;   // 코인 수량은 소수
@@ -6961,7 +6967,7 @@ function renderBook() {
     note.textContent = d === undefined ? "호가를 불러오는 중…" : (window.IS_DEMO ? demoNote : (d.msg || "호가 정보가 없어요. 장이 열려 있지 않을 수 있어요."));
     return;
   }
-  const q = chartState && lastQuotes[chartState.code], now = q && q.price;
+  const nx = !!d.nx, q = nx ? (nxtData && nxtData.available ? nxtData : {}) : chartState && lastQuotes[chartState.code], now = q && q.price;   // NXT 호가면 현재가·고가·저가 표시도 NXT 값으로
   const base = coin ? (q && q.price > 0 ? q.price - q.change : null) : stockInfo && stockInfo.base;   // 코인 기준은 전일 종가(= 현재가 - 전일 대비)
   const pf = coin ? fmtCoin : fmtNum;
   const maxQ = Math.max(1, ...d.asks.map(r => r.qty || 0), ...d.bids.map(r => r.qty || 0));
@@ -6990,7 +6996,7 @@ function renderBook() {
     + `<div class="bk-ratio"><span class="a" style="width:${pa.toFixed(1)}%"></span><span class="b" style="width:${(100 - pa).toFixed(1)}%"></span></div>`;
   const t = typeof d.time === "number" ? `${new Date(d.time).toLocaleTimeString("en-GB", { timeZone: "Asia/Seoul" })} 기준`   // 코인: 밀리초 시각
     : d.time && d.time.length === 6 ? `${d.time.slice(0, 2)}:${d.time.slice(2, 4)}:${d.time.slice(4, 6)} 기준` : "매도·매수 10단";
-  $("bookSub").textContent = t;
+  $("bookSub").textContent = (nx ? "NXT 프리마켓 · " : "") + t;
   note.textContent = window.IS_DEMO ? demoNote : coin ? "업비트 호가 기준(매도·매수 10단), 2초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 잔량이고 수량 단위는 코인 개수예요. 잔량 증감은 직전 조회와 비교한 값이에요." : "한국투자증권 호가 기준, 2초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 잔량이에요. VI는 시가 ±10%로 계산한 정적 VI 참고값이라 증권사 앱과 한 호가 다를 수 있어요.";
 }
 $("bookBox").addEventListener("scroll", () => $("bookBox").classList.toggle("scrolled", $("bookBox").scrollTop > 6), { passive: true });
@@ -6998,8 +7004,10 @@ async function loadBook(code) {
   const reqId = ++bookReq;
   let d;
   try {
-    const r = await fetch(`/api/orderbook?code=${code}`);
+    const nx = panelNx(), r = await fetch(`/api/orderbook?code=${code}${mktQ(nx)}`);
     const j = await r.json().catch(() => null);
+    if (nx && j) j.nx = true;
+    if (tickData && !!tickData.nx !== nx) tickData = undefined;   // 시장이 바뀌면 이전 시장의 체결은 지움
     d = r.ok && j ? j : { available: false, msg: (j && j.error) || "호가를 불러오지 못했어요." };
   } catch (e) {
     d = { available: false, msg: "서버에 연결하지 못했어요." };
@@ -7014,15 +7022,16 @@ function fillBookChg(code, d) {   // KIS가 증감을 안 주면(chg가 없으�
   if (!d || !d.available) { prevBook = null; return; }
   const rows = d.asks.concat(d.bids);
   if (!rows.some(r => r.chg == null) ) { prevBook = null; return; }
-  const prev = prevBook && prevBook.code === code ? prevBook.map : null;
+  const prev = prevBook && prevBook.code === code && prevBook.nx === !!d.nx ? prevBook.map : null;
   for (const r of rows) if (r.chg == null) r.chg = prev && r.price ? (r.qty || 0) - (prev[r.price] || 0) : 0;
-  prevBook = { code, map: Object.fromEntries(rows.filter(r => r.price).map(r => [r.price, r.qty || 0])) };
+  prevBook = { code, nx: !!d.nx, map: Object.fromEntries(rows.filter(r => r.price).map(r => [r.price, r.qty || 0])) };
 }
 async function loadTicks(code) {   // 최근 체결 내역은 따로 받아서 오면 호가 화면만 다시 그림 (실패해도 호가에는 영향 없음)
   try {
-    const r = await fetch(`/api/ticks?code=${code}`);
+    const nx = panelNx(), r = await fetch(`/api/ticks?code=${code}${mktQ(nx)}`);
     const j = await r.json().catch(() => null);
-    if (!chartState || chartState.code !== code || curTab !== "book") return;
+    if (!chartState || chartState.code !== code || curTab !== "book" || nx !== panelNx()) return;
+    if (nx && j) j.nx = true;
     tickData = r.ok && j ? j : undefined;
     renderBook();
   } catch (e) { /* 무시 */ }
@@ -7058,15 +7067,16 @@ function renderMem() {
   for (let i = 0; i < 5; i++) { const s = d.sell[i], b = d.buy[i]; h += `<div class="mem-row">${bar(s, "s")}${nm(s, "s")}${nm(b, "b")}${bar(b, "b")}</div>`; }
   if (d.glob) h += `<div class="mem-row glob">${bar(d.glob.sell != null ? { qty: d.glob.sell } : null, "s")}<span class="nm">외국계합</span><span class="nm">외국계합</span>${bar(d.glob.buy != null ? { qty: d.glob.buy } : null, "b")}</div>`;
   box.innerHTML = h;
-  $("memSub").textContent = "매도·매수 상위 5, 주";
+  $("memSub").textContent = (d.nx ? "NXT 프리마켓 · " : "") + "매도·매수 상위 5, 주";
   note.textContent = window.IS_DEMO ? demoNote : "한국투자증권 거래원(회원사) 기준, 3초마다 갱신돼요. 파란색은 매도, 빨간색은 매수 거래량이에요. 외국계합은 외국계 증권사 전체 합계예요.";
 }
 async function loadMem(code) {
   const reqId = ++memReq;
   let d;
   try {
-    const r = await fetch(`/api/members?code=${code}`);
+    const nx = panelNx(), r = await fetch(`/api/members?code=${code}${mktQ(nx)}`);
     const j = await r.json().catch(() => null);
+    if (nx && j) j.nx = true;
     d = r.ok && j ? j : { available: false, msg: (j && j.error) || "거래원을 불러오지 못했어요." };
   } catch (e) {
     d = { available: false, msg: "서버에 연결하지 못했어요." };
