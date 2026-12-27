@@ -1089,6 +1089,70 @@
   .info-grid .info-sec + .info-sec { margin-top: 0; }
   .info-grid .kv { grid-template-columns: 1fr; }
 
+  /* 정보 탭의 '시세·투자정보 | 실적·의견' (국내 종목만) */
+  .index-mode .info-wrap, .coin-mode .info-wrap, .fx-mode .info-wrap { display: none; }
+  .chart-col > .info-wrap { margin-top: 18px; }
+  .info-wrap .fin-seg { display: flex; margin-bottom: 14px; }
+  .info-wrap .fin-seg button { flex: 1; padding: 7px 6px; font-size: 12px; white-space: nowrap; }
+  .info-wrap.no-fin .fin-seg { display: none; }
+  .info-wrap.v-fin :is(.info-grid, #w52Block) { display: none; }
+  .info-wrap:not(.v-fin) .fin { display: none; }
+  .fin { container: fin / inline-size; }
+  .fin .info-sec + .info-sec { margin-top: 30px; }
+  .fin h3 { margin-bottom: 12px; }
+  .fin-msg { padding: 44px 0; text-align: center; font-size: 12.5px; line-height: 1.6; color: var(--dim); }
+  .fin-msg button { margin-top: 10px; padding: 6px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--raised); color: var(--text); font-size: 12px; font-weight: 600; cursor: pointer; }
+  /* 매출·영업이익 막대: 해를 누르면 위 숫자와 아래 표가 그 해로 */
+  .fb-row { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+  .fb-k { font-size: 12px; color: var(--dim); }
+  .fb-v { margin-top: 3px; font-size: 19px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: proportional-nums; white-space: nowrap; }
+  .fb-d { min-height: 16px; margin-top: 2px; font-size: 11.5px; font-weight: 700; white-space: nowrap; }
+  .fb-d span { font-weight: 500; color: var(--dim); }
+  .fb-plot { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; margin-top: 8px; }
+  .fb-plot button { display: block; min-width: 0; padding: 6px 0 5px; border: 0; border-radius: 8px; background: none; color: var(--dim); font-size: 11px; cursor: pointer; }
+  .fb-plot button:hover { color: var(--text); }
+  .fb-plot button[aria-pressed="true"] { background: var(--raised); color: var(--text); font-weight: 700; }
+  .fb-bar { position: relative; display: block; height: 76px; margin-bottom: 5px; }
+  .fb-bar::after { content: ""; position: absolute; left: 0; right: 0; top: var(--z); height: 1px; background: #39415a; }
+  .fb-bar i { position: absolute; left: 50%; width: min(20px, 62%); transform: translateX(-50%); min-height: 2px; background: var(--gold); border-radius: 4px 4px 0 0; }
+  .fb-bar i.neg { border-radius: 0 0 4px 4px; }
+  .fb-bar i.est, .fin-key i.est { background: rgba(233, 185, 73, .2); border: 1.5px dashed var(--gold); }
+  .fb-bar i.est:not(.neg) { border-bottom: 0; } .fb-bar i.est.neg { border-top: 0; }
+  .fin-key { display: flex; gap: 14px; margin-top: 8px; font-size: 11px; color: var(--dim); }
+  .fin-key span { display: inline-flex; align-items: center; gap: 5px; }
+  .fin-key i { width: 10px; height: 10px; border-radius: 3px; background: var(--gold); }
+  .fin-t { width: 100%; margin-top: 12px; border-collapse: collapse; table-layout: fixed; font-size: 12px; }
+  .fin-t th, .fin-t td { padding: 8px 6px 8px 0; text-align: right; white-space: nowrap; border-bottom: 1px solid var(--line); font-weight: 600; letter-spacing: -0.02em; }
+  .fin-t thead th { color: var(--dim); font-weight: 500; }
+  .fin-t :is(th, td):first-child { width: 62px; padding-left: 0; text-align: left; font-weight: 500; color: var(--dim); }
+  .fin-t .sel { background: var(--raised); }
+  .fin-t thead .sel { color: var(--text); font-weight: 700; border-radius: 6px 6px 0 0; }
+  .fin-t small { font-size: 10px; font-weight: 500; }
+  /* 증권사 의견 */
+  .tp-top { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; }
+  .tp-top .fb-v { font-size: 23px; }
+  .tp-gap { text-align: right; font-size: 12px; color: var(--dim); white-space: nowrap; }
+  .tp-gap b { display: block; margin-bottom: 1px; font-size: 16px; font-weight: 800; }
+  .tp-bar { position: relative; height: 6px; margin: 34px 7px 0; border-radius: 3px; background: var(--raised); }
+  .tp-bar .rng { position: absolute; top: 0; bottom: 0; min-width: 6px; border-radius: 3px; background: var(--gold); }
+  .tp-bar .avg { position: absolute; top: -5px; width: 2px; height: 16px; margin-left: -1px; background: var(--text); box-shadow: 0 0 0 2px var(--bg); }
+  .tp-bar .cur { position: absolute; top: 50%; width: 12px; height: 12px; border-radius: 50%; background: #fff; box-shadow: 0 0 0 2px var(--bg); transform: translate(-50%, -50%); }
+  .tp-lab { position: absolute; bottom: 14px; font-size: 11px; font-weight: 700; white-space: nowrap; }
+  .tp-lab.a { color: var(--dim); font-weight: 600; }
+  .tp-ends { display: flex; justify-content: space-between; margin: 12px 0 0; font-size: 12px; }
+  .tp-ends b { font-weight: 700; } .tp-ends small { display: block; margin-top: 2px; font-size: 11px; color: var(--dim); }
+  .tp-ends > :last-child { text-align: right; }
+  .op-t { width: 100%; margin-top: 16px; border-collapse: collapse; font-size: 12.5px; }
+  .op-t th, .op-t td { padding: 9px 0 9px 8px; border-bottom: 1px solid var(--line); text-align: right; white-space: nowrap; font-weight: 600; }
+  .op-t th { padding-top: 6px; padding-bottom: 6px; font-size: 11.5px; font-weight: 500; color: var(--dim); }
+  .op-t :is(th, td):first-child { padding-left: 0; text-align: left; }
+  .op-t td:first-child small { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; color: var(--dim); }
+  .op-t td.d { color: var(--dim); font-weight: 500; } .op-t td.no { color: var(--dim); font-weight: 500; }
+  .op-more { display: block; width: 100%; margin-top: 10px; padding: 9px 0; border: 0; border-radius: 9px; background: var(--raised); color: var(--dim); font-size: 12px; font-weight: 600; cursor: pointer; }
+  .op-more:hover { color: var(--text); }
+  @container fin (max-width: 330px) { .fb-row { gap: 12px; } .fb-v { font-size: 17px; } .fin-t { font-size: 11px; } .fin-t :is(th, td):first-child { width: 54px; } }
+  @container fin (min-width: 620px) { .fb-bar { height: 100px; } }
+
   /* clip: hidden과 달리 스크롤 영역을 만들지 않아서, 좁은 창에서도 탭·화살표의 sticky가 동작함 */
   .info-col { min-width: 0; overflow-x: clip; }
   .col-split { display: none; }   /* 좁은 창에서는 쓰지 않음 */
@@ -1118,7 +1182,7 @@
     .detail-body.m-info:not(.index-mode) .info-col { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
     .detail-body.m-info:not(.index-mode) .tab-panel:not([hidden]) { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding-bottom: calc(16px + env(safe-area-inset-bottom, 0px)); }
     .detail-body.m-info:not(.index-mode) .dnav-bar { top: 4px; }   /* 화살표 막대: 스크롤 칸 맨 위에 붙음 */
-    .detail-body.m-info:not(.index-mode) .tab-panel[data-panel="info"] > .w52 { position: sticky; top: 0; z-index: 2; margin: 0 0 4px; padding: 6px 2px 4px; background: var(--panel); border-bottom: 1px solid var(--line); }
+    .detail-body.m-info:not(.index-mode) .tab-panel[data-panel="info"] .info-wrap > .w52 { position: sticky; top: 0; z-index: 2; margin: 0 0 4px; padding: 6px 2px 4px; background: var(--panel); border-bottom: 1px solid var(--line); }
     /* 일별 시세·매매동향: 표 머리글(날짜·종가…)도 고정하고 값만 스크롤 (표 칸 .dscroll이 세로·가로 스크롤을 다 맡음) */
     .detail-body.m-info:not(.index-mode) .tab-panel[data-panel="daily"]:not([hidden]) { display: flex; flex-direction: column; overflow: hidden; padding-bottom: 0; }
     .detail-body.m-info:not(.index-mode) [data-panel="daily"] .info-sec { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
@@ -2116,6 +2180,8 @@
           <div class="fx-table num" id="fxTable"></div>
           <div class="idx-info num" id="idxInfo" hidden></div>
 
+          <div class="info-wrap" id="infoWrap">
+          <div class="seg sm fin-seg" id="finSeg" role="group" aria-label="정보 종류"><button data-v="info" class="on">시세·투자정보</button><button data-v="fin">실적·의견</button></div>
           <div class="info-grid num">
           <section class="info-sec">
             <h3>시세정보</h3>
@@ -2148,6 +2214,8 @@
             </dl>
             <p class="info-note" id="infoNote">한국투자증권 현재가 조회 기준이에요.</p>
           </section>
+          </div>
+          <div class="fin num" id="finBox"></div>
           </div>
         </div>
 
@@ -5285,7 +5353,149 @@ function renderDetailQuote(q) {
   setKV("iVol", fmtNum(q.volume));
   setKV("iAmt", fmtWon(q.amount ?? stockInfo?.amount));
   renderW52(q.price);
+  renderTarget();
 }
+
+// ---------- 정보 탭 '실적·의견' (국내 종목만): 최근 3년 실적·추정 + 증권사별 최신 투자의견 ----------
+// 정보 탭이 보일 때 조회하고(서버가 종목마다 하루 한 번만 KIS에 물어봄), 실적도 의견도 없는 종목과 ETF는 버튼을 숨김
+const FIN_VIEW_KEY = "stocktick_info_view", FIN_SHOW = 6;
+let fin = { code: null, data: null, error: null, loading: false, day: null, sel: null, all: false };
+let finView = localStorage.getItem(FIN_VIEW_KEY) === "fin" ? "fin" : "info";
+const finCode = () => {
+  const b = $("detailBody").classList;
+  return chartState && !b.contains("index-mode") && !b.contains("coin-mode") && !b.contains("fx-mode") && /^[0-9A-Z]{6}$/.test(chartState.code) ? chartState.code : null;
+};
+const finEmpty = d => !!d && !d.est && !d.opinions.length && !(d.partial || []).length;
+function syncFin() {
+  const code = finCode();
+  if (!code) return;
+  const today = dstr(new Date());
+  if (fin.code !== code || fin.day !== today) fin = { code, data: null, error: null, loading: false, day: today, sel: null, all: false };
+  const mid = isWide() && !isWide2();
+  if ((curTab === "info" || mid) && !fin.data && !fin.loading && !fin.error && !(lastQuotes[code] || {}).noAfter) loadFin();
+  renderFin();
+}
+async function loadFin() {
+  const f = fin;
+  f.loading = true; f.error = null;
+  try {
+    const r = await fetch(`/api/fin-opinion?code=${f.code}`), d = await r.json();
+    if (!r.ok) throw new Error(d.error || "불러오지 못했어요.");
+    f.data = d;
+  } catch (e) { f.error = e instanceof SyntaxError || e instanceof TypeError ? "서버에 연결하지 못했어요." : e.message; }
+  f.loading = false;
+  if (f === fin) renderFin();
+}
+// 억원 -> "716.6조" / "9,133억"
+function finEok(v) {
+  if (v == null) return "-";
+  const a = Math.abs(v), sg = v < 0 ? "-" : "";
+  return sg + (a >= 1e4 ? (a / 1e4).toLocaleString("ko-KR", a >= 1e7 ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 1, maximumFractionDigits: 1 }) + "조" : Math.round(a).toLocaleString("ko-KR") + "억");
+}
+function finDelta(a, b) {   // 전년 대비. 적자가 끼면 %가 의미 없어서 말로
+  if (a == null || b == null) return "";
+  if (a <= 0 && b > 0) return `<b class="up">흑자 전환</b>`;
+  if (a > 0 && b <= 0) return `<b class="down">적자 전환</b>`;
+  if (a <= 0) return `<span>적자 지속</span>`;
+  const p = (b / a - 1) * 100;
+  return `<span>전년보다</span> <b class="${p > 0 ? "up" : p < 0 ? "down" : ""}">${p > 0 ? "+" : ""}${Math.abs(p) >= 1000 ? Math.round(p).toLocaleString("ko-KR") : p.toFixed(1)}%</b>`;
+}
+function finBars(name, label, est, sel) {
+  const v = est.rows[name], ys = est.years;
+  const hi = Math.max(0, ...v.map(x => x || 0)), lo = Math.min(0, ...v.map(x => x || 0)), span = hi - lo || 1, z = hi / span * 100;
+  return `<div><div class="fb-k">${label}</div><div class="fb-v">${finEok(v[sel])}</div><div class="fb-d">${sel ? finDelta(v[sel - 1], v[sel]) : ""}</div>`
+    + `<div class="fb-plot" role="group" aria-label="${label}, 연도 고르기">` + ys.map((y, i) => {
+      const x = v[i], h = Math.abs(x || 0) / span * 100;
+      const bar = x == null ? "" : `<i class="${y.est ? "est" : ""}${x < 0 ? " neg" : ""}" style="${x < 0 ? `top:${z}%` : `bottom:${100 - z}%`};height:${h}%"></i>`;
+      return `<button type="button" data-y="${i}" aria-pressed="${i === sel}" aria-label="${y.y}년${y.est ? " 추정" : ""} ${label} ${finEok(x)}"><span class="fb-bar" style="--z:${z}%">${bar}</span>${y.y.slice(2)}년</button>`;
+    }).join("") + `</div></div>`;
+}
+function finEstHtml(est) {
+  const ys = est.years, R = est.rows;
+  let sel = fin.sel;
+  if (sel == null || !ys[sel]) { sel = ys.findIndex(y => y.est); if (sel < 0) sel = ys.length - 1; }
+  const won = v => (v == null ? "-" : Math.round(v).toLocaleString("ko-KR")), x1 = v => (v == null ? "-" : v.toFixed(1)), pc = v => (v == null ? "-" : v.toFixed(1) + "%");
+  const margin = R.sales && R.op ? R.op.map((o, i) => (o == null || !R.sales[i] ? null : o / R.sales[i] * 100)) : null;
+  const rows = [["매출", R.sales, finEok], ["영업이익", R.op, finEok], ["영업이익률", margin, pc], ["순이익", R.net, finEok], ["EPS(원)", R.eps, won], ["PER(배)", R.per, x1], ["ROE", R.roe, pc], ["부채비율", R.debt, pc]].filter(r => r[1]);
+  const cls = i => (i === sel ? ` class="sel"` : "");
+  const bars = [["sales", "매출"], ["op", "영업이익"]].filter(b => R[b[0]]).map(b => finBars(b[0], b[1], est, sel)).join("");
+  const d = est.date && est.date.length === 8 ? `${est.date.slice(0, 4)}.${est.date.slice(4, 6)}.${est.date.slice(6)}` : "";
+  return `<section class="info-sec"><h3>재무 요약<span class="h3-sub">${ys[sel].y}년${ys[sel].est ? " 추정" : ""}</span></h3><div class="fb-row">${bars}</div>`
+    + `<div class="fin-key"><span><i></i>실적</span>${ys.some(y => y.est) ? `<span><i class="est"></i>추정</span>` : ""}</div>`
+    + `<table class="fin-t"><thead><tr><th scope="col"></th>${ys.map((y, i) => `<th scope="col"${cls(i)}>${y.y.slice(2)}년${y.est ? " <small>추정</small>" : ""}</th>`).join("")}</tr></thead><tbody>`
+    + rows.map(r => `<tr><th scope="row">${r[0]}</th>${r[1].map((v, i) => `<td${cls(i)}>${r[2](v)}</td>`).join("")}</tr>`).join("") + `</tbody></table>`
+    + `<p class="info-note">${ys.some(y => y.est) ? `추정은 애널리스트 한 명이 ${d ? d + "에 " : ""}낸 값이라 실제와 많이 다를 수 있어요. ` : ""}연간 실적이고 분기 실적은 한국투자증권이 주지 않아요.</p></section>`;
+}
+const OPN = { buy: "매수", hold: "중립", sell: "매도", none: "의견 없음" };
+function finOpHtml(ops, days) {
+  const n = { buy: 0, hold: 0, sell: 0, none: 0 };
+  ops.forEach(o => n[o.kind]++);
+  const cnt = ["buy", "hold", "sell"].filter(k => n[k]).map(k => `${OPN[k]} ${n[k]}`).join(" · ");
+  const list = fin.all ? ops : ops.slice(0, FIN_SHOW);
+  const chg = o => {
+    if (!o.goal || !o.prev) return `<td class="d">-</td>`;
+    const df = o.goal - o.prev;
+    return df ? `<td class="${df > 0 ? "up" : "down"}">${df > 0 ? "▲" : "▼"} ${fmtNum(Math.abs(df))}</td>` : `<td class="d">유지</td>`;
+  };
+  return `<section class="info-sec"><h3>증권사 의견<span class="h3-sub">증권사 ${ops.length}곳${cnt ? " · " + cnt : ""}</span></h3><div id="finTarget"></div>`
+    + `<table class="op-t"><thead><tr><th scope="col">증권사</th><th scope="col">의견</th><th scope="col">목표주가</th><th scope="col">직전 대비</th></tr></thead><tbody>`
+    + list.map(o => `<tr><td>${esc(o.firm)}<small>${yymmdd(o.date)}</small></td><td${o.kind === "none" ? ` class="no"` : ""} title="${esc(o.text)}">${OPN[o.kind]}</td>${o.goal ? `<td>${fmtNum(o.goal)}</td>` : `<td class="d">-</td>`}${chg(o)}</tr>`).join("")
+    + `</tbody></table>` + (ops.length > FIN_SHOW ? `<button type="button" class="op-more" id="finMore">${fin.all ? "접기" : `${ops.length - FIN_SHOW}곳 더 보기`}</button>` : "")
+    + `<p class="info-note">최근 ${Math.round(days / 30)}개월 동안 나온 증권사별 최신 의견이에요. 평균은 목표주가가 있는 곳만 계산했어요.</p></section>`;
+}
+// 목표주가 막대: 현재가가 움직일 때마다 이 부분만 다시 그림
+function renderTarget() {
+  const el = $("finTarget");
+  if (!el || !fin.data || !chartState || fin.code !== chartState.code) return;
+  const gs = fin.data.opinions.filter(o => o.goal).sort((a, b) => a.goal - b.goal), price = (lastQuotes[fin.code] || {}).price;
+  if (!gs.length) { el.innerHTML = `<p class="info-note lead">목표주가를 낸 증권사가 없어요.</p>`; return; }
+  const lo = gs[0], hi = gs[gs.length - 1], avg = gs.reduce((s, o) => s + o.goal, 0) / gs.length, one = gs.length === 1;
+  const gap = price ? (avg / price - 1) * 100 : null;
+  let ends = "", h = `<div class="tp-top"><div><div class="fb-k">${one ? "목표주가" : "평균 목표주가"}</div><div class="fb-v">${fmtNum(Math.round(avg))}원</div></div>`
+    + (gap == null ? "" : `<div class="tp-gap"><b class="${gap > 0 ? "up" : gap < 0 ? "down" : ""}">${gap > 0 ? "+" : ""}${gap.toFixed(1)}%</b>현재가 대비</div>`) + `</div>`;
+  if (price) {
+    const a = Math.min(price, lo.goal), b = Math.max(price, hi.goal), pos = v => (b > a ? (v - a) / (b - a) * 100 : 50);
+    const pp = pos(price), ap = pos(avg), lp = pos(lo.goal), rp = pos(hi.goal), lab = (p, c, t) => `<span class="tp-lab ${c}" style="left:${p}%;transform:translateX(-${p}%)">${t}</span>`;
+    h += `<div class="tp-bar">${one ? "" : `<i class="rng" style="left:${lp}%;width:${rp - lp}%"></i>`}<i class="avg" style="left:${ap}%"></i><i class="cur" style="left:${pp}%"></i>`
+      + lab(pp, "c", `현재 ${fmtNum(price)}`) + (Math.abs(ap - pp) >= 36 ? lab(ap, "a", one ? "목표" : "평균") : "") + `</div>`;
+    ends = `padding-left:${Math.min(lp, 42)}%;padding-right:${Math.min(100 - rp, 42)}%`;   // 최저·최고 글자를 막대 양 끝 아래로
+  }
+  if (!one) h += `<div class="tp-ends" style="${ends}"><div>최저 <b>${fmtNum(lo.goal)}</b><small>${esc(lo.firm)}</small></div><div>최고 <b>${fmtNum(hi.goal)}</b><small>${esc(hi.firm)}</small></div></div>`;
+  if (el.innerHTML !== h) el.innerHTML = h;
+}
+function renderFin() {
+  const code = finCode(), w = $("infoWrap");
+  if (!code) return;
+  const none = !!(lastQuotes[code] || {}).noAfter || finEmpty(fin.data), on = finView === "fin" && !none;
+  w.classList.toggle("no-fin", none);
+  w.classList.toggle("v-fin", on);
+  document.querySelectorAll("#finSeg button").forEach(b => { const s = (b.dataset.v === "fin") === on; b.classList.toggle("on", s); b.setAttribute("aria-pressed", String(s)); });
+  if (!on) return;
+  const d = fin.data;
+  $("finBox").innerHTML = fin.error ? `<div class="fin-msg">${esc(fin.error)}<br><button type="button" id="finRetry">다시 불러오기</button></div>`
+    : !d ? `<div class="fin-msg">실적과 증권사 의견을 불러오는 중…</div>`
+    : (d.est ? finEstHtml(d.est) : "") + (d.opinions.length ? finOpHtml(d.opinions, d.days) : "")
+      + ((d.partial || []).length ? `<div class="fin-msg">일부를 불러오지 못했어요.<br><button type="button" id="finRetry">다시 불러오기</button></div>`
+        : !d.est ? `<p class="info-note">이 종목은 한국투자증권이 실적·추정 값을 주지 않아서 증권사 의견만 보여줘요.</p>` : !d.opinions.length ? `<p class="info-note">최근 6개월 동안 나온 증권사 의견이 없어요.</p>` : "");
+  renderTarget();
+}
+$("finSeg").addEventListener("click", e => {
+  const b = e.target.closest("button[data-v]");
+  if (!b) return;
+  finView = b.dataset.v;
+  localStorage.setItem(FIN_VIEW_KEY, finView);
+  const p = b.closest(".tab-panel"); if (p) p.scrollTop = 0;
+  syncFin();
+});
+$("finBox").addEventListener("click", e => {
+  const y = e.target.closest("button[data-y]");
+  if (y) {
+    const g = [...document.querySelectorAll("#finBox .fb-plot")].indexOf(y.parentElement);
+    fin.sel = +y.dataset.y; renderFin();
+    document.querySelectorAll("#finBox .fb-plot")[g]?.querySelector(`[data-y="${fin.sel}"]`)?.focus({ preventScroll: true });
+  } else if (e.target.id === "finMore") { fin.all = !fin.all; renderFin(); }
+  else if (e.target.id === "finRetry") { fin.data = null; loadFin(); renderFin(); }
+});
 
 // ---------- 종목 정보 (52주 범위, 투자지표) ----------
 let stockInfo = null, infoTimer = null, infoReq = 0;
@@ -5327,6 +5537,7 @@ function renderInfo() {
   }
   const q = chartState && lastQuotes[chartState.code];
   renderW52(q?.price);
+  renderTarget();
   if (q && !q.amount) setKV("iAmt", fmtWon(i.amount));
   renderStkSum();
 }
@@ -5906,6 +6117,7 @@ function showTab(tab, user, noSave) {   // user: 탭 버튼을 직접 누른 경
   if (tab === "daily") rearmDailyObserver();
   if (tab === "inv") rearmInvObserver();
   if (chartState && !phoneOnly && !tabLoaded[tab]) loadTab(tab, chartState.code);
+  syncFin();
   if (user && !wide) { detailScrollEl.scrollTop = 0; document.querySelectorAll(".tab-panel").forEach(p => { p.scrollTop = 0; }); }
   fitChartHeight();
 }
@@ -5917,13 +6129,13 @@ function placeTabs() {
 }
 // 폰: 시세정보·투자정보를 '정보' 탭 안으로, PC: 차트 아래로 (요소 id는 그대로라 값 채우는 코드는 변경 없음)
 function placeInfoGrid() {
-  const g = document.querySelector(".info-grid"), panel = document.querySelector('.tab-panel[data-panel="info"]');
+  const g = $("infoWrap"), panel = document.querySelector('.tab-panel[data-panel="info"]');   // 버튼(시세·투자정보 | 실적·의견)까지 통째로 옮김
   if (!g || !panel) return;
   if (isWide() && !isWide2()) { const cc = document.querySelector(".chart-col"); if (g.parentElement !== cc) cc.appendChild(g); }   // 중간 폭: 차트 아래 / 폰·PC 2열: '정보' 탭 안
   else if (g.parentElement !== panel) panel.appendChild(g);
-  // 52주 최저·최고 막대: 폰 정보 탭에서는 탭 맨 위로 옮겨 스크롤해도 고정(sticky), PC는 시세정보 안(제목 아래)으로 되돌림
-  const w = $("w52Block"), sec = g.querySelector(".info-sec");
-  if (w && sec) { if (isWide()) { if (w.parentElement !== sec) sec.insertBefore(w, sec.querySelector("h3").nextSibling); } else if (w.parentElement !== panel) panel.insertBefore(w, g); }
+  // 52주 최저·최고 막대: 폰 정보 탭에서는 표 위로 빼서 스크롤해도 고정(sticky), PC는 시세정보 안(제목 아래)으로 되돌림
+  const w = $("w52Block"), grid = g.querySelector(".info-grid"), sec = grid.querySelector(".info-sec");
+  if (w && sec) { if (isWide()) { if (w.parentElement !== sec) sec.insertBefore(w, sec.querySelector("h3").nextSibling); } else if (w.parentElement !== g) g.insertBefore(w, grid); }
 }
 placeInfoGrid();
 placeTabs();

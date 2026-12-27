@@ -3026,6 +3026,121 @@ def _stock_prev_tail(code, data):
     return {"date": older[-1], "bars": store[older[-1]]} if older else None
 
 
+# ---------- 실적·의견 (추정실적 + 증권사 투자의견) ----------
+# KIS가 2026-11-11부터 손익계산서·재무비율 API(/finance/*)를 막아서, 추정실적(HHKST668300C0)에 같이 오는 최근 3년 실적을 씀
+FIN_CACHE = {}           # 종목코드 -> (KST 날짜, data)  하루 한 번만 조회
+FIN_OPINION_DAYS = 180
+# 응답에 항목 이름이 없어 줄 순서로 읽음 (삼성전자·삼성전기 값으로 확인): (이름, output, 값 줄, 증가율 줄, 나누는 수). 매출·이익은 억원, 증가율은 0.1% 단위
+_FIN_ROWS = [("sales", "output2", 0, 1, 1), ("op", "output2", 2, 3, 1), ("net", "output2", 4, 5, 1), ("eps", "output3", 1, 2, 10),
+             ("per", "output3", 3, None, 10), ("roe", "output3", 5, None, 10), ("debt", "output3", 6, None, 10)]
+
+
+def _fin_growth_ok(vals, growth):
+    """값 줄과 증가율 줄이 서로 맞는지. KIS가 줄 순서를 바꾸면 엉뚱한 숫자가 나오므로, 안 맞는 항목은 빼기 위한 확인"""
+    for i in range(1, len(vals)):
+        a, b, g = vals[i - 1], vals[i], growth[i]
+        if not a or not b or a <= 0 or b <= 0 or not g:
+            continue                    # 적자가 끼면 증가율 계산 방식이 달라 비교하지 않음
+        real = (b / a - 1) * 100
+        if abs(real - g / 10) > max(2.0, abs(real) * 0.03):
+            return False
+    return True
+
+
+def parse_estimate(body):
+    """추정실적 응답 -> {"years": [{"y": "2026", "est": True}], "rows": {이름: [값]}, "date": 추정일} / 자료가 없는 종목은 None"""
+    years = []
+    for r in body.get("output4") or []:
+        m = re.match(r"(\d{4})\.(\d{2})(E?)", str(r.get("dt") or "").strip())
+        if m:
+            years.append({"y": m.group(1), "m": m.group(2), "est": bool(m.group(3))})
+    n = len(years)
+    if not n or n > 5:
+        return None
+
+    def line(out, i):
+        src = body.get(out) or []
+        return [_num(src[i].get(f"data{k + 1}")) for k in range(n)] if i < len(src) else None
+
+    rows = {}
+    for name, out, vi, gi, div in _FIN_ROWS:
+        v = line(out, vi)
+        if not v or not any(v):
+            continue
+        g = line(out, gi) if gi is not None else None
+        if g and not _fin_growth_ok(v, g):
+            continue
+        # PER·ROE·부채비율이 0이면 '값 없음'
+        rows[name] = [None if x is None or (x == 0 and name in ("per", "roe", "debt")) else x / div for x in v]
+    if "sales" not in rows and "op" not in rows:
+        return None
+    info = body.get("output1") or {}
+    info = (info[0] if info else {}) if isinstance(info, list) else info
+    return {"years": years, "rows": rows, "date": (info.get("estdate") or "").strip() or None}
+
+
+def _opinion_kind(text):
+    """증권사마다 다른 투자의견 표기를 buy/hold/sell/none 으로"""
+    t = re.sub(r"[\s_\-]", "", str(text or "")).lower()
+    if not t or t in ("notrated", "nr", "n/r", "없음", "투자의견없음", "의견없음"):
+        return "none"
+    if any(w in t for w in ("sell", "reduce", "underperform", "underweight", "매도", "비중축소")):
+        return "sell"
+    if any(w in t for w in ("hold", "neutral", "marketperform", "중립", "보유", "시장수익률")) and "상회" not in t:
+        return "hold"
+    if any(w in t for w in ("buy", "매수", "outperform", "overweight", "비중확대", "시장수익률상회")):
+        return "buy"
+    return "none"
+
+
+def parse_opinions(rows):
+    """투자의견 행 -> 증권사마다 최신 1건 [{"firm","date","kind","text","goal","prev"}] (최신순). prev는 같은 증권사의 직전 목표주가"""
+    by = {}
+    for r in sorted(rows or [], key=lambda r: str(r.get("stck_bsop_date") or ""), reverse=True):
+        firm, day = str(r.get("mbcr_name") or "").strip(), str(r.get("stck_bsop_date") or "")
+        if not firm or len(day) != 8:
+            continue
+        firm = firm if firm.endswith("증권") else firm + "증권"      # '현대차'·'SK'처럼 줄여 와서 종목 이름과 헷갈림
+        by.setdefault(firm, []).append((day, str(r.get("invt_opnn") or "").strip(), _num(r.get("hts_goal_prc")) or None))
+    out = []
+    for firm, xs in by.items():
+        day, text, goal = xs[0]
+        prev = next((g for d, _, g in xs[1:] if g and d < day), None)
+        out.append({"firm": firm, "date": day, "kind": _opinion_kind(text), "text": text, "goal": goal, "prev": prev})
+    out.sort(key=lambda x: x["date"], reverse=True)
+    return out
+
+
+def get_fin_opinion(code):
+    """실적·의견 {"est": 추정실적 또는 None, "opinions": [...], "days": 180}. 둘 다 정상으로 받은 날만 저장"""
+    today = today_kst()
+    hit = FIN_CACHE.get(code)
+    if hit and hit[0] == today:
+        return hit[1]
+    since = (datetime.strptime(today, "%Y%m%d") - timedelta(days=FIN_OPINION_DAYS)).strftime("%Y%m%d")
+    jobs = (("HHKST668300C0", "estimate-perform", {"SHT_CD": code}),
+            ("FHKST663300C0", "invest-opinion", {"FID_COND_MRKT_DIV_CODE": "J", "FID_COND_SCR_DIV_CODE": "16633", "FID_INPUT_ISCD": code,
+                                                "FID_INPUT_DATE_1": since, "FID_INPUT_DATE_2": today}))
+    got, errs = [], []
+    for tr, path, params in jobs:
+        try:
+            _, body = _kis_get(tr, f"/uapi/domestic-stock/v1/quotations/{path}", params)
+            if body.get("rt_cd") != "0":
+                raise RuntimeError(f"[{body.get('msg_cd')}] {(body.get('msg1') or '').strip()}")
+            got.append(body)
+        except Exception as e:
+            print(f"[KIS REST] {path} 조회 실패 ({code}): {type(e).__name__}: {e}", flush=True)
+            got.append(None)
+            errs.append(path)
+    if len(errs) == 2:
+        raise RuntimeError("한국투자증권 응답이 없어요")
+    data = {"est": parse_estimate(got[0]) if got[0] else None, "opinions": parse_opinions(got[1].get("output")) if got[1] else [],
+            "days": FIN_OPINION_DAYS, "partial": errs}
+    if not errs:
+        FIN_CACHE[code] = (today, data)
+    return data
+
+
 US_MIN_CACHE = {}        # 티커 -> {"at", "data"}
 US_MIN_TTL = 20
 US_MIN_PAGES = 6         # 5분봉 120건 x 6쪽 = 약 60시간(프리·애프터·주간거래 포함이라 하루 약 288건)

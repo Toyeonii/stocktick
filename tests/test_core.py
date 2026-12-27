@@ -1121,3 +1121,61 @@ class EventNotifierTest(unittest.TestCase):
         self.E.scan_kb(st, lambda: {"items": [], "errors": []}, lambda: ok, self.sent.append)
         self.assertEqual(self.sent, [])   # 성공한 첫 조회는 기억만
         self.assertIn("kb", st.primed)
+
+
+class FinOpinionTest(unittest.TestCase):
+    """정보 탭 실적·의견: 추정실적 줄 순서·단위, 증권사별 최신 의견"""
+    def setUp(self):
+        import kis_client
+        self.K = kis_client
+        kis_client.FIN_CACHE.clear()
+
+    def body(self, n3=8):   # 삼성전자 실제 응답(2026-12-27)
+        rows = lambda *xs: [{f"data{i + 1}": str(float(v)) for i, v in enumerate(x)} for x in xs]
+        return {"rt_cd": "0", "output1": {"estdate": "20261118"},
+                "output2": rows((2589355, 3008709, 3336059, 7165869, 10001791), (-143, 162, 109, 1148, 396), (65670, 327260, 436011, 3770192, 6300433),
+                                (-849, 3983, 332, 7647, 671), (144734, 336214, 442610, 2825325, 4790510), (-736, 1323, 316, 5383, 696)),
+                "output3": rows((452335, 753568, 905276, 4243272, 6786130), (21310, 49500, 66050, 427027, 728367), (-736, 1323, 334, 5465, 706), (368, 107, 182, 53, 31),
+                                (100, 36, 76, 30, 13), (41, 90, 108, 541, 575), (254, 279, 299, 218, 143), (71, 362, 720, 0, 0))[:n3],
+                "output4": [{"dt": d} for d in ("2023.12", "2024.12", "2025.12", "2026.12E", "2027.12E")]}
+
+    def test_estimate(self):
+        e = self.K.parse_estimate(self.body())
+        self.assertEqual([y["est"] for y in e["years"]], [False, False, False, True, True])
+        self.assertEqual((e["rows"]["sales"][2], e["rows"]["op"][0], e["rows"]["eps"][0]), (3336059, 65670, 2131))
+        self.assertEqual((e["rows"]["per"][1], e["rows"]["roe"][0], e["rows"]["debt"][0]), (10.7, 4.1, 25.4))
+
+    def test_estimate_partial_and_empty(self):
+        e = self.K.parse_estimate(self.body(3))                    # SK하이닉스처럼 지표가 3줄만 오는 종목
+        self.assertEqual(set(e["rows"]), {"sales", "op", "net", "eps"})
+        self.assertIsNone(self.K.parse_estimate({"output1": {"estdate": ""}, "output2": [], "output3": [], "output4": []}))
+
+    def test_estimate_drops_mismatched_row(self):
+        b = self.body()
+        b["output3"][1], b["output3"][3] = b["output3"][3], b["output3"][1]   # 줄 순서가 바뀌면 틀린 EPS를 보여주지 않음
+        self.assertNotIn("eps", self.K.parse_estimate(b)["rows"])
+
+    def test_opinions(self):
+        row = lambda d, f, o, g: {"stck_bsop_date": d, "mbcr_name": f, "invt_opnn": o, "hts_goal_prc": g}
+        r = self.K.parse_opinions([row("20261116", "키움", "BUY", "290000"), row("20261214", "키움", "BUY", "270000"),
+                                   row("20261207", "LS증권", "NotRated", "0"), row("20261201", "현대차", "Marketperform", "300000")])
+        self.assertEqual([(x["firm"], x["kind"], x["goal"], x["prev"]) for x in r],
+                         [("키움증권", "buy", 270000, 290000), ("LS증권", "none", None, None), ("현대차증권", "hold", 300000, None)])
+
+    def test_cache_only_when_complete(self):
+        calls, ok = [], {"op": False}
+
+        def fake(tr, path, params):
+            calls.append(tr)
+            if tr == "FHKST663300C0" and not ok["op"]:
+                raise RuntimeError("x")
+            return 200, (self.body() if tr == "HHKST668300C0" else {"rt_cd": "0", "output": []})
+        old, self.K._kis_get = self.K._kis_get, fake
+        try:
+            self.assertEqual(self.K.get_fin_opinion("005930")["partial"], ["invest-opinion"])
+            ok["op"] = True
+            self.assertEqual(self.K.get_fin_opinion("005930")["partial"], [])
+            self.K.get_fin_opinion("005930")
+            self.assertEqual(len(calls), 4)     # 일부 실패는 저장하지 않고, 다 받은 뒤에는 다시 묻지 않음
+        finally:
+            self.K._kis_get = old

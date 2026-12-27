@@ -1677,6 +1677,12 @@ def credit():
     return _extra_by_code(kis_client.get_credit_balance, "신용잔고")
 
 
+@app.route("/api/fin-opinion")
+def fin_opinion():
+    """정보 탭 '실적·의견': 최근 3년 실적·추정과 증권사별 최신 투자의견 (국내 종목, 하루 한 번 조회)"""
+    return _extra_by_code(kis_client.get_fin_opinion, "실적·의견")
+
+
 @app.route("/api/overtime-daily")
 def overtime_daily():
     return _extra_by_code(kis_client.get_overtime_daily, "시간외 일별")

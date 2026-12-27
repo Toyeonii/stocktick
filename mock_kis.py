@@ -900,6 +900,42 @@ def get_credit_balance(code):
     return {"rows": rows}
 
 
+_DEMO_FIN = ("005930", "009150", "005380", "000660", "035420", "329180")       # 실적·추정이 나오는 종목 (실제 KIS도 일부 대형주만 줌)
+_DEMO_FIN_NONE = ("032500", "069500")                                         # 실적도 의견도 없는 종목
+
+
+def get_fin_opinion(code):
+    r = _rng("fin", code)
+    price, y = _prev_close(code), today_date().year
+    est = None
+    if code in _DEMO_FIN:
+        sales, m, rows = r.uniform(8e4, 2e6), r.uniform(0.03, 0.12), {k: [] for k in ("sales", "op", "net", "eps", "per", "roe", "debt")}
+        shares = _shares(code)
+        for i in range(5):
+            op = sales * (m if not (code == "329180" and i == 0) else -0.02)       # 적자 해가 있는 종목도 하나
+            net = op * 0.8
+            eps = net * 1e8 / shares
+            for k, v in (("sales", round(sales)), ("op", round(op)), ("net", round(net)), ("eps", round(eps)),
+                         ("per", round(price / eps, 1) if eps > 0 else None), ("roe", round(m * 110 if op > 0 else -4.1, 1)), ("debt", round(r.uniform(25, 90), 1))):
+                rows[k].append(v)
+            sales *= r.uniform(1.02, 1.3)
+            m *= r.uniform(0.9, 1.5)
+        if code == "000660":
+            rows = {k: rows[k] for k in ("sales", "op", "net", "eps")}             # 지표를 덜 주는 종목
+        est = {"years": [{"y": str(y - 3 + i), "m": "12", "est": i >= 3} for i in range(5)], "rows": rows, "date": _compact(today_date() - timedelta(days=39))}
+    ops = []
+    if code not in _DEMO_FIN_NONE:
+        firms = ["가온증권", "나래증권", "다온증권", "라온증권", "마루증권", "바른증권", "새봄증권", "아람증권", "한빛투자증권", "해오름증권", "큰나무증권"]
+        day = today_date()
+        for f in firms[:1 if code == "042700" else r.randint(4, 11)]:
+            day -= timedelta(days=r.randint(2, 13))
+            goal = _round_px(price * r.uniform(1.0, 1.7))
+            kind = r.choices(("buy", "hold", "none"), (8, 2, 1))[0]
+            ops.append({"firm": f, "date": _compact(day), "kind": kind, "text": {"buy": "매수", "hold": "중립", "none": "NotRated"}[kind],
+                        "goal": None if kind == "none" else goal, "prev": r.choice((None, goal, _round_px(goal * 0.9), _round_px(goal * 1.1)))})
+    return {"est": est, "opinions": ops, "days": 180, "partial": []}
+
+
 def get_overtime_daily(code):
     r = _rng("ovtm", code)
     base = _prev_close(code)
@@ -1092,7 +1128,7 @@ def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",
                  "get_nxt_quote", "get_regular_close", "get_expected", "get_orderbook", "get_ticks", "get_members", "get_stock_name", "get_kr_indices", "get_us_indices",
-                 "get_index_history", "get_index_minutes", "get_stock_minutes", "get_us_minutes", "get_us_index_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_us_info", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_rank", "get_sectors", "get_feature_rank",
+                 "get_index_history", "get_index_minutes", "get_stock_minutes", "get_us_minutes", "get_us_index_minutes", "get_qqq", "get_us_quote", "get_us_history", "get_fx", "get_fx_jpy", "get_vix", "get_fx_history", "get_market_investor", "get_program_trade", "get_us_info", "get_holidays", "get_short_sale", "get_credit_balance", "get_overtime_daily", "get_fin_opinion", "get_rank", "get_sectors", "get_feature_rank",
                  "get_status", "ensure_subscribed", "set_priority", "set_background"):
         setattr(kc, name, globals()[name])
     kc.start_background = lambda: print("[데모] 데모 모드: KIS 웹소켓에 접속하지 않아요", flush=True)
