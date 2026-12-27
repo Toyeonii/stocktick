@@ -7436,7 +7436,10 @@ function miniLine(kind, d, q) {   // -> { S0, S1, base, pts: [[시각, 값]] }
   }
   const ep = (day, t) => { const [y, mo, da] = day.split("-").map(Number), [h, m] = t.split(":").map(Number); return Date.UTC(y, mo - 1, da, h, m) / 1000; };
   const day = d.date || d.bars[0].d, S0 = d.sess ? ep(d.sess.d, d.sess.t) : ep(day, "09:00"), S1 = S0 + (d.sess ? d.sess.len : 390) * 60;
-  const pts = d.bars.map(b => [Math.min(S1, Math.max(S0, ep(b.d || day, b.t))), b.close]);
+  // 아래 1일 차트와 같은 규칙: 그날 최고·최저가 나온 봉은 종가 대신 고가·저가로 (마지막 봉은 종가 그대로)
+  const bs = d.bars, hb = bs.reduce((m, x) => (x.high > m.high ? x : m), bs[0]), lb = bs.reduce((m, x) => (x.low < m.low ? x : m), bs[0]), last = bs[bs.length - 1];
+  const val = b => (b === last || hb === lb ? b.close : b === hb ? b.high : b === lb ? b.low : b.close);
+  const pts = bs.map(b => [Math.min(S1, Math.max(S0, ep(b.d || day, b.t))), val(b)]);
   if (kind === "kr" && day === kstDate() && krOpenNow() && q && q.price) {   // 장중에는 끝점을 현재가로
     const t = Math.min(S1, now);
     if (pts[pts.length - 1][0] >= t) pts[pts.length - 1][1] = q.price; else pts.push([t, q.price]);
