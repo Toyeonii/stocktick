@@ -3005,13 +3005,94 @@ _STOCK_TAIL_FILE = app_path("stock_tail.json")
 _STOCK_TAIL_KEEP_DAYS, _STOCK_TAIL_MAX_CODES = 3, 400
 
 
+def _drop_future_rows(rows, now=None):
+    """아직 오지 않은 시각의 '오늘' 분봉을 뺌. 개장 전에 조회하면 KIS가 오늘 날짜로 전일 종가·거래량 0인 봉을 15:30까지 채워 줌(2026-12-28 07:43 실측)"""
+    n = now or datetime.now(KST)
+    today, hm = n.strftime("%Y%m%d"), n.strftime("%H%M")
+    return [r for r in rows if r["stck_bsop_date"] < today or (r["stck_bsop_date"] == today and hm >= "0900" and r["stck_cntg_hour"][:4] <= hm)]
+
+
+def _is_preopen(now=None):
+    """거래일 09:00 전인지"""
+    n = now or datetime.now(KST)
+    return n.weekday() < 5 and n.strftime("%H%M") < "0900" and n.strftime("%Y%m%d") not in set((_load_json(_HOLIDAY_FILE, {}) or {}).get("days") or [])
+
+
+def _last_trade_day(now=None):
+    """오늘보다 앞선 가장 최근 거래일 YYYYMMDD (주말과, 받아 둔 휴장일 파일 기준)"""
+    off = set((_load_json(_HOLIDAY_FILE, {}) or {}).get("days") or [])
+    d = (now or datetime.now(KST)) - timedelta(days=1)
+    while d.weekday() >= 5 or d.strftime("%Y%m%d") in off:
+        d -= timedelta(days=1)
+    return d.strftime("%Y%m%d")
+
+
+def _fetch_day_min_rows(code, day):
+    """지난 거래일 하루치 1분 행 (주식일별분봉 FHKST03010230, 한 번에 120건 -> 4쪽)"""
+    rows, hour = {}, "153000"
+    for _ in range(5):
+        _, body = _kis_get("FHKST03010230", "/uapi/domestic-stock/v1/quotations/inquire-time-dailychartprice",
+                           {"FID_COND_MRKT_DIV_CODE": "J", "FID_INPUT_ISCD": code, "FID_INPUT_HOUR_1": hour, "FID_INPUT_DATE_1": day,
+                            "FID_PW_DATA_INCU_YN": "N", "FID_FAKE_TICK_INCU_YN": ""})
+        if body.get("rt_cd") != "0":
+            if rows:
+                break
+            raise RuntimeError(f"KIS 응답 오류 [{body.get('msg_cd')}] {body.get('msg1')}")
+        got = [r for r in (body.get("output2") or []) if r.get("stck_bsop_date") == day and r.get("stck_cntg_hour") and _num(r.get("stck_prpr"))]
+        new = {(day, r["stck_cntg_hour"]): r for r in got if (day, r["stck_cntg_hour"]) not in rows}
+        if not new:
+            break
+        rows.update(new)
+        first = min(h for _, h in new)
+        if first <= "090100":
+            break
+        hour = _hour_minus_minute(first)
+        time.sleep(0.06)
+    return rows
+
+
+def _close_before(code, day):
+    """day 직전 거래일의 종가 (개장 전에 지난 거래일 차트의 기준선으로 씀). 못 구하면 None"""
+    try:
+        start = (datetime.strptime(day, "%Y%m%d") - timedelta(days=20)).strftime("%Y%m%d")
+        bs = [b for b in get_history(code, start, day, "D")["bars"] if str(b["time"]).replace("-", "")[:8] < day]
+        return bs[-1]["close"] if bs else None
+    except Exception as e:
+        print(f"[KIS REST] 직전 종가 조회 실패 ({code}): {e}", flush=True)
+        return None
+
+
+def _preopen_minutes(code, c):
+    """개장 전(오늘 분봉이 아직 없음): 지난 거래일 하루를 줌. 메모리에 있으면 그대로, 없으면 일별분봉으로 받고, 그것도 안 되면 저장해 둔 12:30~15:30"""
+    if not c["day"]:
+        day = _last_trade_day()
+        try:
+            rows = _fetch_day_min_rows(code, day)
+        except Exception as e:
+            print(f"[KIS REST] 지난 거래일 분봉 조회 실패 ({code}): {e}", flush=True)
+            rows = {}
+        if rows:
+            c["rows"], c["day"], c["full"] = rows, day, True
+    if c["day"]:
+        day, bars = c["day"], _stock_min_bars(c["rows"], c["day"])
+    else:
+        store = {d: b for d, b in (_load_json(_STOCK_TAIL_FILE, {}).get(code) or {}).items() if any(x.get("volume") for x in b)}
+        if not store:
+            raise RuntimeError("개장 전이라 아직 분 데이터가 없어요.")
+        iso = max(store)
+        day, bars = iso.replace("-", ""), store[iso]
+    if c.get("before", ("",))[0] != day:
+        c["before"] = (day, _close_before(code, day))
+    return {"date": f"{day[:4]}-{day[4:6]}-{day[6:]}", "prev": c["before"][1], "step": 5, "bars": bars}
+
+
 def _stock_prev_tail(code, data):
     """종목 차트 왼쪽에 어둡게 붙일 '전 거래일 12:30~15:30' 봉 {"date", "bars"} (지수의 _index_prev_tail과 같은 방식).
     마감된 날(15:30 봉이 있는 날)의 12:30 이후 봉을 파일에 저장해 두고 다음 거래일에 씀 -> 마감 후·휴장일에 한 번이라도 그 종목 1일 차트를 열어야 다음 거래일에 보임"""
     bars, day = data["bars"], data["date"]
     allv = _load_json(_STOCK_TAIL_FILE, {})
-    store = allv.get(code) or {}
-    if bars and bars[-1]["t"] == "15:30":
+    store = {d: b for d, b in (allv.get(code) or {}).items() if any(x.get("volume") for x in b)}   # 거래량이 전부 0인 날(개장 전 가짜 봉이 저장된 것)은 버림
+    if bars and bars[-1]["t"] == "15:30" and any(b.get("volume") for b in bars):
         tail = [b for b in bars if b["t"] >= "12:30"]
         if len(tail) >= 6 and store.get(day) != tail:
             store[day] = tail
@@ -3335,6 +3416,9 @@ def get_stock_minutes(code):
         if not rows:
             c["full"] = True
             break
+        rows = _drop_future_rows(rows)
+        if not rows:                           # 개장 전: 오늘 것이 아직 없음
+            break
         got_any = True
         newest = max(r["stck_bsop_date"] for r in rows)
         if c["day"] and newest > c["day"]:       # 날짜가 바뀜: 어제 것은 버림
@@ -3352,6 +3436,13 @@ def get_stock_minutes(code):
         time.sleep(0.06)
     else:
         c["full"] = False
+    if _is_preopen():
+        data = _preopen_minutes(code, c)
+        tail = _stock_prev_tail(code, data)    # 오늘 장중에 왼쪽에 붙일 꼬리도 이때 저장됨
+        if tail:
+            data["prev_tail"] = tail
+        c["data"], c["fetched_at"] = data, now
+        return data
     if not c["day"]:
         raise RuntimeError("종목 분 데이터가 없어요.")
     bars = _stock_min_bars(c["rows"], c["day"])

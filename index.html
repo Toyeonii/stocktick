@@ -6520,7 +6520,7 @@ async function loadDay1(quiet) {
 }
 function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파랑) 또는 5분 캔들 + 거래량. 가로축은 어느 쪽이든 09:00~15:30 고정
   const step = Math.max(data.step || 5, 1), [y, mo, da] = data.bars[0].d.split("-").map(Number), candle = d1Type === "candle";
-  const showVol = data.bars.some(b => b.volume > 0);   // 선 모양에서도 거래량 막대를 보여 줌(종목·지수 공통). 거래량이 전부 0인 지수(예: SOX)는 바닥 줄무늬만 생기니 숨김
+  const showVol = data.bars.some(b => b.volume > 0) || !!(data.prev_tail && data.prev_tail.bars && data.prev_tail.bars.some(b => b.volume > 0));   // 선 모양에서도 거래량 막대를 보여 줌(종목·지수 공통). 거래량이 전부 0인 지수(예: SOX)는 바닥 줄무늬만 생기니 숨김
   const at = (h, m) => Date.UTC(y, mo - 1, da, h, m) / 1000;   // 한국시간을 UTC처럼 읽은 초 (코인 분봉과 같은 방식)
   // 봉 시각: 각 봉의 날짜(d)+시각(t, 한국시간)으로 계산 — 미국장은 자정을 넘기므로 봉마다 날짜가 다를 수 있음 (국내는 모두 같은 날이라 예전과 같음)
   const ep = (d, t) => { const [yy, mm, dd] = d.split("-").map(Number), [h, m] = t.split(":").map(Number); return Date.UTC(yy, mm - 1, dd, h, m) / 1000; };
@@ -6532,10 +6532,15 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
   const tailStart = at(12, 30), S0 = us ? ep(data.sess.d, data.sess.t) : tat(9, 0), S1 = S0 + (us ? data.sess.len : 390) * 60;   // 가로축: 정규장 시작~끝
   // 장중에도 네이버처럼 전 거래일 12:30~15:30을 왼쪽에 회색 선으로 붙임(서버가 마감된 날의 봉을 저장해 둔 경우만)
   const pt = !pre && data.prev_tail && data.prev_tail.bars && data.prev_tail.bars.length ? data.prev_tail : null;
-  let tailBars = pt ? pt.bars.map(b => ({ time: ep(b.d || pt.date, b.t), value: b.close, open: b.open, high: b.high, low: b.low, close: b.close })) : [];
+  let tailBars = pt ? pt.bars.map(b => ({ time: ep(b.d || pt.date, b.t), value: b.close, open: b.open, high: b.high, low: b.low, close: b.close, volume: b.volume || 0 })) : [];
   if (us && tailBars.length) tailBars = tailBars.slice(-Math.max(6, Math.floor(((data.sess.len / step) + 1) * 0.4)));   // 미국: 조기 폐장일처럼 정규장이 짧은 날 꼬리가 화면의 절반을 차지하지 않게 정규장 칸 수의 40%까지만
   const dimUp = "rgba(240,68,82,.45)", dimDown = "rgba(61,139,255,.45)";   // 전 거래일 캔들은 흐리게
   const tailCandles = tailBars.map(b => { const up = b.close >= b.open, c = up ? dimUp : dimDown; return { time: b.time, open: b.open, high: b.high, low: b.low, close: b.close, color: c, wickColor: c, borderColor: c }; });
+  const setVol = () => {   // 거래량 막대: 왼쪽 전 거래일 꼬리는 흐리게, 오늘은 진하게 (높이 기준은 둘을 합쳐서)
+    if (!showVol) return volSeries.setData([]);
+    volCap = computeVolCap(tailBars.concat(bars));
+    volSeries.setData(tailBars.map(b => ({ ...volBar(b), color: b.close >= b.open ? dimUp : dimDown })).concat(bars.map(volBar)));
+  };
   if (pre) { const tail = bars.filter(b => b.time >= tailStart); if (tail.length) bars = tail; }
   // 마지막 봉은 상단 현재가(공식 종가·장중 현재가)에 종가·고·저를 맞춤: 분봉 마지막 값이 상단 값과 조금 달라 상단·최고·전일선·우측 라벨이 서로 어긋났음(2026-12-09 코스피 5,328.41 vs 5,328.11)
   const ip = chartState.kind === "index" ? idxData[chartState.code] && idxData[chartState.code].price : null, lastB = bars.at(-1);   // 종목은 현재가가 애프터·NXT 값일 수 있어 맞추지 않음
@@ -6562,13 +6567,12 @@ function paintDay1(data) {   // 선(전일 종가 기준 위 빨강·아래 파�
     candleSeries.applyOptions({ visible: true }); volSeries.applyOptions({ visible: showVol });
     const tailMap = new Map(tailCandles.map(b => [b.time, b]));
     candleSeries.setData(grid.map(t => byTime.has(t) ? { ...byTime.get(t) } : tailMap.has(t) ? tailMap.get(t) : { time: t }));
-    volCap = computeVolCap(bars);
-    volSeries.setData(showVol ? bars.map(volBar) : []);
+    setVol();
     d1LineOwner = candleSeries;
   } else {
     candleSeries.applyOptions({ visible: false }); volSeries.applyOptions({ visible: showVol });
     candleSeries.setData([]);
-    if (showVol) { volCap = computeVolCap(bars); volSeries.setData(bars.map(volBar)); } else volSeries.setData([]);
+    setVol();
     baseSeries.applyOptions(pre   // 개장 전: 전 거래일 선은 회색(네이버처럼), 개장 후엔 위 빨강·아래 파랑
       ? { visible: true, baseValue: { type: "price", price: chartState.prevClose }, topLineColor: "#8a93a8", bottomLineColor: "#8a93a8", topFillColor1: "rgba(138,147,168,.18)", topFillColor2: "rgba(138,147,168,.03)", bottomFillColor1: "rgba(138,147,168,.03)", bottomFillColor2: "rgba(138,147,168,.18)" }
       : { visible: true, baseValue: { type: "price", price: chartState.prevClose }, topLineColor: C.up, bottomLineColor: C.down, topFillColor1: "rgba(240,68,82,.30)", topFillColor2: "rgba(240,68,82,.04)", bottomFillColor1: "rgba(61,139,255,.04)", bottomFillColor2: "rgba(61,139,255,.30)" });

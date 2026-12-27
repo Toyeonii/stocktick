@@ -322,6 +322,7 @@ class StockMinuteTest(unittest.TestCase):
             rows = [self._row(f"{m // 60:02d}{m % 60:02d}00", 1000 + m) for m in got]
             return 200, {"rt_cd": "0", "output1": {"stck_prdy_clpr": "990"}, "output2": rows}
 
+        oldpre, K._is_preopen = K._is_preopen, lambda: False
         old, oldsleep, oldanc = K._fetch_stock_min_raw, K.time.sleep, K._stock_min_anchor
         K._fetch_stock_min_raw, K.time.sleep, K._stock_min_anchor = fake, lambda s: None, lambda: "153000"
         try:
@@ -339,6 +340,75 @@ class StockMinuteTest(unittest.TestCase):
         finally:
             K._fetch_stock_min_raw, K.time.sleep, K._stock_min_anchor = old, oldsleep, oldanc
             K.STOCK_MIN_CACHE.clear()
+            K._is_preopen = oldpre
+
+    def test_future_rows_dropped(self):
+        import kis_client as K
+        from datetime import datetime
+        rows = [self._row(h, 100, 0, "20261228") for h in ("090000", "110000", "153000")] + [self._row("153000", 100, 5, "20261224")]
+        at = lambda h, m: datetime(2026, 12, 28, h, m, tzinfo=K.KST)
+        left = lambda n: [(r["stck_bsop_date"][-2:], r["stck_cntg_hour"]) for r in K._drop_future_rows(rows, n)]
+        self.assertEqual(left(at(7, 43)), [("24", "153000")])                      # 개장 전: 오늘 날짜 가짜 봉은 모두 버림
+        self.assertEqual(left(at(11, 2)), [("28", "090000"), ("28", "110000"), ("24", "153000")])
+        self.assertEqual(len(left(at(16, 0))), 4)
+        self.assertTrue(K._is_preopen(at(7, 43)))
+        self.assertFalse(K._is_preopen(at(9, 0)))
+
+    def test_preopen_then_open(self):
+        """개장 전 가짜 봉(오늘, 거래량 0) -> 지난 거래일 하루와 꼬리 저장, 09시 이후 -> 오늘 봉만 + 꼬리"""
+        import kis_client as K, tempfile, os
+        from datetime import datetime as real
+        clock = {"now": real(2026, 12, 28, 7, 43, tzinfo=K.KST)}
+
+        class Fake(real):
+            @classmethod
+            def now(cls, tz=None):
+                return clock["now"]
+        hm = lambda m: f"{m // 60:02d}{m % 60:02d}00"
+
+        def minute(code, hour):
+            live = clock["now"].hour >= 9
+            end = clock["now"].hour * 60 + clock["now"].minute if live else 930
+            rows = [self._row(hm(m), 183700, 7 if live else 0, "20261228") for m in range(max(540, end - 29), end + 1)][::-1]
+            return 200, {"rt_cd": "0", "output1": {"stck_prdy_clpr": "183700"}, "output2": rows}
+
+        def kis(tr, path, params):
+            if tr != "FHKST03010230":
+                raise RuntimeError("x")
+            self.assertEqual(params["FID_INPUT_DATE_1"], "20261224")
+            e = int(params["FID_INPUT_HOUR_1"][:2]) * 60 + int(params["FID_INPUT_HOUR_1"][2:4])
+            return 200, {"rt_cd": "0", "output2": [self._row(hm(m), 180000 + m, 9, "20261224") for m in range(max(540, e - 119), e + 1)][::-1]}
+        with tempfile.TemporaryDirectory() as td:
+            import json
+            hol = os.path.join(td, "h.json")
+            with open(hol, "w") as f:
+                json.dump({"days": ["20261225"]}, f)
+            names = ("datetime", "_fetch_stock_min_raw", "_kis_get", "_STOCK_TAIL_FILE", "_HOLIDAY_FILE", "_close_before")
+            old, oldsleep = {n: getattr(K, n) for n in names}, K.time.sleep
+            for n, v in zip(names, (Fake, minute, kis, os.path.join(td, "t.json"), hol, lambda c, d: 180800)):
+                setattr(K, n, v)
+            K.time.sleep = lambda s: None
+            K.STOCK_MIN_CACHE.clear()
+            try:
+                d = K.get_stock_minutes("005930")
+                self.assertEqual((d["date"], d["prev"], len(d["bars"])), ("2026-12-24", 180800, 79))
+                self.assertTrue(all(b["volume"] for b in d["bars"]))
+                clock["now"] = real(2026, 12, 28, 9, 12, tzinfo=K.KST)
+                K.STOCK_MIN_CACHE["005930"]["fetched_at"] = 0
+                d = K.get_stock_minutes("005930")
+                self.assertEqual((d["date"], d["bars"][-1]["t"], d["prev"]), ("2026-12-28", "09:10", 183700))   # 15:30까지 직선이 남지 않음
+                self.assertEqual((d["prev_tail"]["date"], d["prev_tail"]["bars"][0]["t"]), ("2026-12-24", "12:30"))
+                # 서버를 새로 켰고 일별분봉이 안 되면 저장된 꼬리로 대신함
+                clock["now"] = real(2026, 12, 28, 8, 30, tzinfo=K.KST)
+                K.STOCK_MIN_CACHE.clear()
+                K._kis_get = lambda *a: (_ for _ in ()).throw(RuntimeError("x"))
+                d = K.get_stock_minutes("005930")
+                self.assertEqual((d["date"], d["bars"][0]["t"]), ("2026-12-24", "12:30"))
+            finally:
+                for n, v in old.items():
+                    setattr(K, n, v)
+                K.time.sleep = oldsleep
+                K.STOCK_MIN_CACHE.clear()
 
     def test_stock_prev_tail_saved_and_used_next_day(self):
         import kis_client
