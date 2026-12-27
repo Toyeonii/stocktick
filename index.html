@@ -658,7 +658,14 @@
     .qc-mk .v { font-weight: 700; text-align: right; min-width: 52px; } .qc-mk .v.up { color: var(--up); } .qc-mk .v.down { color: var(--down); } .qc-mk .v.flat { color: var(--dim); }
     .qc-gap { font-weight: 700; } .qc-gap.up { color: var(--up); } .qc-gap.down { color: var(--down); }
   }
-  @media print { .q-cards { display: none !important; } }
+  @media print { .q-cards, .q-mini { display: none !important; } }
+  /* 코인 가격 옆 오늘 차트 (오전 9시~다음 날 9시가 전체 폭, 점선 = 전일 종가) */
+  .q-mini { display: none; }
+  .detail-body.coin-mode:not(.us-stock):not(.index-mode):not(.fx-mode) .q-mini:not([hidden]) { display: block; flex: 1 1 0; min-width: 84px; max-width: 150px; height: 62px; margin: 3px 0 0 auto; align-self: flex-start; }
+  .q-mini svg { display: block; width: 100%; height: 100%; }
+  @media (min-width: 900px) and (min-height: 500px) {
+    .detail-body.coin-mode:not(.us-stock):not(.index-mode):not(.fx-mode) .q-mini:not([hidden]) { flex: none; width: 210px; max-width: none; height: 78px; margin: 0 0 0 18px; }
+  }
   .q-tools { display: flex; gap: 6px; flex: none; align-self: flex-start; margin-top: 2px; }   /* 가격 줄 오른쪽 끝에, 가격 글자 높이에 맞춰 붙임 (아래 줄이 늘어나도 따라 내려가지 않게) */
   .q-tool { position: relative; width: 32px; height: 32px; padding: 0; display: grid; place-items: center; color: var(--dim); background: var(--raised); border: 1px solid transparent; border-radius: 10px; cursor: pointer; }
   .q-tool:hover { color: var(--text); border-color: var(--line); }
@@ -2093,6 +2100,7 @@
           <span id="dPrice" class="d-price num">-</span>
           <div class="q-sub"><span id="dAfterTag"></span><span id="dChange" class="pill big flat num">-</span><span id="liveTag" class="live-tag" hidden>실시간</span><button id="ordChip" class="ord-chip" type="button" hidden></button><button id="fillChip" class="ord-chip fill" type="button" hidden></button></div>
         </div>
+        <div class="q-mini" id="qMini" role="img" hidden></div>
         <div class="q-cards" id="qCards" hidden></div>
         <div class="q-tools">
           <button id="ordBtn" class="q-tool q-ord" type="button" hidden aria-label="주문" title="KB증권 신규 주문 (지정가 매수·매도)">주문</button>
@@ -7383,16 +7391,56 @@ function renderCoinQuote(q) {
     const roomy = matchMedia(isWide() ? "(min-height: 760px)" : "(min-height: 740px)").matches, dir = dirOf(q.change || 0), fm = v => fmtCoin(v, v), day = roomy ? dayHtml(q, dir, false, fm) : "";
     w.innerHTML = day + w52Html(q.price, lo, hi, fm, dd(q.low52_date), dd(q.high52_date), dir, !day || !isWide(), day ? "52주 변동폭" : "");   // 폰은 막대가 짧아 52주 쪽 현재가가 % 글자와 닿으므로 금일 막대에만 표시
   } else w.innerHTML = "";
+  drawCoinMini();
   const d = dirOf(q.change);
   ch.className = `pill big ${d} num`;
   ch.textContent = `${d === "up" ? "▲ " : d === "down" ? "▼ " : ""}${fmtCoin(Math.abs(q.change), q.price)}　${fmtRate(q.rate)}`;
   fitCoinQuote();
 }
+// 코인 가격 옆 오늘 차트: 업비트처럼 오전 9시부터 24시간을 전체 폭으로, 전일 종가 위는 빨강·아래는 파랑. 15분봉을 5분마다 받고 끝점은 현재가로 이어 그림
+let coinMini = { code: null, bars: null, at: 0, busy: false };
+const coinDay0 = () => { const t = Date.now() / 1000 + 9 * 3600; return Math.floor((t - 9 * 3600) / 86400) * 86400 + 9 * 3600; };   // 오늘 09:00 (봉 time과 같은 KST 기준 초)
+async function loadCoinMini() {
+  const m = coinMini;
+  m.busy = true; m.at = Date.now();
+  try {
+    const r = await fetch(`/api/coin-history?code=${m.code}&period=today`), d = await r.json();
+    if (r.ok && d.bars && d.bars.length) m.bars = d.bars;
+  } catch (e) {} finally { m.busy = false; }
+  if (m === coinMini) { drawCoinMini(); fitCoinQuote(); }
+}
+function drawCoinMini() {
+  const el = $("qMini");
+  if (!chartState || !chartState.coin) return;
+  const code = chartState.code, q = lastQuotes[code], hide = () => { if (!el.hidden) { el.hidden = true; el.innerHTML = ""; } };
+  if (coinMini.code !== code) coinMini = { code, bars: null, at: 0, busy: false };
+  const day0 = coinDay0(), box = document.querySelector(".d-quote");
+  if (!coinMini.busy && !document.hidden && Date.now() - coinMini.at > (coinMini.at / 1000 + 9 * 3600 < day0 ? 20000 : 300000)) loadCoinMini();   // 9시가 지나면 바로 새 날로
+  if (isWide() && box.clientWidth < 800) return hide();   // 좁은 PC 창은 내 보유 카드가 먼저
+  const today = (coinMini.bars || []).filter(b => b.time >= day0);
+  if (!q || !q.price || q.change == null || !coinMini.bars) return hide();
+  el.hidden = false;
+  const w = el.clientWidth, h = el.clientHeight, base = q.price - q.change, now = Date.now() / 1000 + 9 * 3600;
+  if (!w || !h) return;
+  const pts = today.map(b => [Math.min(b.time + 900, now), b.close]);
+  if (today.length) pts.unshift([day0, today[0].open]); else pts.push([day0, base]);
+  pts[pts.length - 1][0] >= now ? pts[pts.length - 1] = [now, q.price] : pts.push([now, q.price]);
+  const vs = pts.map(p => p[1]).concat(base), lo = Math.min(...vs), hi = Math.max(...vs), pad = 4, rg = hi - lo || 1;
+  const X = t => +(1 + (t - day0) / 86400 * (w - 5)).toFixed(1), Y = v => +(pad + (hi - v) / rg * (h - pad * 2)).toFixed(1);
+  const line = pts.map(p => `${X(p[0])},${Y(p[1])}`).join(" "), by = Y(base), ex = X(now), ey = Y(q.price), up = q.price >= base;
+  const part = (id, y, hh, c) => `<clipPath id="${id}"><rect x="0" y="${y}" width="${w}" height="${Math.max(0, hh)}"/></clipPath><g clip-path="url(#${id})" style="color:var(--${c})"><polygon points="${X(day0)},${by} ${line} ${ex},${by}" style="fill:currentColor;opacity:.16"/><polyline points="${line}" style="fill:none;stroke:currentColor;stroke-width:1.6;stroke-linejoin:round;stroke-linecap:round"/></g>`;
+  el.innerHTML = `<svg viewBox="0 0 ${w} ${h}" aria-hidden="true"><rect width="${w}" height="${h}" rx="6" style="fill:var(--raised);opacity:.45"/>${part("cmU", 0, by, "up")}${part("cmD", by, h - by, "down")}`
+    + `<line x1="0" x2="${w}" y1="${by}" y2="${by}" style="stroke:var(--dim);stroke-width:1;stroke-dasharray:2 3;opacity:.7"/><circle cx="${ex}" cy="${ey}" r="2.6" style="fill:var(--${up ? "up" : "down"})"/></svg>`;
+  el.title = "오늘 오전 9시부터의 흐름 (점선은 전일 종가)";
+  el.setAttribute("aria-label", `오늘 오전 9시부터의 가격 흐름, 전일 종가보다 ${fmtRate(q.rate)}`);
+}
+setInterval(() => { if (chartState && chartState.coin && !document.hidden) drawCoinMini(); }, 30000);
+addEventListener("resize", () => { if (chartState && chartState.coin) drawCoinMini(); });
 function fitCoinQuote() {   // 금액이 큰 코인(비트코인 등)의 가격이 한 줄에 들어오게 글자만 줄임 (등락은 국내 종목처럼 아랫줄)
   const priceEl = $("dPrice"), box = document.querySelector(".d-quote"), tools = document.querySelector(".q-tools");
   if (!box || !box.offsetWidth) return;
   priceEl.style.fontSize = "";
-  const avail = box.clientWidth - (tools ? tools.offsetWidth + 10 : 0) - (isWide() ? 300 : 0);   // PC는 오른쪽 헤더 카드(내 보유 등) 자리를 남김 (모자라면 가격 글자를 줄이고 카드는 폭에 맞춰 숨김)
+  const avail = box.clientWidth - (tools ? tools.offsetWidth + 10 : 0) - (isWide() ? 300 : 0) - ($("qMini").hidden ? 0 : isWide() ? 238 : 94);   // PC는 오른쪽 헤더 카드(내 보유 등) 자리를 남김 (모자라면 가격 글자를 줄이고 카드는 폭에 맞춰 숨김)
   for (let fs = parseFloat(getComputedStyle(priceEl).fontSize); fs >= 22; fs -= 2) {
     priceEl.style.fontSize = fs + "px";
     if (priceEl.offsetWidth <= avail) return;
@@ -7559,17 +7607,7 @@ krIndexLoop();
   let last = "";
   const mode = () => !isWide() || !chartState || chartState.fx ? null : chartState.coin ? "coin" : chartState.us ? "us" : chartState.kind === "index" ? null : "kr";
   const rateTxt = r => `${r > 0 ? "+" : ""}${Number(r).toFixed(2)}%`;
-  // 코인: 내 보유(업비트 반영분) · 핵심 지표(24h 고저·거래대금·52주·김프) · 시장 대비(비트코인, 비트코인 자신은 나스닥)
-  let btcQ = null, btcAt = 0;
-  const needBtc = () => { if (Date.now() - btcAt < 30000) return; btcAt = Date.now(); fetch("/api/quotes?codes=CR.KRW-BTC").then(r => r.json()).then(a => { if (Array.isArray(a) && a[0]) btcQ = a[0]; }).catch(() => {}); };
-  const mktCard = (name, a, ixName, b) => {
-    const mx = Math.max(0.6, Math.abs(a), Math.abs(b)), w = v => Math.max(1, Math.abs(v) / mx * 50).toFixed(1) + "%";
-    const gap = a - b, gc = Math.abs(gap) < 0.05 ? "" : gap > 0 ? "up" : "down", gt = Math.abs(gap) < 0.05 ? `${ixName}와 비슷` : `${gap > 0 ? "+" : ""}${gap.toFixed(2)}%p ${gap > 0 ? "강세" : "약세"}`;
-    const nm = (name || "").length > 8 ? name.slice(0, 8) + "…" : name;
-    return `<div class="q-card" data-k="mkt" title="오늘 등락률: ${esc(name)} ${rateTxt(a)} · ${esc(ixName)} ${rateTxt(b)}"><div class="qc-t"><span>${esc(ixName)} 대비</span><span class="qc-gap ${gc}">${gt}</span></div>`
-      + `<div class="qc-mk"><span class="nm me">${esc(nm)}</span><span class="tr"><i class="${dirOf(a)}" style="width:${w(a)}"></i></span><span class="v ${dirOf(a)}">${rateTxt(a)}</span>`
-      + `<span class="nm">${esc(ixName)}</span><span class="tr"><i class="idx ${b >= 0 ? "up" : "down"}" style="width:${w(b)}"></i></span><span class="v ${dirOf(b)}">${rateTxt(b)}</span></div></div>`;
-  };
+  // 코인: 내 보유(업비트 반영분) · 핵심 지표(금일 고저·거래대금·52주·김프). 시장 대비 카드는 가격 옆 오늘 차트(#qMini)로 대체
   const buildCoin = (code, q, item) => {
     const out = [], won = v => `${fmtKrw(v)}원`, sym = code.split("-")[1] || "", px = v => (v ? fmtCoin(v, q.price) : "-");
     const qty = Number(item && item.qty) || 0, avg = Number(item && item.avg) || 0;
@@ -7583,15 +7621,6 @@ krIndexLoop();
     }
     const kv = [["금일 고가", px(q.high)], ["금일 저가", px(q.low)], ["24h 거래대금", q.amount ? fmtWon(q.amount) : "-"], ["52주 최고", px(q.high52)], ["52주 최저", px(q.low52)], ["김치프리미엄", kimp.code === code && kimp.v != null ? fmtRate(kimp.v) : "-"]];
     out.push(`<div class="q-card" data-k="info" title="금일 고가·저가는 오전 9시부터의 값, 거래대금은 최근 24시간. 김치프리미엄은 해외 가격 기준 참고용"><div class="qc-kv">${kv.map(([k, v]) => `<div><span>${k}</span><b>${v}</b></div>`).join("")}</div></div>`);
-    const nm = (item && item.name) || $("dName").textContent;
-    if (code === "CR.KRW-BTC") {
-      const ix = idxData.comp;
-      if (ix && ix.rate != null && q.rate != null) out.push(mktCard(nm, Number(q.rate), ix.name, Number(ix.rate)));
-    } else {
-      needBtc();
-      const b = lastQuotes["CR.KRW-BTC"] || btcQ;
-      if (b && b.rate != null && q.rate != null) out.push(mktCard(nm, Number(q.rate), "비트코인", Number(b.rate)));
-    }
     return out.join("");
   };
   const build = () => {
