@@ -5651,7 +5651,8 @@ function renderInfo() {
   opt("iLimit", has(i.upper_limit) && has(i.lower_limit) ? `${fmtNum(i.upper_limit)} / ${fmtNum(i.lower_limit)}` : null);
   opt("iTurn", has(i.turnover) ? unit(i.turnover, "%") : null);
   opt("iVolRatio", has(i.vol_vs_prev) ? unit(i.vol_vs_prev, "%", 1) : null);
-  opt("iFrgnNet", has(i.frgn_net_qty) ? `${sgn(i.frgn_net_qty)}주` : null, dirCls(i.frgn_net_qty));
+  const fn = frgnNet(i);
+  opt("iFrgnNet", has(fn) ? `${sgn(fn)}주` : null, dirCls(fn));
   opt("iPgmNet", has(i.pgm_net_qty) ? `${sgn(i.pgm_net_qty)}주` : null, dirCls(i.pgm_net_qty));
   const flags = [has(i.credit_ok) ? `신용 ${i.credit_ok ? "가능" : "불가"}` : null, has(i.short_ok) ? `공매도 ${i.short_ok ? "가능" : "불가"}` : null].filter(Boolean);
   opt("iFlags", flags.length ? flags.join(" · ") : null);
@@ -6319,15 +6320,35 @@ function preDayHtml(withTop) {
 }
 // 폰 차트 탭의 차트 아래 요약: 오늘(시·고·저·현재가) 막대, 52주 막대, 투자자 순매수(최근 거래일)
 // 차트 아래 카드 맨 아랫줄: 오늘 거래·수급 4칸 (종목 정보와 같은 응답이라 추가 조회 없음). 값이 없는 종목·받는 중에는 '-'로 두어 카드 높이가 안 바뀜
+// 외국인 당일 순매수: 현재가 응답 값이 장 마감 뒤에도 0으로 오는 것을 확인(12/28 19:39) -> 0·없음이면 매매동향(15:40 이후 집계)의 그날 값으로 대신하고, 그것도 없으면 null('-')
+let frgnDay = { code: null, at: 0, row: null };
+function frgnNet(i) {
+  if (!i) return null;
+  if (i.frgn_net_qty) return i.frgn_net_qty;
+  const code = chartState && chartState.code, k = getKST(), today = kstDate(), trade = isTradeDay(k);
+  if (!code || (trade && k.getHours() * 60 + k.getMinutes() < 940)) return null;
+  if (frgnDay.code !== code) frgnDay = { code, at: 0, row: null };
+  const row = (inv.code === code && inv.rows[0]) || frgnDay.row;
+  if (row && row.foreign != null && (!trade || row.date === today)) return row.foreign;
+  if (Date.now() - frgnDay.at > 300000) {   // 아직 집계 전이면 5분마다 한 번만 다시 (서버 캐시도 5분)
+    const me = frgnDay; me.at = Date.now();
+    fetch(`/api/investor?code=${code}`).then(r => r.ok ? r.json() : null).then(d => {
+      me.row = (d && d.rows && d.rows[0]) || null;
+      if (me.row && frgnDay === me && chartState && chartState.code === code && stockInfo) renderInfo();
+    }).catch(() => {});
+  }
+  return null;
+}
 function flowRow(q, i) {
   const k = getKST(), pre = isTradeDay(k) && k.getHours() < 9;   // 개장 전엔 KIS가 일부 값만 0으로 비우고 일부는 전 거래일 값을 남겨 둠(12/28 08:00 확인) -> 오늘 값이 아니므로 모두 '-'
+  const info = i;
   i = pre ? {} : i || {};
   const qty = v => (v == null ? ["-", ""] : [`${v > 0 ? "+" : ""}${fmtNum(v)}`, dirOf(v)]);
   const amt = pre ? 0 : q.amount ?? i.amount, eok = amt ? amt / 1e8 : 0;
   const amtTxt = !amt ? "-" : eok >= 1e4 ? `${(eok / 1e4).toFixed(1)}조` : eok >= 1 ? `${fmtNum(Math.round(eok))}억` : `${fmtNum(Math.round(amt / 1e4))}만`;
   const cells = [isWide() ? ["회전율", i.turnover ? `${i.turnover}%` : "-", ""] : ["거래대금", amtTxt, ""],   // PC는 거래대금이 위 카드에 있음
     ["거래량(전일비)", i.vol_vs_prev ? `${Math.round(i.vol_vs_prev)}%` : "-", "", "전일 하루 거래량을 100%로 본 오늘 거래량"],
-    ["외국인", ...qty(i.frgn_net_qty), "외국인 당일 순매수(주)"], ["프로그램", ...qty(i.pgm_net_qty), "프로그램매매 당일 순매수(주)"]];
+    ["외국인", ...qty(pre ? null : frgnNet(info)), "외국인 당일 순매수(주)"], ["프로그램", ...qty(i.pgm_net_qty), "프로그램매매 당일 순매수(주)"]];
   return `<div class="ss-row ss-flow">` + cells.map(([n, v, c, t]) => `<div${t ? ` title="${t}"` : ""}><span>${n}</span><b class="${c}">${v}</b></div>`).join("") + `</div>`;
 }
 function renderStkSum() {
