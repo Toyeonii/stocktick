@@ -1124,6 +1124,14 @@ def get_us_index_minutes(key):
     return r
 
 
+def get_div_info(code):
+    """데모: 배당수익률 가짜 값 (종목마다 고정, 일부는 배당 없음)"""
+    r = _rng("div", code)
+    if r.random() < 0.25:
+        return {"yield": None, "settle_month": 12}
+    return {"yield": round(r.uniform(0.3, 6.5), 2), "settle_month": 12}
+
+
 def install(kc):
     """kis_client의 시세 함수를 데모 함수로 교체하고, KIS로 나가는 접속(토큰 발급·웹소켓)을 막음"""
     for name in ("get_quote", "get_rest_quotes", "get_history", "get_sparks", "get_stock_info", "get_investor_daily",

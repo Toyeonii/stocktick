@@ -195,7 +195,13 @@
   .coin-line b { font-weight: 700; color: var(--text); margin-left: 4px; }
   .coin-line b.up { color: var(--up); } .coin-line b.down { color: var(--down); }
   .coin-line i { font-style: normal; font-size: 11.5px; margin-left: 4px; }
-  .detail-body.coin-mode #infoTabs button:not([data-tab="chart"]):not([data-tab="book"]):not([data-tab="daily"]) { display: none; }
+  .detail-body.coin-mode #infoTabs button:not([data-tab="chart"]):not([data-tab="book"]):not([data-tab="daily"]):not([data-tab="cmk"]) { display: none; }
+  #infoTabs button[data-tab="cmk"] { display: none; }
+  .detail-body.coin-mode:not(.us-stock) #infoTabs button[data-tab="cmk"] { display: block; }
+  .cmk-h { font-size: 12px; font-weight: 700; color: var(--dim); margin: 14px 0 6px; }
+  .cmk-h:first-child { margin-top: 2px; }
+  .cmk-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+  #cmkBody dd small { font-size: 11px; color: var(--dim); margin-left: 4px; font-weight: 500; }
   .us-toggle {
     display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 6px; padding: 8px 10px;
     border: 0; border-radius: 10px; background: var(--panel); color: var(--dim); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer;
@@ -2259,6 +2265,7 @@
               <div><dt>EPS</dt><dd id="iEps">-</dd></div>
               <div><dt>PBR</dt><dd id="iPbr">-</dd></div>
               <div><dt>BPS</dt><dd id="iBps">-</dd></div>
+              <div hidden><dt>배당수익률</dt><dd id="iDiv">-</dd></div>
               <div hidden><dt>외국인 순매수(당일)</dt><dd id="iFrgnNet">-</dd></div>
               <div hidden><dt>프로그램 순매수(당일)</dt><dd id="iPgmNet">-</dd></div>
               <div hidden><dt>신용 / 공매도</dt><dd id="iFlags">-</dd></div>
@@ -2280,6 +2287,7 @@
             <button role="tab" data-tab="inv" title="투자자 매매동향">매매동향</button>
             <button role="tab" data-tab="daily">일별 시세</button>
             <button role="tab" data-tab="ord" class="t-ord" title="이 종목의 오늘 내 주문·체결 (KB증권)">주문내역</button>
+            <button role="tab" data-tab="cmk" class="t-cmk" title="업비트 경보·시가총액·파생시장·시장 심리 (참고용)">시장</button>
           </div>
 
           <div class="tab-panel" data-panel="info" hidden></div>   <!-- 폰: 시세정보·투자정보(.info-grid)가 여기로 옮겨 옴 (placeInfoGrid) -->
@@ -2298,6 +2306,14 @@
             <h3>주문내역<span class="h3-sub" id="ordSub"></span></h3>
             <div class="kb-cards" id="ordBody"></div>
             <button type="button" class="ord-all" id="ordAll">전체 주문 내역 · 다른 날짜 보기</button>
+          </section>
+          </div>
+
+          <div class="tab-panel" data-panel="cmk" hidden>
+          <section class="info-sec">
+            <h3>코인 시장<span class="h3-sub">참고용</span></h3>
+            <div id="cmkBody"></div>
+            <p class="info-note">시가총액·순위는 CoinGecko, 파생 지표는 바이낸스 선물, 공포탐욕지수는 alternative.me 공개 시세예요. 투자 판단의 근거가 아니라 참고용이에요.</p>
           </section>
           </div>
 
@@ -5656,6 +5672,9 @@ function renderInfo() {
   opt("iPgmNet", has(i.pgm_net_qty) ? `${sgn(i.pgm_net_qty)}주` : null, dirCls(i.pgm_net_qty));
   const flags = [has(i.credit_ok) ? `신용 ${i.credit_ok ? "가능" : "불가"}` : null, has(i.short_ok) ? `공매도 ${i.short_ok ? "가능" : "불가"}` : null].filter(Boolean);
   opt("iFlags", flags.length ? flags.join(" · ") : null);
+  // 배당수익률: KB가 계산한 값(없거나 0이면 줄을 숨김). 주당 배당금은 수익률 × 현재가로 어림한 값
+  const dv = chartState && divInfo.code === chartState.code ? divInfo.data : null, dpx = chartState && (lastQuotes[chartState.code] || {}).price;
+  opt("iDiv", dv && dv.yield ? `${dv.yield.toFixed(2)}%${dpx ? ` · 주당 약 ${fmtNum(Math.round(dpx * dv.yield / 100))}원` : ""}${dv.settle_month ? ` · ${dv.settle_month}월 결산` : ""}` : null);
   if (chartState) {
     const item = watchlist.find(w => w.code === chartState.code);
     $("dCode").innerHTML = `<span>${chartState.code}</span>${marketSpan(item?.market)}${i.sector ? `<span>${esc(i.sector)}</span>` : ""}${(i.status || []).map(t => `<span class="st-tag ${stCls(t)}">${esc(t)}</span>`).join("")}`;
@@ -5665,6 +5684,17 @@ function renderInfo() {
   renderTarget();
   if (q && !q.amount) setKV("iAmt", fmtWon(i.amount));
   renderStkSum();
+}
+// 배당수익률(KB 종목 기본정보): 서버가 6시간 캐시. KB 키가 없거나 실패하면 줄을 숨기고 5분 동안 다시 묻지 않음
+let divInfo = { code: null, data: null, fail: 0 };
+async function loadDiv(code) {
+  if (divInfo.code === code && (divInfo.data || Date.now() - divInfo.fail < 300000)) return;
+  try {
+    const r = await fetch(`/api/dividend?code=${code}`);
+    if (!r.ok) { divInfo = { code, data: null, fail: Date.now() }; return; }
+    divInfo = { code, data: await r.json(), fail: 0 };
+    if (chartState && chartState.code === code) renderInfo();
+  } catch (e) { divInfo = { code, data: null, fail: Date.now() }; }
 }
 async function loadInfo(code) {
   const reqId = ++infoReq;
@@ -5678,6 +5708,7 @@ async function loadInfo(code) {
     if (reqId !== infoReq || !chartState || chartState.code !== code) return;
     if (!r.ok) { $("infoNote").textContent = d.error || "종목 정보를 불러오지 못했어요."; return; }
     stockInfo = d;
+    loadDiv(code);
     if (curTab === "book" && bookData !== undefined) renderBook();   // 코너 패널의 상·하한가 갱신
     if (inv.code === code && inv.rows.length) renderInvestor();   // 상장주식수가 와야 보유율 추정 가능
     $("infoNote").textContent = window.IS_DEMO ? "데모 값이에요. 실제 종목 정보가 아닌 가상 데이터예요." : "한국투자증권 현재가 조회 기준(KRX), 1분마다 갱신돼요. PER·EPS·PBR·BPS는 증권사마다 실적 기준이 달라 다른 앱과 차이가 날 수 있어요.";
@@ -6133,6 +6164,7 @@ function loadTab(tab, code) {
   if (tab === "inv") { loadInvestor(code); loadInvExtra(code); }
   else if (tab === "daily") { loadDaily(code); loadOvtmDaily(code); }
   else if (tab === "ord") { renderOrdTab(); loadOrdChip(code, true); }
+  else if (tab === "cmk") { renderCmk(); loadCoinMkt(code, true); }
   tabLoaded[tab] = true;
 }
 // 폰: 탭마다 내용 높이가 크게 달라서(불러오는 중 ~200px, 호가 ~600px, 일별 시세 ~1100px) 바꾸는 순간 페이지가 짧아지면
@@ -6224,12 +6256,15 @@ detailScrollEl.addEventListener("scroll", () => {
 })();
 function showTab(tab, user, noSave) {   // user: 탭 버튼을 직접 누른 경우, noSave: 저장해 둔 PC 탭을 바꾸지 않음 (코인처럼 잠깐 다른 탭을 쓸 때)
   const wide = isWide(), wide2 = isWide2();
+  // '시장' 탭은 코인에만 있음: 다른 종류를 열 때 남아 있으면 기본 탭으로
+  const dbc = $("detailBody").classList;
+  if (tab === "cmk" && !(dbc.contains("coin-mode") && !dbc.contains("us-stock"))) tab = wide ? activeTab : "chart";
   if (wide && (tab === "chart" || (tab === "info" && !wide2))) tab = activeTab;   // PC에는 차트 탭이 없고, 정보 탭은 2열 폭(1180px~)에서만 있음
   if (wide && tab === "info" && !wide2) tab = "inv";
   const isChart = tab === "chart", phoneOnly = isChart || (tab === "info" && !wide2);
   if (user) unlockInfo(); else lockInfoHeight();   // 직접 바꿀 때는 높이를 고정하지 않음 (탭마다 새 화면으로 시작)
   curTab = tab;
-  if (!phoneOnly && !noSave) { activeTab = tab; localStorage.setItem(TAB_KEY, tab); }   // PC에서 쓰는 마지막 탭만 저장
+  if (!phoneOnly && !noSave && tab !== "cmk") { activeTab = tab; localStorage.setItem(TAB_KEY, tab); }   // PC에서 쓰는 마지막 탭만 저장
   if (tab === "book") { if (chartState) startBook(chartState.code); } else stopBook();   // 호가는 보고 있을 때만 2초마다 조회
   if (tab !== "mem") stopMem(); else if (chartState) startMem(chartState.code);   // 거래원은 보고 있을 때만 3초마다 조회
   detailScrollEl.classList.toggle("m-chart", !wide && isChart);
@@ -7453,7 +7488,7 @@ function openUsChart(code) {
   daily = { code, bars: [], loading: false, done: false, error: null };
   renderDaily("일별 시세를 불러오는 중…");
   const okTab = isWide() ? curTab === "daily" : (curTab === "chart" || curTab === "daily");   // 미국 종목에는 차트·일별 시세 탭만 있음
-  if (!okTab && tabBeforeCoin == null) tabBeforeCoin = curTab;
+  if (!okTab && tabBeforeCoin == null && curTab !== "cmk") tabBeforeCoin = curTab;
   showTab(okTab ? curTab : (isWide() ? "daily" : "chart"), false, true);
   unlockInfo();
 }
@@ -7510,6 +7545,75 @@ function arrowColor(pct) {   // 52주 막대(파랑→회색→빨강) 그 지�
   const L = [70, 105, 170], M = [88, 92, 106], R = [155, 62, 74], t = Math.min(100, Math.max(0, pct)) / 100;
   const [a, b, k] = t < 0.5 ? [L, M, t * 2] : [M, R, (t - 0.5) * 2];
   return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * k)).join(",")})`;
+}
+// ---------- 코인 '시장' 탭 + 헤더 유의 표시 (참고용, 서버 /api/coin-market) ----------
+// 서버가 부분마다 캐시하고 못 구한 부분은 null로 주므로, 있는 것만 보여줌. 화면은 같은 코인이면 60초 안에는 다시 묻지 않음
+let cmk = { code: null, data: null, at: 0, busy: false, error: null };
+async function loadCoinMkt(code, force) {
+  if (!code || !isCoin(code)) return;
+  if (cmk.code === code && cmk.busy) return;
+  if (!force && cmk.code === code && cmk.data && Date.now() - cmk.at < 60000) return;
+  if (cmk.code !== code) cmk = { code, data: null, at: 0, busy: false, error: null };
+  cmk.busy = true;
+  try {
+    const r = await fetch(`/api/coin-market?code=${encodeURIComponent(code)}`), d = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(d.error || "불러오지 못했어요.");
+    if (cmk.code === code) { cmk.data = d; cmk.at = Date.now(); cmk.error = null; }
+  } catch (e) { if (cmk.code === code) cmk.error = e instanceof TypeError ? "서버에 연결하지 못했어요." : e.message; }
+  if (cmk.code === code) { cmk.busy = false; renderCmk(); paintCoinTags(); }
+}
+// 헤더 코드 줄 오른쪽에 업비트 경보 표시: 투자유의면 빨강 `투자유의`, 주의 항목만 있으면 주황 `주의`
+function paintCoinTags() {
+  if (!chartState || !chartState.coin) return;
+  const item = watchlist.find(w => w.code === chartState.code);
+  if (!item) return;
+  const d = cmk.code === chartState.code ? cmk.data : null;
+  const tag = !d ? "" : d.warning ? `<span class="st-tag bad">투자유의</span>` : (d.caution || []).length ? `<span class="st-tag warn">주의</span>` : "";
+  $("dCode").innerHTML = `<span>${esc(shortCode(chartState.code))}</span>${marketSpan(item.market)}${tag}`;
+}
+const CMK_MOOD = { "Extreme Fear": "극단적 공포", "Fear": "공포", "Neutral": "중립", "Greed": "탐욕", "Extreme Greed": "극단적 탐욕" };
+function cmkCompact(n) {
+  const a = Math.abs(n);
+  if (a >= 1e12) return (n / 1e12).toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + "조";
+  if (a >= 1e8) return (n / 1e8).toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + "억";
+  if (a >= 1e4) return (n / 1e4).toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + "만";
+  return n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
+}
+function renderCmk() {
+  const box = $("cmkBody");
+  if (!box) return;
+  if (!chartState || !chartState.coin) { box.innerHTML = ""; return; }
+  if (cmk.code !== chartState.code || (!cmk.data && !cmk.error)) { box.innerHTML = `<p class="info-note">불러오는 중…</p>`; return; }
+  if (!cmk.data) { box.innerHTML = `<p class="info-note">${esc(cmk.error)}</p>`; return; }
+  const d = cmk.data, sym = shortCode(chartState.code);
+  const row = (k, v, cls = "") => `<div><dt>${k}</dt><dd class="${cls}">${v}</dd></div>`;
+  const sg = v => (v > 0 ? "+" : "") + v;
+  const out = [];
+  const tags = [...(d.warning ? [`<span class="st-tag bad">투자유의 종목</span>`] : []), ...(d.caution || []).map(c => `<span class="st-tag warn">${esc(c)}</span>`)];
+  out.push(`<div class="cmk-h">업비트 시장 경보</div>` + (tags.length ? `<div class="cmk-tags">${tags.join("")}</div>` : `<p class="info-note">지금 유의·주의 표시가 없어요.</p>`));
+  const c = d.cap;
+  if (c) {
+    const rows = [row("시가총액", `${fmtEok(c.krw / 1e8)}${c.rank ? `<small>${c.rank}위</small>` : ""}`)];
+    if (c.circ) rows.push(row("유통량", `${cmkCompact(c.circ)} ${esc(sym)}${c.max ? `<small>최대 ${cmkCompact(c.max)} 중 ${Math.round(c.circ / c.max * 100)}%</small>` : ""}`));
+    if (c.ath_pct != null) rows.push(row("최고가 대비", `${c.ath_pct.toFixed(1)}%${c.ath ? `<small>${fmtCoin(c.ath)}원${c.ath_date ? ` (${c.ath_date})` : ""}</small>` : ""}`, c.ath_pct < 0 ? "down" : "up"));
+    out.push(`<div class="cmk-h">규모</div><dl class="kv">${rows.join("")}</dl>`);
+  }
+  const v = d.deriv;
+  if (v) {
+    const rows = [row("펀딩비", `${sg(v.funding.toFixed(4))}%<small>8시간마다</small>`, v.funding > 0 ? "up" : v.funding < 0 ? "down" : "")];
+    if (v.oi_usd) rows.push(row("미결제약정", `$${cmkCompact(v.oi_usd)}`));
+    if (v.long_pct != null) rows.push(row("롱·숏 계정", `<span class="up">${v.long_pct.toFixed(0)}%</span> : <span class="down">${(100 - v.long_pct).toFixed(0)}%</span>`));
+    out.push(`<div class="cmk-h">파생시장 (바이낸스 선물)</div><dl class="kv">${rows.join("")}</dl><p class="info-note">펀딩비가 +면 롱이 숏에 수수료를 내는 상태(롱 쏠림), -면 반대예요.</p>`);
+  }
+  const m = d.market;
+  if (m) {
+    const rows = [];
+    if (m.fng != null) rows.push(row("공포탐욕지수", `${m.fng}<small>${esc(CMK_MOOD[m.fng_label] || m.fng_label || "")}</small>`));
+    if (m.btc_dom != null) rows.push(row("비트코인 도미넌스", `${m.btc_dom.toFixed(1)}%`));
+    if (m.cap_chg != null) rows.push(row("전체 시총 24h", `${sg(m.cap_chg.toFixed(1))}%`, m.cap_chg > 0 ? "up" : m.cap_chg < 0 ? "down" : ""));
+    if (rows.length) out.push(`<div class="cmk-h">시장 분위기</div><dl class="kv">${rows.join("")}</dl>`);
+  }
+  box.innerHTML = out.join("");
 }
 // 김치프리미엄: 20초에 한 번만 서버에 물어봄(시세는 몇 초마다 오지만 해외 가격·환율은 천천히 변함). 못 구하면 줄을 숨김
 let kimp = { code: null, at: 0, busy: false };
@@ -7684,8 +7788,13 @@ function openCoinChart(code) {
   daily = { code, bars: [], loading: false, done: false, error: null };
   renderDaily("일별 시세를 불러오는 중…");
   clearInterval(infoTimer);
-  infoTimer = setInterval(() => { if (chartState && chartState.coin && curTab === "daily") loadDaily(chartState.code); }, 60000);   // 일별 시세를 보는 동안 1분마다 갱신
-  const okTab = isWide() ? (curTab === "book" || curTab === "daily") : (curTab === "chart" || curTab === "book" || curTab === "daily");
+  infoTimer = setInterval(() => {
+    if (!chartState || !chartState.coin) return;
+    if (curTab === "daily") loadDaily(chartState.code);
+    else if (curTab === "cmk") loadCoinMkt(chartState.code);
+  }, 60000);   // 일별 시세·시장 탭을 보는 동안 1분마다 갱신
+  loadCoinMkt(code);   // 헤더의 유의·주의 표시용 (서버가 30분 캐시)
+  const okTab = isWide() ? (curTab === "book" || curTab === "daily" || curTab === "cmk") : (curTab === "chart" || curTab === "book" || curTab === "daily" || curTab === "cmk");
   if (!okTab && tabBeforeCoin == null) tabBeforeCoin = curTab;
   showTab(okTab ? curTab : (isWide() ? "book" : "chart"), false, true);
   unlockInfo();

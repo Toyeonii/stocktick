@@ -191,6 +191,7 @@ if MOCK:
 import kb_client   # KB증권 잔고 조회 (읽기 전용). KB_APP_KEY/KB_APP_SECRET 이 없으면 화면에서 안내만 나옴
 if MOCK:
     kb_client.get_balance = mock_kis.get_kb_balance
+    kb_client.get_div_info = mock_kis.get_div_info
     kb_client.get_orders = mock_kis.get_kb_orders
     kb_client.get_realized = mock_kis.get_kb_realized
     kb_client.cancel_order = mock_kis.cancel_kb_order
@@ -309,7 +310,8 @@ import fill_notifier   # KB 주문 체결 알림(주문 내역을 주기적으�
 import event_notifier   # 종목 이벤트(공시·일정·상태·권리·배당 입금) 텔레그램 알림
 import upbit_notice   # 업비트 새 공지(상장·유의·입출금 중단·점검) 텔레그램 알림 (공지 WebSocket)
 import backup   # 관심종목 하루 한 번 날짜별 백업
-import upbit_client   # 업비트 코인 시세 (공개 시세 API, 키 필요 없음). 코드는 "CR.KRW-BTC" 형식
+import upbit_client
+import coin_market   # 업비트 코인 시세 (공개 시세 API, 키 필요 없음). 코드는 "CR.KRW-BTC" 형식
 
 with open(res_path("stock_list.json"), encoding="utf-8") as f:
     STOCK_LIST = json.load(f)  # [{name, code, market}, ...] - 마스터 로딩 전/실패 시 쓰는 기본 목록
@@ -1625,6 +1627,19 @@ def kimchi():
         return jsonify({"premium": None, "error": f"김치프리미엄 조회 실패: {e}"}), 502
 
 
+@app.route("/api/coin-market")
+def coin_market_info():
+    """코인 상세 '시장' 탭: ?code=CR.KRW-BTC -> {warning, caution[], cap, deriv, market} (각 부분은 못 구하면 null). 참고용 외부 공개 시세"""
+    code = request.args.get("code", "").strip()
+    try:
+        return jsonify(coin_market.get_info(code))
+    except ValueError as e:
+        return jsonify({"error": str(e)}), 400
+    except Exception as e:
+        print(f"[코인시장] 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": f"코인 시장 정보 조회 실패: {e}"}), 502
+
+
 @app.route("/api/fx")
 def fx():
     """원/달러 환율"""
@@ -1680,6 +1695,18 @@ def short_sale():
 @app.route("/api/credit")
 def credit():
     return _extra_by_code(kis_client.get_credit_balance, "신용잔고")
+
+
+@app.route("/api/dividend")
+def dividend():
+    """정보 탭 '배당수익률'(국내 종목): KB 종목 기본정보 기준 {yield(%), settle_month}. KB 키가 없거나 실패하면 502 (화면은 줄을 숨김)"""
+    code = request.args.get("code", "").strip().upper()
+    if not re.fullmatch(r"[0-9A-Z]{6}", code):
+        return jsonify({"error": "종목코드는 6자리여야 해요."}), 400
+    try:
+        return jsonify(kb_client.get_div_info(code))
+    except Exception as e:
+        return jsonify({"error": f"배당 정보 조회 실패: {e}"}), 502
 
 
 @app.route("/api/fin-opinion")

@@ -687,3 +687,33 @@ def get_realized(start, end):
     items.sort(key=lambda x: (x["date"], x["name"]), reverse=True)
     return {"start": start, "end": end, "items": items, "errors": errors, "accounts": [{"id": a["id"], "name": a["name"]} for a in ACCOUNTS]}
 
+
+
+# ---- 배당 정보 (2026-12-29): 종목 정보 탭의 배당수익률·결산월 ----
+# KB 종목 기본정보(ivm10050)의 dvdnd_yld_p2(배당수익률 %)·clsac_mm(결산월)을 씀. KB가 계산한 값 그대로라서 KIS 값과 다를 수 있음.
+# 배당이 없거나(우선주·ETF·적자) KB가 0을 주면 None -> 화면이 줄을 숨김.
+DIV_TTL = 6 * 3600     # 배당수익률은 주가에 따라 조금씩 변하지만 줄 표시용이라 6시간이면 충분
+DIV_FAIL_TTL = 60      # 실패는 1분만 기억 (화면이 열 때마다 KB를 두드리지 않게)
+_div_cache = {}
+
+
+def get_div_info(code):
+    """{'yield': 배당수익률(%) 또는 None, 'settle_month': 결산월 또는 None}. KB 키가 없거나 조회에 실패하면 RuntimeError"""
+    now = time.time()
+    c = _div_cache.get(code)
+    if c and now - c[0] < (DIV_TTL if c[1] is not None else DIV_FAIL_TTL):
+        if c[1] is None:
+            raise RuntimeError(c[2])
+        return c[1]
+    try:
+        if not ACCOUNTS:
+            raise RuntimeError("KB 키가 없어요.")
+        body = _call(ACCOUNTS[0], "ivm10050", {"is_cd": code})
+        y = _n(body.get("dvdnd_yld_p2"))
+        m = str(body.get("clsac_mm") or "").strip()
+        data = {"yield": y if y > 0 else None, "settle_month": int(m) if m.isdigit() and 1 <= int(m) <= 12 else None}
+    except Exception as e:
+        _div_cache[code] = (now, None, str(e))
+        raise
+    _div_cache[code] = (now, data)
+    return data

@@ -1305,3 +1305,114 @@ class NxtPanelTest(unittest.TestCase):
             K._rest_session, K._get_access_token = old
             for c in (K.ASKING_RAW_CACHE, K.TICKS_CACHE, K.MEMBERS_CACHE):
                 c.clear()
+
+
+
+class DividendInfoTest(unittest.TestCase):
+    """KB 종목 기본정보(ivm10050)에서 배당수익률·결산월 읽기 (2026-12-29)"""
+
+    def setUp(self):
+        kb_client._div_cache.clear()
+        self.old = kb_client.ACCOUNTS, kb_client._call
+        kb_client.ACCOUNTS = [{"id": "1", "name": "개인"}]
+
+    def tearDown(self):
+        kb_client.ACCOUNTS, kb_client._call = self.old
+        kb_client._div_cache.clear()
+
+    def test_parse_and_cache(self):
+        calls = []
+
+        def fake(acc, api, body):
+            calls.append((api, body["is_cd"]))
+            return {"dvdnd_yld_p2": "            1.39", "clsac_mm": "12"}
+        kb_client._call = fake
+        self.assertEqual(kb_client.get_div_info("005930"), {"yield": 1.39, "settle_month": 12})
+        kb_client.get_div_info("005930")
+        self.assertEqual(calls, [("ivm10050", "005930")])   # 두 번째는 캐시
+
+    def test_zero_yield_and_blank_month_become_none(self):
+        kb_client._call = lambda acc, api, body: {"dvdnd_yld_p2": "            0.00", "clsac_mm": "  "}
+        self.assertEqual(kb_client.get_div_info("005935"), {"yield": None, "settle_month": None})
+
+    def test_failure_is_remembered_briefly(self):
+        n = []
+
+        def boom(acc, api, body):
+            n.append(1)
+            raise RuntimeError("KB 조회 실패")
+        kb_client._call = boom
+        for _ in range(3):
+            with self.assertRaises(RuntimeError):
+                kb_client.get_div_info("005930")
+        self.assertEqual(len(n), 1)   # 실패도 잠깐 기억해서 KB를 계속 두드리지 않음
+
+    def test_no_accounts(self):
+        kb_client.ACCOUNTS = []
+        with self.assertRaises(RuntimeError):
+            kb_client.get_div_info("005930")
+
+
+class CoinMarketTest(unittest.TestCase):
+    """코인 '시장' 탭 정보 모음: 부분 실패는 None, 경보·시총·파생 읽기 (2026-12-29)"""
+
+    def setUp(self):
+        import coin_market
+        import upbit_client
+        self.cm, self.up = coin_market, upbit_client
+        self.old = coin_market._get, upbit_client._get, coin_market.MOCK
+        coin_market._cache.clear()
+        coin_market.MOCK = False
+
+    def tearDown(self):
+        self.cm._get, self.up._get, self.cm.MOCK = self.old
+        self.cm._cache.clear()
+
+    def _fake(self, deriv_ok=True):
+        def up_get(path, params=None):
+            return [{"market": "KRW-BTC", "market_event": {"warning": False, "caution": {"PRICE_FLUCTUATIONS": False}}},
+                    {"market": "KRW-ABC", "market_event": {"warning": True, "caution": {"TRADING_VOLUME_SOARING": True, "DEPOSIT_AMOUNT_SOARING": False}}}]
+
+        def get(url, params=None, timeout=6):
+            if "coins/markets" in url:
+                if params["page"] == 2:
+                    return [{"symbol": "btc", "market_cap": 1, "market_cap_rank": 999}]   # 같은 심볼은 첫 쪽(큰 코인)을 씀
+                return [{"symbol": "btc", "market_cap": 1.3e15, "market_cap_rank": 1, "circulating_supply": 2.0e7, "max_supply": 2.1e7,
+                         "ath": 1.7e8, "ath_change_percentage": -63.0, "ath_date": "2025-10-06T00:00:00.000Z"}]
+            if "premiumIndex" in url:
+                if not deriv_ok:
+                    raise RuntimeError("400")
+                return {"lastFundingRate": "0.00006", "nextFundingTime": 1, "markPrice": "49000"}
+            if "openInterest" in url:
+                return {"openInterest": "100"}
+            if "globalLongShort" in url:
+                return [{"longShortRatio": "1.5", "longAccount": "0.6"}]
+            if "alternative.me" in url:
+                return {"data": [{"value": "13", "value_classification": "Extreme Fear"}]}
+            if "global" in url:
+                return {"data": {"market_cap_percentage": {"btc": 54.4}, "market_cap_change_percentage_24h_usd": -2.1}}
+            raise AssertionError(url)
+        self.cm._get, self.up._get = get, up_get
+
+    def test_full(self):
+        self._fake()
+        d = self.cm.get_info("CR.KRW-BTC")
+        self.assertFalse(d["warning"])
+        self.assertEqual(d["cap"]["rank"], 1)
+        self.assertAlmostEqual(d["deriv"]["funding"], 0.006, places=6)
+        self.assertEqual(d["deriv"]["oi_usd"], 100 * 49000)
+        self.assertEqual(d["deriv"]["long_pct"], 60.0)
+        self.assertEqual(d["market"]["fng"], 13)
+        self.assertEqual(d["market"]["btc_dom"], 54.4)
+
+    def test_warning_and_missing_parts(self):
+        self._fake(deriv_ok=False)
+        d = self.cm.get_info("CR.KRW-ABC")
+        self.assertTrue(d["warning"])
+        self.assertEqual(d["caution"], ["거래량 급증"])
+        self.assertIsNone(d["cap"])      # CoinGecko 상위 목록에 없는 코인
+        self.assertIsNone(d["deriv"])    # 바이낸스 선물이 없는 코인
+
+    def test_not_coin(self):
+        with self.assertRaises(ValueError):
+            self.cm.get_info("005930")
