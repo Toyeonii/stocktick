@@ -771,6 +771,18 @@
   /* 보유 입력 창 */
   .hold-modal { position: fixed; inset: 0; z-index: 80; display: flex; align-items: center; justify-content: center; padding: 16px; background: rgba(5, 7, 12, .62); }
   .hold-modal[hidden] { display: none; }
+  /* 주문·정정·취소 확인창 (브라우저 기본 confirm은 글이 길면 아래가 잘렸음) */
+  .hold-modal.ask-modal { z-index: 130; }
+  .ask-card { display: flex; flex-direction: column; max-height: calc(var(--app-h, 100vh) - 32px); }
+  .ask-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+  .ask-nm { font-size: 17px; font-weight: 800; } .ask-nm small { margin-left: 6px; font-size: 12px; font-weight: 500; color: var(--dim); }
+  .ask-body dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 14px; margin: 12px 0 0; padding: 12px 0 0; border-top: 1px solid var(--line); font-size: 13.5px; }
+  .ask-body dt { color: var(--dim); } .ask-body dd { margin: 0; text-align: right; font-weight: 700; }
+  .ask-body dd.big { font-size: 17px; font-weight: 800; }
+  .ask-warn { margin: 12px 0 0; padding: 9px 11px; border: 1px solid var(--gold); border-radius: 10px; color: var(--gold); font-size: 13px; font-weight: 600; line-height: 1.45; }
+  .ask-real { margin: 12px 0 0; font-size: 12.5px; color: var(--dim); }
+  .ask-card .hold-actions { flex: none; margin-top: 14px; } .ask-card .hold-actions button { flex: 1; padding: 12px 8px; }
+  .hold-actions .ask-go { color: #fff; background: var(--up); } .hold-actions .ask-go.sell { background: var(--down); } .hold-actions .ask-go.etc { color: #1a1406; background: var(--gold); }
   .hold-card { width: min(360px, 100%); background: var(--panel); border: 1px solid var(--line); border-radius: 16px; padding: 18px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5); }
   .hold-card h3 { margin: 0 0 12px; font-size: 16px; }
   .hold-card label { display: block; margin-top: 10px; font-size: 12px; color: var(--dim); }
@@ -1979,6 +1991,13 @@
     <div class="ka-hint" id="kaHint"></div>
     <div id="kaErr" class="err" hidden></div>
     <div class="hold-actions"><button id="kaCancel" type="button">닫기</button><span class="sp"></span><button id="kaGo" type="button" class="primary">정정하기</button></div>
+  </div>
+</div>
+<div class="hold-modal ask-modal" id="askOrd" hidden>
+  <div class="hold-card ask-card" role="alertdialog" aria-modal="true" aria-labelledby="askTitle" aria-describedby="askBody">
+    <h3 id="askTitle"></h3>
+    <div class="ask-body num" id="askBody"></div>
+    <div class="hold-actions"><button id="askNo" type="button">돌아가기</button><button id="askYes" type="button" class="ask-go"></button></div>
   </div>
 </div>
 <div class="hold-modal" id="nwOrd" hidden>
@@ -3790,6 +3809,21 @@ $("nwPp").addEventListener("click", () => { const p = nwNum("nwPrice") || nwCur(
 $("nwQm").addEventListener("click", () => { $("nwQty").value = String(Math.max(0, nwNum("nwQty") - 1) || ""); nwSync(); });
 $("nwQp").addEventListener("click", () => { $("nwQty").value = String(nwNum("nwQty") + 1); nwSync(); });
 $("nwFrac").addEventListener("click", e => { const f = +e.target.dataset.f, mx = nwMax(); if (!f || mx == null) return; $("nwQty").value = String(Math.max(1, Math.floor(mx * f)) * (mx > 0 ? 1 : 0) || ""); nwSync(); });
+// 주문 확인창: '진행'을 직접 눌러야만 true. Esc·바깥 누름·돌아가기는 모두 false. 처음 초점은 '돌아가기'에 두어 Enter 연타로 주문이 나가지 않게 함
+let askDone = null;
+function askOrder(o) {
+  if (askDone) askDone(false);
+  $("askTitle").textContent = o.title;
+  $("askBody").innerHTML = `<div class="ask-nm">${esc(o.name)}<small>${esc(o.code)}</small></div><dl>` + o.rows.map(([k, v, c]) => `<dt>${esc(k)}</dt><dd class="${c || ""}">${esc(v)}</dd>`).join("") + `</dl>`
+    + (o.warns || []).map(w => `<p class="ask-warn">${esc(w)}</p>`).join("") + `<p class="ask-real">실제 주문이 나가요. 진행할까요?</p>`;
+  $("askYes").textContent = o.go; $("askYes").className = "ask-go " + (o.cls || "");
+  $("askOrd").hidden = false; $("askBody").scrollTop = 0; $("askNo").focus({ preventScroll: true });
+  return new Promise(res => { askDone = ok => { askDone = null; $("askOrd").hidden = true; res(ok); }; });
+}
+$("askYes").addEventListener("click", () => askDone && askDone(true));
+$("askNo").addEventListener("click", () => askDone && askDone(false));
+$("askOrd").addEventListener("click", e => { if (e.target === $("askOrd") && askDone) askDone(false); });
+document.addEventListener("keydown", e => { if (e.key === "Escape" && askDone) { e.stopImmediatePropagation(); askDone(false); } }, true);
 $("nwGo").addEventListener("click", async () => {
   if (nw.busy) return;
   const fail = m => { $("nwErr").textContent = m; $("nwErr").hidden = false; };
@@ -3802,16 +3836,23 @@ $("nwGo").addEventListener("click", async () => {
   if (p * q > (lim.maxAmt || 3e6)) return fail(`1회 주문금액 한도(${fmtKrw(lim.maxAmt || 3e6)}원)를 넘어요`);
   const pct = cur ? (p - cur) / cur * 100 : 0, accNm = $("nwAcc").selectedOptions[0].textContent;
   const instant = cur && (buy ? p >= cur : p <= cur);
-  const msg = `${accNm}\n${nw.name} (${nw.code})\n\n${buy ? "현금 매수" : "매도"} · 지정가\n${fmtKrw(p)}원 × ${fmtKrw(q)}주 = ${fmtKrw(p * q)}원\n현재가 ${fmtKrw(cur)}원 대비 ${pct >= 0 ? "+" : ""}${pct.toFixed(2)}%${instant ? "\n\n⚠ 현재가보다 유리한 가격이라 바로 체결될 수 있어요." : ""}${Math.abs(pct) > 10 ? "\n\n⚠ 현재가와 10% 넘게 차이나요. 가격을 다시 확인하세요." : ""}\n\n실제 주문이 나가요. 진행할까요?`;
-  if (!confirm(msg)) return;
+  const side = nw.side, code = nw.code, name = nw.name, warns = [];   // 확인창이 떠 있는 동안 바뀌지 않게 이 시점 값으로 고정
+  if (instant) warns.push("현재가 기준으로 바로 체결될 수 있는 가격이에요.");
+  if (Math.abs(pct) > 10) warns.push("현재가와 10% 넘게 차이나요. 가격을 다시 확인하세요.");
+  nw.busy = true;
+  const ok = await askOrder({ title: buy ? "매수 주문 확인" : "매도 주문 확인", name, code, go: buy ? "매수 주문" : "매도 주문", cls: buy ? "" : "sell", warns,
+    rows: [["계좌", accNm], ["구분", `${buy ? "현금 매수" : "매도"} · 지정가`, buy ? "up" : "down"], ["가격", `${fmtKrw(p)}원`], ["수량", `${fmtKrw(q)}주`], ["주문금액", `${fmtKrw(p * q)}원`, "big"],
+      ["현재가 대비", cur ? `${pct >= 0 ? "+" : ""}${pct.toFixed(2)}% (현재 ${fmtKrw(cur)}원)` : "현재가 없음"]] });
+  nw.busy = false;
+  if (!ok) return;
   let pin; if (lim.pinRequired) { pin = prompt("주문 PIN을 입력하세요"); if (pin == null) return; }
   nw.busy = true; $("nwGo").disabled = true;
   try {
     const nonce = (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
-    const r = await fetch("/api/kb-order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accId: acc, side: nw.side, code: nw.code, price: p, qty: q, nonce, pin }) });
+    const r = await fetch("/api/kb-order", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ accId: acc, side, code, price: p, qty: q, nonce, pin }) });
     let j; try { j = await r.json(); } catch (_) { throw new Error(`서버 응답을 읽지 못했어요. 주문 내역을 확인하세요 (HTTP ${r.status})`); }
     if (!r.ok || j.error) throw new Error(j.error || `HTTP ${r.status}`);
-    ordNote = `${nw.name} ${buy ? "매수" : "매도"} 주문 접수: ${j.message}`; nwClose();
+    ordNote = `${name} ${buy ? "매수" : "매도"} 주문 접수: ${j.message}`; nwClose();
     await loadOrdChip(nw.code, true); setTimeout(() => { ordNote = ""; }, 20000);
     const tb = document.querySelector('#infoTabs button[data-tab="ord"]'); if (tb) tb.click();
   } catch (e) { fail("주문하지 못했어요: " + (e.message || e)); loadOrdChip(nw.code, true); }
@@ -3867,8 +3908,13 @@ async function kaSubmit() {
     else if (Math.abs(p - o.price) / o.price * 100 > kaMax) return fail(`상·하한가를 못 불러와서 원래 가격 ±${kaMax}% 안만 가능해요`);
   }
   const pct = am ? (p - o.price) / o.price * 100 : 0;
-  const what = am ? `가격 정정\n${fmtKrw(o.price)}원 → ${fmtKrw(p)}원 (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%), ${fmtKrw(q)}주${part ? " (일부)" : " (미체결 전부)"}${Math.abs(pct) > 10 ? "\n\n⚠ 원래 가격과 10% 넘게 차이나요. 가격을 다시 확인하세요." : ""}` : `${part ? fmtKrw(q) + "주만 일부 취소" : "미체결 " + fmtKrw(o.remain) + "주 전부 취소"}`;
-  if (!confirm(`${o.acc}\n${o.name} (${o.code}) ${o.sideNm}\n\n${what}\n\n실제 주문이 나가요. 진행할까요?`)) return;
+  const amt = part ? `${fmtKrw(q)}주 (일부)` : `${fmtKrw(q)}주 (미체결 전부)`;
+  kaBusy = true;
+  const ok = await askOrder({ title: am ? "가격 정정 확인" : "주문 취소 확인", name: o.name, code: o.code, go: am ? "정정하기" : "주문 취소하기", cls: "etc",
+    warns: am && Math.abs(pct) > 10 ? ["원래 가격과 10% 넘게 차이나요. 가격을 다시 확인하세요."] : [],
+    rows: [["계좌", o.acc], ["원래 주문", `${o.sideNm} ${fmtKrw(o.price)}원`, o.side === "buy" ? "up" : "down"]].concat(am ? [["정정 가격", `${fmtKrw(p)}원 (${pct >= 0 ? "+" : ""}${pct.toFixed(1)}%)`, "big"], ["수량", amt]] : [["취소 수량", amt, "big"]]) });
+  kaBusy = false;
+  if (!ok) return;
   kaBusy = true; $("kaGo").disabled = true;
   try {
     const body = { accId: o.accId, orderNo: o.no, code: o.code };
