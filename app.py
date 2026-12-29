@@ -1287,6 +1287,22 @@ def upbit_staking():
     return jsonify({"items": [{"sym": k, **v} for k, v in d.items()]})
 
 
+@app.route("/api/upbit-trades")
+def upbit_trades():
+    """내 업비트 체결 내역 (읽기 전용, 주문조회 권한 키). ?days=30 (최대 90)"""
+    if not upbit_client.configured():
+        return jsonify({"error": "업비트 키가 없어요. 이 PC의 .env 에 UPBIT_ACCESS_KEY, UPBIT_SECRET_KEY 를 넣어 주세요."}), 503
+    try:
+        days = int(request.args.get("days", "30"))
+    except ValueError:
+        days = 30
+    try:
+        return jsonify(upbit_client.get_trades(days))
+    except Exception as e:
+        print(f"[업비트] 체결 내역 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 502
+
+
 @app.route("/api/upbit-orders")
 def upbit_orders():
     """내 업비트 미체결 주문 (읽기 전용, 주문조회 권한 키). 주문·취소 기능은 없음"""

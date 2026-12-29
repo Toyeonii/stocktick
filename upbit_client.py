@@ -452,10 +452,14 @@ def _b64(b):
     return base64.urlsafe_b64encode(b).rstrip(b"=").decode()
 
 
-def _jwt():
-    """업비트 인증 토큰 (HS256 JWT). 쿼리 없는 GET 요청용이라 query_hash 없음"""
+def _jwt(query=None):
+    """업비트 인증 토큰 (HS256 JWT). 쿼리 없는 GET은 query_hash 없음, 쿼리가 있으면 쿼리 문자열(디코딩한 형태)의 SHA512를 넣음"""
     head = _b64(json.dumps({"alg": "HS256", "typ": "JWT"}, separators=(",", ":")).encode())
-    body = _b64(json.dumps({"access_key": os.environ["UPBIT_ACCESS_KEY"].strip(), "nonce": str(uuid.uuid4())}, separators=(",", ":")).encode())
+    claims = {"access_key": os.environ["UPBIT_ACCESS_KEY"].strip(), "nonce": str(uuid.uuid4())}
+    if query:
+        claims["query_hash"] = hashlib.sha512(query.encode("utf-8")).hexdigest()
+        claims["query_hash_alg"] = "SHA512"
+    body = _b64(json.dumps(claims, separators=(",", ":")).encode())
     sig = hmac.new(os.environ["UPBIT_SECRET_KEY"].strip().encode(), f"{head}.{body}".encode(), hashlib.sha256).digest()
     return f"{head}.{body}.{_b64(sig)}"
 
@@ -514,6 +518,81 @@ def get_open_orders():
                     "locked": f(o.get("locked")), "created": str(o.get("created_at") or ""), "cur": q["price"] if q else 0})
     out.sort(key=lambda x: x["created"], reverse=True)
     return out
+
+
+# ---------- 체결 내역 (읽기 전용, 주문조회 권한 키) ----------
+TRADE_TTL = 60
+_trade_cache = {}
+
+
+def _mock_trades(days):
+    now = datetime.now(timezone(timedelta(hours=9)))
+    rows = []
+    plan = [("KRW-BTC", "bid", 0.004, 0.96, 1), ("KRW-BTC", "ask", 0.002, 1.04, 5), ("KRW-ETH", "bid", 0.3, 0.93, 3),
+            ("KRW-XRP", "bid", 300, 0.9, 8), ("KRW-XRP", "ask", 300, 1.12, 20), ("KRW-ETH", "ask", 0.1, 1.05, 12), ("KRW-BTC", "bid", 0.003, 0.9, 40)]
+    for mk, side, qty, k, ago in plan:
+        if ago > days:
+            continue
+        price = _mock_price(mk) * k
+        t = now - timedelta(days=ago, hours=ago % 5)
+        funds = price * qty
+        rows.append({"uuid": f"t{len(rows)}", "market": mk, "side": side, "ord_type": "limit", "state": "done", "created_at": t.isoformat(timespec="seconds"),
+                     "executed_volume": str(qty), "executed_funds": str(funds), "paid_fee": str(funds * 0.0005)})
+    return rows
+
+
+def _closed_orders(days):
+    """종료된 주문 중 체결된 것(state=done)을 최근 days일치 모음. 업비트는 한 번에 7일까지만 줘서 7일씩 끊어서 받음"""
+    if MOCK:
+        return _mock_trades(days)
+    from urllib.parse import quote
+    kst = timezone(timedelta(hours=9))
+    end = datetime.now(kst)
+    out, seen = [], set()
+    for i in range(0, days, 7):
+        e = end - timedelta(days=i)
+        b = max(end - timedelta(days=days), e - timedelta(days=7))
+        q = {"state": "done", "start_time": b.isoformat(timespec="seconds"), "end_time": e.isoformat(timespec="seconds"), "limit": "1000", "order_by": "desc"}
+        plain = "&".join(f"{k}={v}" for k, v in q.items())
+        sent = "&".join(f"{k}={quote(v, safe='')}" for k, v in q.items())
+        r = _http().get(BASE + "/orders/closed?" + sent, headers={"Authorization": "Bearer " + _jwt(plain)}, timeout=10)
+        if r.status_code != 200:
+            _fail(r, "체결 내역 조회", "주문조회")
+        for o in r.json() or []:
+            if o.get("uuid") not in seen:
+                seen.add(o.get("uuid"))
+                out.append(o)
+    return out
+
+
+def get_trades(days=30):
+    """내 체결 내역 -> {"days", "trades": [{time, code, name, sym, side, price(평균체결가), qty, amount, fee}], "summary": [코인별 합계], "total": {...}}
+    조회 기간은 최대 90일. 시장가 매수·지정가 모두 '체결된 수량·금액' 기준(executed_*)이고, 수수료는 paid_fee"""
+    days = max(1, min(int(days), 90))
+    now = time.time()
+    c = _trade_cache.get(days)
+    if c and now - c[0] < TRADE_TTL:
+        return c[1]
+    f = lambda v: float(v) if v not in (None, "") else 0.0
+    trades = []
+    for o in _closed_orders(days):
+        qty, amt = f(o.get("executed_volume")), f(o.get("executed_funds"))
+        mk = str(o.get("market", ""))
+        if qty <= 0 or amt <= 0 or not mk.startswith("KRW-"):
+            continue
+        trades.append({"time": str(o.get("created_at") or ""), "code": "CR." + mk, "name": name_of(mk), "sym": mk[4:], "side": o.get("side"),
+                       "price": amt / qty, "qty": qty, "amount": amt, "fee": f(o.get("paid_fee"))})
+    trades.sort(key=lambda x: x["time"], reverse=True)
+    by = {}
+    for t in trades:
+        s_ = by.setdefault(t["sym"], {"sym": t["sym"], "code": t["code"], "name": t["name"], "buy": 0.0, "sell": 0.0, "buy_qty": 0.0, "sell_qty": 0.0, "fee": 0.0, "n": 0})
+        k = "buy" if t["side"] == "bid" else "sell"
+        s_[k] += t["amount"]; s_[k + "_qty"] += t["qty"]; s_["fee"] += t["fee"]; s_["n"] += 1
+    summary = sorted(by.values(), key=lambda x: x["buy"] + x["sell"], reverse=True)
+    total = {"buy": sum(x["buy"] for x in summary), "sell": sum(x["sell"] for x in summary), "fee": sum(x["fee"] for x in summary), "n": len(trades)}
+    data = {"days": days, "trades": trades, "summary": summary, "total": total}
+    _trade_cache[days] = (now, data)
+    return data
 
 
 # ---------- 스테이킹 수량 (직접 입력) ----------

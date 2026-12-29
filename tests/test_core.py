@@ -1416,3 +1416,55 @@ class CoinMarketTest(unittest.TestCase):
     def test_not_coin(self):
         with self.assertRaises(ValueError):
             self.cm.get_info("005930")
+
+
+
+class UpbitTradesTest(unittest.TestCase):
+    """내 코인 거래 내역: 체결 평균가·합계·7일 단위 조회·query_hash (2026-12-29)"""
+
+    def setUp(self):
+        import upbit_client
+        self.u = upbit_client
+        self.old = upbit_client.MOCK, upbit_client._closed_orders, upbit_client.name_of
+        upbit_client.MOCK = False
+        upbit_client.name_of = lambda m: m[4:]
+        upbit_client._trade_cache.clear()
+
+    def tearDown(self):
+        self.u.MOCK, self.u._closed_orders, self.u.name_of = self.old
+        self.u._trade_cache.clear()
+
+    def test_summary(self):
+        rows = [
+            {"uuid": "a", "market": "KRW-BTC", "side": "bid", "created_at": "2026-12-20T10:00:00+09:00", "executed_volume": "0.002", "executed_funds": "200000", "paid_fee": "100"},
+            {"uuid": "b", "market": "KRW-BTC", "side": "ask", "created_at": "2026-12-25T10:00:00+09:00", "executed_volume": "0.001", "executed_funds": "120000", "paid_fee": "60"},
+            {"uuid": "c", "market": "BTC-ETH", "side": "bid", "created_at": "2026-12-25T11:00:00+09:00", "executed_volume": "1", "executed_funds": "1", "paid_fee": "0"},
+            {"uuid": "d", "market": "KRW-XRP", "side": "bid", "created_at": "2026-12-26T11:00:00+09:00", "executed_volume": "0", "executed_funds": "0", "paid_fee": "0"},
+        ]
+        self.u._closed_orders = lambda days: rows
+        d = self.u.get_trades(30)
+        self.assertEqual(len(d["trades"]), 2)                    # 원화 마켓·체결 있는 것만
+        self.assertEqual(d["trades"][0]["sym"], "BTC")
+        self.assertEqual(d["trades"][0]["time"], "2026-12-25T10:00:00+09:00")   # 최신순
+        self.assertEqual(d["trades"][1]["price"], 100000000)        # 평균체결가 = 금액/수량
+        s = d["summary"][0]
+        self.assertEqual((s["buy"], s["sell"], s["fee"], s["n"]), (200000, 120000, 160, 2))
+        self.assertEqual(d["total"]["n"], 2)
+
+    def test_days_clamped(self):
+        seen = []
+        self.u._closed_orders = lambda days: seen.append(days) or []
+        self.u.get_trades(500)
+        self.u.get_trades(0)
+        self.assertEqual(seen, [90, 1])
+
+    def test_jwt_has_query_hash(self):
+        import base64
+        os.environ["UPBIT_ACCESS_KEY"], os.environ["UPBIT_SECRET_KEY"] = "ak", "sk"
+        tok = self.u._jwt("state=done&limit=1000")
+        pad = lambda x: x + "=" * (-len(x) % 4)
+        claims = json.loads(base64.urlsafe_b64decode(pad(tok.split(".")[1])))
+        import hashlib
+        self.assertEqual(claims["query_hash"], hashlib.sha512(b"state=done&limit=1000").hexdigest())
+        self.assertEqual(claims["query_hash_alg"], "SHA512")
+        self.assertNotIn("query_hash", json.loads(base64.urlsafe_b64decode(pad(self.u._jwt().split(".")[1]))))

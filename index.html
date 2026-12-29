@@ -1012,6 +1012,7 @@
   .ko-pend { color: var(--gold); font-weight: 700; }
   .ko-chips { display: flex; flex: none; } .ko-chips button { white-space: nowrap; flex: none; margin-right: 4px; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--faint); font-size: 12px; }
   .ko-chips button.on { color: var(--text); border-color: var(--text); font-weight: 700; }
+  #ctChips { flex-wrap: wrap; gap: 4px 0; margin: 4px 0 6px; }
   .ko-dnav { display: flex; align-items: center; gap: 4px; margin-left: auto; } .ko-dnav button { flex: none; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--dim); font-size: 15px; line-height: 1; } .ko-dnav button:disabled { opacity: .3; }
   #koModal .kb-sortbar { flex-wrap: wrap; gap: 6px; }
   #koModal .ko-dnav button { width: 24px; height: 24px; }
@@ -1970,7 +1971,7 @@
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="cxTitle">
     <h3 id="cxTitle">내 코인</h3>
     <div id="cxBody" class="kb-body">불러오는 중…</div>
-    <div class="hold-actions"><button id="cxOrders" type="button">미체결 주문</button><span class="sp"></span><button id="cxClose" type="button">닫기</button><button id="cxApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
+    <div class="hold-actions"><button id="cxOrders" type="button">미체결 주문</button><button id="cxTrades" type="button">거래 내역</button><span class="sp"></span><button id="cxClose" type="button">닫기</button><button id="cxApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
   </div>
 </div>
 
@@ -2035,6 +2036,14 @@
     <h3 id="opTitle">미체결 주문 · 정정·취소</h3>
     <div id="opBody" class="kb-body"></div>
     <div class="hold-actions"><span class="sp"></span><button id="opClose" type="button" class="primary">닫기</button></div>
+  </div>
+</div>
+<div class="hold-modal" id="ctModal" hidden>
+  <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="ctTitle">
+    <h3 id="ctTitle">코인 거래 내역</h3>
+    <div class="ko-chips" id="ctChips"></div>
+    <div id="ctBody" class="kb-body">불러오는 중…</div>
+    <div class="hold-actions"><button id="ctRefresh" type="button">새로고침</button><span class="sp"></span><button id="ctClose" type="button" class="primary">닫기</button></div>
   </div>
 </div>
 <div class="hold-modal" id="coModal" hidden>
@@ -3636,6 +3645,43 @@ function renderCo(list) {
   }).join("");
   $("coBody").innerHTML = `<div class="kb-sortbar"><span class="num">미체결 ${list.length}건 · 최신순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>미체결 주문이 없어요</div>"}</div><div class="kb-note">보기 전용이에요 (주문·취소 기능은 없어요). 예약 주문은 포함되지 않아요. 키에 '주문조회' 권한이 있어야 해요.</div>`;
 }
+// ---------- 코인 거래 내역 (업비트 체결 완료 주문, 읽기 전용) ----------
+// 기간 칩(7·30·90일) + 코인별 합계 + 체결 목록. 업비트 '주문조회' 권한 키가 필요하고 서버가 7일씩 끊어 받아 1분 캐시
+var ct = { days: 30, view: "sum" };
+const CT_CHIPS = [[7, "7일"], [30, "30일"], [90, "90일"]];
+async function openCt(keep) {
+  $("ctModal").hidden = false;
+  $("ctChips").innerHTML = CT_CHIPS.map(([v, t]) => `<button type="button" class="${ct.days === v ? "on" : ""}" data-d="${v}">${t}</button>`).join("") +
+    `<button type="button" class="${ct.view === "sum" ? "on" : ""}" data-v="sum">코인별</button><button type="button" class="${ct.view === "list" ? "on" : ""}" data-v="list">체결순</button>`;
+  $("ctBody").innerHTML = "업비트에서 불러오는 중…";
+  try {
+    const r = await fetch(`/api/upbit-trades?days=${ct.days}`), d = await r.json();
+    if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
+    renderCt(d);
+  } catch (e) { $("ctBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+}
+function renderCt(d) {
+  const t = d.total, net = t.sell - t.buy;
+  const head = `<div class="kb-sortbar"><span class="num">최근 ${d.days}일 · 체결 ${t.n}건</span></div>
+    <div class="kb-note" style="margin:6px 0 8px">매수 ${fmtKrw(t.buy)}원 · 매도 ${fmtKrw(t.sell)}원 · 수수료 ${fmtKrw(t.fee)}원<br>매도-매수 <b class="${net > 0 ? "up" : net < 0 ? "down" : ""}">${signed(net, fmtKrw)}원</b> (이 기간 현금 흐름이고, 실현손익은 아니에요)</div>`;
+  let rows;
+  if (ct.view === "sum") {
+    rows = d.summary.map(x => {
+      const n = x.sell - x.buy;
+      return `<div class="kb-it co-it num"><span class="kb-logo">${esc(x.name.slice(0, 1))}</span>
+        <div class="kb-lt"><div class="kb-nm">${esc(x.name)}</div><div class="kb-q">매수 ${fmtKrw(x.buy)}원 (${fmtCoinHold(x.buy_qty)})</div><div class="kb-q">매도 ${fmtKrw(x.sell)}원 (${fmtCoinHold(x.sell_qty)})</div></div>
+        <div class="kb-rt"><div class="kb-v ${n > 0 ? "up" : n < 0 ? "down" : ""}">${signed(n, fmtKrw)}원</div><div class="kb-q">${x.n}건 · 수수료 ${fmtKrw(x.fee)}</div></div></div>`;
+    }).join("");
+  } else {
+    rows = d.trades.map(o => {
+      const bid = o.side === "bid", time = o.time.slice(5, 16).replace("T", " ");
+      return `<div class="kb-it co-it num"><span class="kb-logo">${esc(o.name.slice(0, 1))}</span>
+        <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${bid ? "bid" : "ask"}">${bid ? "매수" : "매도"}</span></div><div class="kb-q">${fmtCoinHold(o.qty)} ${esc(o.sym)} · ${fmtCoin(o.price, o.price)}원</div></div>
+        <div class="kb-rt"><div class="kb-v">${fmtKrw(o.amount)}원</div><div class="kb-q">${esc(time)} · 수수료 ${fmtKrw(o.fee)}</div></div></div>`;
+    }).join("");
+  }
+  $("ctBody").innerHTML = head + `<div class="kb-cards">${rows || "<div class='kb-card2'>이 기간에 체결된 주문이 없어요</div>"}</div><div class="kb-note">업비트 체결 완료 주문 기준(원화 마켓)이에요. 입출금·스테이킹 보상은 포함되지 않아요. 보기 전용이에요.</div>`;
+}
 // ---------- KB 주문 내역 (체결·미체결, 읽기 전용: 주문·취소 기능 없음) ----------
 var ko = { ccls: "0", date: "", sym: "", acc: "" };
 const KO_CHIPS = [["0", "전체"], ["1", "체결"], ["2", "미체결"]];
@@ -4006,6 +4052,17 @@ $("koAct").addEventListener("click", e => { if (e.target === $("koAct")) $("koAc
 $("koClose").addEventListener("click", () => { $("koModal").hidden = true; });
 $("koModal").addEventListener("click", e => { if (e.target === $("koModal")) $("koModal").hidden = true; });
 $("cxOrders").addEventListener("click", openCo);
+$("cxTrades").addEventListener("click", () => openCt());
+$("ctRefresh").addEventListener("click", () => openCt());
+$("ctClose").addEventListener("click", () => { $("ctModal").hidden = true; });
+$("ctModal").addEventListener("click", e => { if (e.target === $("ctModal")) $("ctModal").hidden = true; });
+$("ctChips").addEventListener("click", e => {
+  const b = e.target.closest("button");
+  if (!b) return;
+  if (b.dataset.d) ct.days = Number(b.dataset.d);
+  if (b.dataset.v) ct.view = b.dataset.v;
+  openCt();
+});
 $("coRefresh").addEventListener("click", openCo);
 $("coClose").addEventListener("click", () => { $("coModal").hidden = true; });
 $("coModal").addEventListener("click", e => { if (e.target === $("coModal")) $("coModal").hidden = true; });
@@ -4611,7 +4668,7 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
 
 /* 팝업 창을 아래로 쓸어 내리면 닫기 (아이폰 시트처럼). 창 안 목록이 맨 위일 때, 세로로 확실히 내릴 때만 */
 (function () {
-  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", koModal: "koClose", rlModal: "rlClose", anModal: "anClose", stModal: "stCancel", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel", usMore: "usClose", nwOrd: "nwCancel", ordPick: "opClose" };
+  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", ctModal: "ctClose", koModal: "koClose", rlModal: "rlClose", anModal: "anClose", stModal: "stCancel", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel", usMore: "usClose", nwOrd: "nwCancel", ordPick: "opClose" };
   Object.keys(CLOSERS).forEach(id => {
     const modal = $(id), card = modal && modal.querySelector(".hold-card, .us-pop");
     if (!card) return;
