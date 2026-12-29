@@ -3685,7 +3685,8 @@ async function openCo() {
 function renderCo(list) {
   coList = list;
   const rows = list.map(o => {
-    const bid = o.side === "bid", t = CO_TYPE[o.type] || o.type || "", time = (o.created || "").slice(5, 16).replace("T", " ");
+    const bid = o.side === "bid", t = CO_TYPE[o.type] || o.type || "", cr = o.created || "";
+    const time = cr.slice(0, 4) === String(getKST().getFullYear()) ? cr.slice(5, 16).replace("T", " ") : cr.slice(2, 10).replace(/-/g, ".");   // 올해가 아니면 연도까지 (24.02.29)
     const isAmt = o.type === "price";   // 시장가 매수는 수량이 아니라 금액으로 주문
     const main = isAmt ? `${fmtKrw(o.price)}원 어치` : o.type === "limit" ? `${fmtCoin(o.price, o.price)}원` : "시장가";
     const qtyLine = isAmt ? `체결 ${fmtCoinHold(o.executed)} ${esc(o.sym)}` : `미체결 ${fmtCoinHold(o.remain)} / ${fmtCoinHold(o.qty)} ${esc(o.sym)}`;
@@ -3719,8 +3720,9 @@ async function coAct(uuid, act) {
     if (!(np > 0)) { coMsg = "가격이 올바르지 않아요."; renderCo(coList); return; }
     const diff = o.price ? (np / o.price - 1) * 100 : 0, vs = o.cur > 0 ? (np / o.cur - 1) * 100 : null;
     const warns = vs !== null && Math.abs(vs) > coCfg.maxPct ? [`현재가 대비 ${signed(vs, x => x.toFixed(1))}% 라 서버가 거절할 수 있어요 (한도 ±${coCfg.maxPct}%).`] : [];
+    if (bid ? np >= o.cur : np <= o.cur) warns.unshift(`현재가 기준으로 바로 ${bid ? "살" : "팔릴"} 수 있는 가격이에요.`);
     const ok = await askOrder({ title: "가격 정정", name: o.name, code: o.sym, go: "정정하기", warns,
-      rows: [["구분", side + " 지정가"], ["주문가", `${fmtCoin(o.price, o.price)}원 → ${fmtCoin(np, np)}원 (${signed(diff, x => x.toFixed(2))}%)`], ["남은 수량", remainTxt], ["방식", "취소 후 재주문(새 주문)"]] });
+      rows: [["구분", side + " 지정가"], ["주문가", `${fmtCoin(o.price, o.price)}원 → ${fmtCoin(np, np)}원 (${signed(diff, x => x.toFixed(2))}%)`], ["현재가 대비", `${signed(vs, x => x.toFixed(2))}% (현재 ${fmtCoin(o.cur, o.cur)}원)`], ["남은 수량", remainTxt], ["방식", "취소 후 재주문(새 주문)"]] });
     if (!ok) return;
     body = { uuid, price: np };
   }
