@@ -1800,6 +1800,16 @@
   .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us .mkt-row .v { font-size: 13px; }
   .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us .w52-title { display: none; }
   .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us .w52-track { margin-top: 18px; margin-bottom: 2px; }
+  /* 폰 터치 영역 확대(2026-12-29): 보이는 크기·배치는 그대로 두고 눈에 안 보이는 눌림 영역만 위아래로 넓힘(약 32px 이상). PC는 마우스라 제외 */
+  @media (max-width: 600px) {
+    .gbtn, .ord-chip, .rk-add, .ko-cancel, #koPrev, #koNext, .ig-toggle, .ig-legend button, .ko-chips button, .ctrl-row button,
+    #infoTabs button, #finSeg button, .seg button, .rk-mkt button, .pg-row button, .kb-sortbtn, .st-open, .sb-src { position: relative; }
+    .gbtn::after, .ord-chip::after, .rk-add::after, .ko-cancel::after, #koPrev::after, #koNext::after, .ko-chips button::after, .ctrl-row button::after,
+    #infoTabs button::after, #finSeg button::after, .seg button::after, .rk-mkt button::after, .pg-row button::after, .kb-sortbtn::after, .st-open::after, .sb-src::after
+      { content: ""; position: absolute; left: -3px; right: -3px; top: -5px; bottom: -5px; }
+    .ig-toggle::after, .ig-legend button::after { content: ""; position: absolute; left: -4px; right: -4px; top: -10px; bottom: -10px; }
+    .src-auto, .bk-hl { font-size: 10.5px; }
+  }
 </style>
 </head>
 <body>
