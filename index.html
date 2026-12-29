@@ -201,7 +201,10 @@
   .cmk-h { font-size: 12px; font-weight: 700; color: var(--dim); margin: 14px 0 6px; }
   .cmk-h:first-child { margin-top: 2px; }
   .cmk-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 6px; }
+  #cmkBody .kv { grid-template-columns: 1fr; }
+  #cmkBody .kv dd { white-space: normal; }
   #cmkBody dd small { font-size: 11px; color: var(--dim); margin-left: 4px; font-weight: 500; }
+  #cmkBody dd small.blk { display: block; margin: 2px 0 0; }
   .us-toggle {
     display: flex; align-items: center; gap: 4px; width: 100%; margin-top: 6px; padding: 8px 10px;
     border: 0; border-radius: 10px; background: var(--panel); color: var(--dim); font: inherit; font-size: 11.5px; text-align: left; cursor: pointer;
@@ -7579,6 +7582,11 @@ function cmkCompact(n) {
   if (a >= 1e4) return (n / 1e4).toLocaleString("ko-KR", { maximumFractionDigits: 1 }) + "만";
   return n.toLocaleString("ko-KR", { maximumFractionDigits: 2 });
 }
+function cmkUsd(n) {
+  if (n >= 1e9) return (n / 1e9).toFixed(2) + "B";
+  if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+  return Math.round(n).toLocaleString("en-US");
+}
 function renderCmk() {
   const box = $("cmkBody");
   if (!box) return;
@@ -7594,14 +7602,14 @@ function renderCmk() {
   const c = d.cap;
   if (c) {
     const rows = [row("시가총액", `${fmtEok(c.krw / 1e8)}${c.rank ? `<small>${c.rank}위</small>` : ""}`)];
-    if (c.circ) rows.push(row("유통량", `${cmkCompact(c.circ)} ${esc(sym)}${c.max ? `<small>최대 ${cmkCompact(c.max)} 중 ${Math.round(c.circ / c.max * 100)}%</small>` : ""}`));
-    if (c.ath_pct != null) rows.push(row("최고가 대비", `${c.ath_pct.toFixed(1)}%${c.ath ? `<small>${fmtCoin(c.ath)}원${c.ath_date ? ` (${c.ath_date})` : ""}</small>` : ""}`, c.ath_pct < 0 ? "down" : "up"));
+    if (c.circ) rows.push(row("유통량", `${cmkCompact(c.circ)} ${esc(sym)}${c.max ? `<small class="blk">최대 ${cmkCompact(c.max)} 중 ${Math.round(c.circ / c.max * 100)}%</small>` : ""}`));
+    if (c.ath_pct != null) rows.push(row("최고가 대비", `${c.ath_pct.toFixed(1)}%${c.ath ? `<small class="blk">최고가 ${fmtCoin(c.ath)}원${c.ath_date ? ` (${c.ath_date})` : ""}</small>` : ""}`, c.ath_pct < 0 ? "down" : "up"));
     out.push(`<div class="cmk-h">규모</div><dl class="kv">${rows.join("")}</dl>`);
   }
   const v = d.deriv;
   if (v) {
     const rows = [row("펀딩비", `${sg(v.funding.toFixed(4))}%<small>8시간마다</small>`, v.funding > 0 ? "up" : v.funding < 0 ? "down" : "")];
-    if (v.oi_usd) rows.push(row("미결제약정", `$${cmkCompact(v.oi_usd)}`));
+    if (v.oi_usd) rows.push(row("미결제약정", `$${cmkUsd(v.oi_usd)}`));
     if (v.long_pct != null) rows.push(row("롱·숏 계정", `<span class="up">${v.long_pct.toFixed(0)}%</span> : <span class="down">${(100 - v.long_pct).toFixed(0)}%</span>`));
     out.push(`<div class="cmk-h">파생시장 (바이낸스 선물)</div><dl class="kv">${rows.join("")}</dl><p class="info-note">펀딩비가 +면 롱이 숏에 수수료를 내는 상태(롱 쏠림), -면 반대예요.</p>`);
   }
