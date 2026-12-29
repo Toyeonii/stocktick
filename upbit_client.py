@@ -595,6 +595,87 @@ def get_trades(days=30):
     return data
 
 
+# ---------- 입출금 내역 (읽기 전용, 입출금조회 권한 키) ----------
+_transfer_cache = {}
+
+
+def _signed_get(path, q):
+    """쿼리가 있는 인증 GET: query_hash는 디코딩한 쿼리 문자열, 실제 요청은 URL 인코딩"""
+    from urllib.parse import quote
+    plain = "&".join(f"{k}={v}" for k, v in q.items())
+    sent = "&".join(f"{k}={quote(str(v), safe='')}" for k, v in q.items())
+    return _http().get(BASE + path + "?" + sent, headers={"Authorization": "Bearer " + _jwt(plain)}, timeout=10)
+
+
+def _mock_transfers(days):
+    now = datetime.now(timezone(timedelta(hours=9)))
+    plan = [("deposit", "KRW", 500000, 2), ("deposit", "IOST", 1.03493412, 6), ("withdraw", "AERGO", 1092.4, 20), ("deposit", "HPP", 1092.4, 20), ("deposit", "IOST", 1.03493412, 36)]
+    out = []
+    for i, (kind, cur, amt, ago) in enumerate(plan):
+        if ago > days:
+            continue
+        t = (now - timedelta(days=ago)).isoformat(timespec="seconds")
+        out.append({"type": kind, "uuid": f"x{i}", "currency": cur, "state": "ACCEPTED" if kind == "deposit" else "DONE", "created_at": t, "done_at": t,
+                    "amount": str(amt), "fee": "0", "transaction_type": "default"})
+    return out
+
+
+def _transfers(days):
+    if MOCK:
+        return _mock_transfers(days)
+    kst = timezone(timedelta(hours=9))
+    cutoff = datetime.now(kst) - timedelta(days=days)
+    out = []
+    for kind, path in (("deposit", "/deposits"), ("withdraw", "/withdraws")):
+        for page in range(1, 11):
+            r = _signed_get(path, {"limit": "100", "page": str(page), "order_by": "desc"})
+            if r.status_code != 200:
+                _fail(r, "입출금 내역 조회", "입출금조회")
+            rows = r.json() or []
+            for o in rows:
+                o["type"] = kind
+                out.append(o)
+            if len(rows) < 100:
+                break
+            try:
+                if datetime.fromisoformat(str(rows[-1].get("created_at"))) < cutoff:
+                    break
+            except ValueError:
+                break
+    return out
+
+
+def get_transfers(days=30):
+    """내 입출금 내역(완료된 것만) -> {"days", "rows": [{time, kind: deposit|withdraw, sym, name, amount, fee, state}], "total": {"deposit": n, "withdraw": n}}
+    입금은 ACCEPTED, 출금은 DONE만 보여 줌. 원화(KRW) 입출금도 포함"""
+    days = max(1, min(int(days), 365))
+    now = time.time()
+    c = _transfer_cache.get(days)
+    if c and now - c[0] < TRADE_TTL:
+        return c[1]
+    f = lambda v: float(v) if v not in (None, "") else 0.0
+    kst = timezone(timedelta(hours=9))
+    cutoff = datetime.now(kst) - timedelta(days=days)
+    rows = []
+    for o in _transfers(days):
+        st = str(o.get("state") or "").upper()
+        if st not in ("ACCEPTED", "DONE"):
+            continue
+        t = str(o.get("done_at") or o.get("created_at") or "")
+        try:
+            if datetime.fromisoformat(t) < cutoff:
+                continue
+        except ValueError:
+            continue
+        cur = str(o.get("currency") or "")
+        rows.append({"time": t, "kind": o.get("type"), "sym": cur, "name": cur if cur == "KRW" else (name_of("KRW-" + cur) if ("KRW-" + cur) in {m["market"] for m in markets()} else cur),
+                     "amount": f(o.get("amount")), "fee": f(o.get("fee")), "state": st})
+    rows.sort(key=lambda x: x["time"], reverse=True)
+    data = {"days": days, "rows": rows, "total": {"deposit": sum(1 for x in rows if x["kind"] == "deposit"), "withdraw": sum(1 for x in rows if x["kind"] == "withdraw")}}
+    _transfer_cache[days] = (now, data)
+    return data
+
+
 # ---------- 스테이킹 수량 (직접 입력) ----------
 # 업비트 Open API에는 스테이킹 조회가 없고(2026-12-27 문서 목록 확인), 스테이킹한 코인은 /accounts 잔고에서도 빠짐(사용자 확인)
 # -> 화면에서 입력한 수량을 파일에 두고 get_balance에서 합침. 그래서 내 코인·전체 자산·포트폴리오·일일 리포트·자산 기록에 모두 들어감

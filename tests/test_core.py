@@ -1468,3 +1468,33 @@ class UpbitTradesTest(unittest.TestCase):
         self.assertEqual(claims["query_hash"], hashlib.sha512(b"state=done&limit=1000").hexdigest())
         self.assertEqual(claims["query_hash_alg"], "SHA512")
         self.assertNotIn("query_hash", json.loads(base64.urlsafe_b64decode(pad(self.u._jwt().split(".")[1]))))
+
+
+
+class UpbitTransfersTest(unittest.TestCase):
+    """입출금 내역: 완료 건만, 기간 거름, 최신순 (2026-12-29)"""
+
+    def test_filter_and_sort(self):
+        import upbit_client as u
+        from datetime import datetime, timedelta, timezone
+        old = u.MOCK, u._transfers, u.name_of, u.markets
+        u.MOCK = False
+        u.name_of = lambda m: m[4:]
+        u.markets = lambda: [{"market": "KRW-IOST"}]
+        u._transfer_cache.clear()
+        now = datetime.now(timezone(timedelta(hours=9)))
+        iso = lambda d: (now - timedelta(days=d)).isoformat(timespec="seconds")
+        u._transfers = lambda days: [
+            {"type": "deposit", "currency": "IOST", "state": "ACCEPTED", "created_at": iso(5), "amount": "1.03", "fee": "0"},
+            {"type": "withdraw", "currency": "XYZ", "state": "DONE", "created_at": iso(2), "done_at": iso(1), "amount": "10", "fee": "0.1"},
+            {"type": "deposit", "currency": "KRW", "state": "REJECTED", "created_at": iso(3), "amount": "5", "fee": "0"},
+            {"type": "deposit", "currency": "KRW", "state": "ACCEPTED", "created_at": iso(100), "amount": "7", "fee": "0"},
+        ]
+        try:
+            d = u.get_transfers(30)
+            self.assertEqual([(r["sym"], r["kind"]) for r in d["rows"]], [("XYZ", "withdraw"), ("IOST", "deposit")])
+            self.assertEqual(d["total"], {"deposit": 1, "withdraw": 1})
+            self.assertEqual(d["rows"][0]["fee"], 0.1)
+        finally:
+            u.MOCK, u._transfers, u.name_of, u.markets = old
+            u._transfer_cache.clear()

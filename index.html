@@ -3653,13 +3653,24 @@ const CT_CHIPS = [[7, "7일"], [30, "30일"], [90, "90일"], [180, "180일"]];
 async function openCt(keep) {
   $("ctModal").hidden = false;
   $("ctChips").innerHTML = CT_CHIPS.map(([v, t]) => `<button type="button" class="${ct.days === v ? "on" : ""}" data-d="${v}">${t}</button>`).join("") +
-    `<button type="button" class="${ct.view === "sum" ? "on" : ""}" data-v="sum">코인별</button><button type="button" class="${ct.view === "list" ? "on" : ""}" data-v="list">체결순</button>`;
+    `<button type="button" class="${ct.view === "sum" ? "on" : ""}" data-v="sum">코인별</button><button type="button" class="${ct.view === "list" ? "on" : ""}" data-v="list">체결순</button><button type="button" class="${ct.view === "io" ? "on" : ""}" data-v="io">입출금</button>`;
   $("ctBody").innerHTML = "업비트에서 불러오는 중…";
   try {
-    const r = await fetch(`/api/upbit-trades?days=${ct.days}`), d = await r.json();
+    const r = await fetch(`/api/${ct.view === "io" ? "upbit-transfers" : "upbit-trades"}?days=${ct.days}`), d = await r.json();
     if (!r.ok || d.error) throw new Error(d.error || `HTTP ${r.status}`);
-    renderCt(d);
+    if (ct.view === "io") renderIo(d); else renderCt(d);
   } catch (e) { $("ctBody").innerHTML = `<div class="err">${esc(e.message || e)}</div>`; }
+}
+// 입출금 내역: 입금 빨강·출금 파랑 태그, 수량은 코인 단위(원화는 원)
+function renderIo(d) {
+  const rows = d.rows.map(o => {
+    const dep = o.kind === "deposit", krw = o.sym === "KRW", time = o.time.slice(5, 16).replace("T", " ");
+    const amt = krw ? `${fmtKrw(o.amount)}원` : `${fmtCoinHold(o.amount)} ${esc(o.sym)}`;
+    return `<div class="kb-it co-it num"><span class="kb-logo">${esc(o.name.slice(0, 1))}</span>
+      <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${dep ? "bid" : "ask"}">${dep ? "입금" : "출금"}</span></div><div class="kb-q">${esc(time)}</div></div>
+      <div class="kb-rt"><div class="kb-v">${amt}</div>${o.fee > 0 ? `<div class="kb-q">수수료 ${krw ? fmtKrw(o.fee) + "원" : fmtCoinHold(o.fee)}</div>` : ""}</div></div>`;
+  }).join("");
+  $("ctBody").innerHTML = `<div class="kb-sortbar"><span class="num">최근 ${d.days}일 · 입금 ${d.total.deposit}건 · 출금 ${d.total.withdraw}건</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>이 기간에 입출금 내역이 없어요</div>"}</div><div class="kb-note">완료된 입출금만 나와요(입금 완료·출금 완료). 보상·스왑으로 들어온 입금도 입금으로 보여요. 보기 전용이에요.</div>`;
 }
 function renderCt(d) {
   const t = d.total, net = t.sell - t.buy;

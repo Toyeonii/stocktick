@@ -1303,6 +1303,22 @@ def upbit_trades():
         return jsonify({"error": str(e)}), 502
 
 
+@app.route("/api/upbit-transfers")
+def upbit_transfers():
+    """내 업비트 입출금 내역 (읽기 전용, 입출금조회 권한 키). ?days=30 (최대 365)"""
+    if not upbit_client.configured():
+        return jsonify({"error": "업비트 키가 없어요. 이 PC의 .env 에 UPBIT_ACCESS_KEY, UPBIT_SECRET_KEY 를 넣어 주세요."}), 503
+    try:
+        days = int(request.args.get("days", "30"))
+    except ValueError:
+        days = 30
+    try:
+        return jsonify(upbit_client.get_transfers(days))
+    except Exception as e:
+        print(f"[업비트] 입출금 내역 조회 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 502
+
+
 @app.route("/api/upbit-trades-debug")
 def upbit_trades_debug():
     """진단용(localhost 전용): 업비트 종료 주문 원본을 7일 구간 하나씩 보여 줌. ?days=7&state=done (state: done|cancel|빈 값=기본)"""
