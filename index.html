@@ -2018,7 +2018,7 @@
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="cxTitle">
     <h3 id="cxTitle">내 코인</h3>
     <div id="cxBody" class="kb-body">불러오는 중…</div>
-    <div class="hold-actions"><button id="cxOrders" type="button">미체결</button><button id="cxTrades" type="button">거래내역</button><span class="sp"></span><button id="cxClose" type="button">닫기</button><button id="cxApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
+    <div class="hold-actions"><span class="sp"></span><button id="cxClose" type="button">닫기</button><button id="cxApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
   </div>
 </div>
 
@@ -4150,8 +4150,6 @@ $("kaCancel").addEventListener("click", () => { $("koAct").hidden = true; });
 $("koAct").addEventListener("click", e => { if (e.target === $("koAct")) $("koAct").hidden = true; });
 $("koClose").addEventListener("click", () => { $("koModal").hidden = true; });
 $("koModal").addEventListener("click", e => { if (e.target === $("koModal")) $("koModal").hidden = true; });
-$("cxOrders").addEventListener("click", openCo);
-$("cxTrades").addEventListener("click", () => openCt());
 $("ctRefresh").addEventListener("click", () => openCt());
 $("ctClose").addEventListener("click", () => { $("ctModal").hidden = true; });
 $("ctModal").addEventListener("click", e => { if (e.target === $("ctModal")) $("ctModal").hidden = true; });
