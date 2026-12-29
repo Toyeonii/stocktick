@@ -96,7 +96,7 @@
   .search-box { position: relative; flex: 1 1 auto; min-width: 0; }
   .search-row { display: flex; align-items: stretch; gap: 6px; }
   .nav-btn { flex: none; width: 46px; border-radius: 12px; border: 1px solid var(--line); background: var(--panel); color: var(--dim); cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 0; font-family: var(--font); }
-  .nav-btn:hover { color: var(--text); border-color: var(--dim); }
+  @media (hover: hover) { .nav-btn:hover { color: var(--text); border-color: var(--dim); } }   /* 아이폰은 터치한 자리에 hover가 남아 순위·자산 버튼이 강조된 채로 보였음 */
   .nav-btn:active { background: var(--raised); }
   .nav-btn > * { pointer-events: none; }   /* 클릭 대상이 항상 버튼 자신(id)이 되게 */
   .nav-btn span { font-size: 10px; font-weight: 700; line-height: 1; letter-spacing: -.01em; }
