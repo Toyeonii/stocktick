@@ -1498,3 +1498,66 @@ class UpbitTransfersTest(unittest.TestCase):
         finally:
             u.MOCK, u._transfers, u.name_of, u.markets = old
             u._transfer_cache.clear()
+
+
+
+class UpbitOrderActionTest(unittest.TestCase):
+    """업비트 미체결 취소·정정: 꺼짐 기본, 서버 재조회, 한도, query_hash 서명 (2026-12-29)"""
+
+    def setUp(self):
+        import upbit_client
+        self.u = upbit_client
+        self.old = (upbit_client.MOCK, upbit_client.get_open_orders, upbit_client._http, upbit_client.ORDER_LOG, upbit_client._jwt)
+        upbit_client.MOCK = False
+        self.live = [{"uuid": "u1", "code": "CR.KRW-BTC", "side": "bid", "type": "limit", "price": 100000000.0, "remain": 0.001, "cur": 101000000.0},
+                     {"uuid": "u2", "code": "CR.KRW-XRP", "side": "bid", "type": "price", "price": 50000.0, "remain": 0, "cur": 3000.0}]
+        upbit_client.get_open_orders = lambda: self.live
+        upbit_client.ORDER_LOG = os.path.join(tempfile.mkdtemp(), "order_log.jsonl")
+        self.signed = []
+        upbit_client._jwt = lambda q=None: self.signed.append(q) or "tok"
+        self.calls = []
+
+        class R:
+            status_code = 200
+            def __init__(s, d): s.d = d
+            def json(s): return s.d
+        outer = self
+
+        class S:
+            def delete(s, url, headers=None, timeout=0):
+                outer.calls.append(("DELETE", url)); return R({"uuid": "u1", "state": "wait"})
+            def post(s, url, headers=None, json=None, timeout=0):
+                outer.calls.append(("POST", url, json)); return R({"new_order_uuid": "n1"})
+        upbit_client._http = lambda: S()
+        os.environ["UPBIT_ORDER_ENABLED"] = "1"
+
+    def tearDown(self):
+        (self.u.MOCK, self.u.get_open_orders, self.u._http, self.u.ORDER_LOG, self.u._jwt) = self.old
+        os.environ.pop("UPBIT_ORDER_ENABLED", None)
+
+    def test_disabled_by_default(self):
+        os.environ.pop("UPBIT_ORDER_ENABLED")
+        with self.assertRaises(RuntimeError):
+            self.u.cancel_order("u1")
+        self.assertEqual(self.calls, [])
+
+    def test_cancel_signs_query_and_checks_live(self):
+        self.assertTrue(self.u.cancel_order("u1")["ok"])
+        self.assertEqual(self.calls, [("DELETE", self.u.BASE + "/order?uuid=u1")])
+        self.assertEqual(self.signed, ["uuid=u1"])
+        with self.assertRaises(RuntimeError):
+            self.u.cancel_order("gone")                       # 이미 체결·취소된 주문은 보내지 않음
+        self.assertEqual(len(self.calls), 1)
+        self.assertIn('"act": "cancel"', open(self.u.ORDER_LOG, encoding="utf-8").read())
+
+    def test_amend_rules(self):
+        r = self.u.amend_order("u1", 100500000)
+        self.assertEqual(r["uuid"], "n1")
+        m, url, body = self.calls[0]
+        self.assertEqual((m, body["prev_order_uuid"], body["new_price"], body["new_volume"], body["new_ord_type"]), ("POST", "u1", "100500000", "remain_only", "limit"))
+        for bad in (150000000, 100000000, "abc", -1):         # 현재가 ±10% 밖, 같은 가격, 숫자 아님
+            with self.assertRaises(RuntimeError):
+                self.u.amend_order("u1", bad)
+        with self.assertRaises(RuntimeError):
+            self.u.amend_order("u2", 3000)                    # 시장가성 주문은 정정 불가
+        self.assertEqual(len(self.calls), 1)

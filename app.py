@@ -1303,6 +1303,42 @@ def upbit_trades():
         return jsonify({"error": str(e)}), 502
 
 
+def _upbit_order_guard():
+    """업비트 취소·정정 공통 검사(KB와 같은 규칙): UPBIT_ORDER_ENABLED=1, PIN 을 쓰거나 이 PC 에서만, JSON 본문 + 같은 출처만"""
+    if not upbit_client.order_enabled() and not MOCK:
+        return None, (jsonify({"error": "주문 기능이 꺼져 있어요 (.env 에 UPBIT_ORDER_ENABLED=1 이 있어야 해요)"}), 403)
+    if not PIN and not _is_local_request() and not MOCK:
+        return None, (jsonify({"error": "접속 PIN(STOCKTICK_PIN)을 켜지 않으면 이 PC 에서만 취소·정정할 수 있어요"}), 403)
+    origin = request.headers.get("Origin")
+    if not request.is_json or (origin and origin.split("://", 1)[-1] != request.host):
+        return None, (jsonify({"error": "잘못된 요청이에요"}), 400)
+    return (request.get_json(silent=True) or {}), None
+
+
+@app.route("/api/upbit-cancel", methods=["POST"])
+def upbit_cancel():
+    d, err = _upbit_order_guard()
+    if err:
+        return err
+    try:
+        return jsonify(upbit_client.cancel_order(d.get("uuid")))
+    except Exception as e:
+        print(f"[업비트] 주문 취소 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 400
+
+
+@app.route("/api/upbit-amend", methods=["POST"])
+def upbit_amend():
+    d, err = _upbit_order_guard()
+    if err:
+        return err
+    try:
+        return jsonify(upbit_client.amend_order(d.get("uuid"), d.get("price")))
+    except Exception as e:
+        print(f"[업비트] 주문 정정 실패: {type(e).__name__}: {e}", flush=True)
+        return jsonify({"error": str(e)}), 400
+
+
 @app.route("/api/upbit-transfers")
 def upbit_transfers():
     """내 업비트 입출금 내역 (읽기 전용, 입출금조회 권한 키). ?days=30 (최대 365)"""
@@ -1352,7 +1388,7 @@ def upbit_orders():
     if not upbit_client.configured():
         return jsonify({"error": "업비트 키가 없어요. 이 PC의 .env 에 UPBIT_ACCESS_KEY, UPBIT_SECRET_KEY 를 넣어 주세요."}), 503
     try:
-        return jsonify({"orders": upbit_client.get_open_orders()})
+        return jsonify({"orders": upbit_client.get_open_orders(), "enabled": upbit_client.order_enabled() or MOCK, "amendMaxPct": upbit_client.amend_max_pct()})
     except Exception as e:
         print(f"[업비트] 미체결 조회 실패: {type(e).__name__}: {e}", flush=True)
         return jsonify({"error": str(e)}), 502

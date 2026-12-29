@@ -595,6 +595,116 @@ def get_trades(days=30):
     return data
 
 
+# ---------- 미체결 주문 취소·정정 (주문하기 권한 키, 기본 꺼짐) ----------
+# 신규 주문 코드는 없음. .env 에 UPBIT_ORDER_ENABLED=1 이 있어야 켜지고, 서버가 화면 값을 믿지 않고 업비트에서 그 주문이 아직 미체결인지 다시 조회한 뒤에만 보냄.
+# 정정은 업비트 '취소 후 재주문'(cancel_and_new): 가격만 바꾸고 남은 수량으로 다시 냄(새 주문번호가 생김), 현재가 대비 ±UPBIT_AMEND_MAX_PCT%(기본 10) 안에서만
+ORDER_LOG = app_path("order_log.jsonl")
+_order_lock = threading.Lock()
+
+
+def order_enabled():
+    return os.environ.get("UPBIT_ORDER_ENABLED", "").strip() == "1"
+
+
+def amend_max_pct():
+    try:
+        return max(1.0, float(os.environ.get("UPBIT_AMEND_MAX_PCT", "10")))
+    except ValueError:
+        return 10.0
+
+
+def _order_log(rec):
+    rec["ex"] = "upbit"
+    rec["at"] = time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime(time.time() + 9 * 3600))
+    try:
+        with open(ORDER_LOG, "a", encoding="utf-8") as f:
+            f.write(json.dumps(rec, ensure_ascii=False) + "\n")
+    except Exception as e:
+        print(f"[업비트] 주문 로그 쓰기 실패: {e}", flush=True)
+
+
+def _live_order(uuid_):
+    """업비트에 지금 미체결로 남아 있는 주문 하나 (없으면 오류)"""
+    uuid_ = str(uuid_ or "").strip()
+    if not uuid_ or len(uuid_) > 64:
+        raise RuntimeError("주문 정보가 올바르지 않아요.")
+    o = next((x for x in get_open_orders() if x["uuid"] == uuid_), None)
+    if not o:
+        raise RuntimeError("이미 체결·취소됐거나 없는 주문이에요. 목록을 새로고침해 주세요.")
+    return o
+
+
+def _order_call(method, path, q):
+    """주문하기 권한이 필요한 요청 (DELETE는 쿼리, POST는 JSON 본문, 둘 다 query_hash 서명)"""
+    from urllib.parse import quote
+    plain = "&".join(f"{k}={v}" for k, v in q.items())
+    hdr = {"Authorization": "Bearer " + _jwt(plain)}
+    if method == "DELETE":
+        sent = "&".join(f"{k}={quote(str(v), safe='')}" for k, v in q.items())
+        r = _http().delete(BASE + path + "?" + sent, headers=hdr, timeout=10)
+    else:
+        r = _http().post(BASE + path, headers=hdr, json=q, timeout=10)
+    if r.status_code not in (200, 201):
+        _fail(r, "주문 취소·정정", "주문하기")
+    return r.json()
+
+
+def cancel_order(uuid_):
+    """미체결 주문 전부 취소 -> {"ok", "uuid", "msg"}"""
+    if not order_enabled() and not MOCK:
+        raise RuntimeError("주문 기능이 꺼져 있어요 (.env 에 UPBIT_ORDER_ENABLED=1 이 있어야 해요)")
+    with _order_lock:
+        o = _live_order(uuid_)
+        rec = {"act": "cancel", "uuid": o["uuid"], "code": o["code"], "side": o["side"], "price": o["price"], "remain": o["remain"]}
+        if MOCK:
+            _order_log(dict(rec, ok=True, mock=True))
+            return {"ok": True, "uuid": o["uuid"], "msg": "취소했어요 (데모)"}
+        try:
+            body = _order_call("DELETE", "/order", {"uuid": o["uuid"]})
+        except Exception as e:
+            _order_log(dict(rec, ok=False, error=str(e)))
+            raise
+        _order_log(dict(rec, ok=True, state=body.get("state")))
+        return {"ok": True, "uuid": o["uuid"], "msg": "취소했어요"}
+
+
+def amend_order(uuid_, price):
+    """미체결 지정가 주문의 가격 정정(취소 후 재주문, 남은 수량) -> {"ok", "uuid"(새 주문), "msg"}"""
+    if not order_enabled() and not MOCK:
+        raise RuntimeError("주문 기능이 꺼져 있어요 (.env 에 UPBIT_ORDER_ENABLED=1 이 있어야 해요)")
+    try:
+        price = float(price)
+    except (TypeError, ValueError):
+        raise RuntimeError("가격이 올바르지 않아요.")
+    if not (price > 0) or price != price or price == float("inf"):
+        raise RuntimeError("가격이 올바르지 않아요.")
+    with _order_lock:
+        o = _live_order(uuid_)
+        if o["type"] != "limit":
+            raise RuntimeError("지정가 주문만 정정할 수 있어요. 시장가 주문은 취소만 가능해요.")
+        if o["remain"] <= 0:
+            raise RuntimeError("남은 수량이 없는 주문이에요.")
+        cur, mx = o.get("cur") or 0, amend_max_pct()
+        if cur > 0 and abs(price / cur - 1) * 100 > mx:
+            raise RuntimeError(f"현재가 {cur:,.0f}원에서 ±{mx:g}% 넘게 벗어난 가격은 정정할 수 없어요.")
+        if price == o["price"]:
+            raise RuntimeError("지금 주문가와 같아요.")
+        rec = {"act": "amend", "uuid": o["uuid"], "code": o["code"], "side": o["side"], "price": o["price"], "newPrice": price, "remain": o["remain"]}
+        if MOCK:
+            _order_log(dict(rec, ok=True, mock=True))
+            return {"ok": True, "uuid": "mock-new", "msg": "정정했어요 (데모)"}
+        pf = ("%.8f" % price).rstrip("0").rstrip(".")
+        try:
+            body = _order_call("POST", "/orders/cancel_and_new",
+                               {"prev_order_uuid": o["uuid"], "new_ord_type": "limit", "new_price": pf, "new_volume": "remain_only"})
+        except Exception as e:
+            _order_log(dict(rec, ok=False, error=str(e)))
+            raise
+        new_uuid = str(body.get("new_order_uuid") or body.get("uuid") or "")
+        _order_log(dict(rec, ok=True, newUuid=new_uuid))
+        return {"ok": True, "uuid": new_uuid, "msg": "정정했어요 (취소 후 재주문이라 새 주문이 생겨요)"}
+
+
 # ---------- 입출금 내역 (읽기 전용, 입출금조회 권한 키) ----------
 _transfer_cache = {}
 
