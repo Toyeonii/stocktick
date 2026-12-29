@@ -1012,6 +1012,7 @@
   .ko-pend { color: var(--gold); font-weight: 700; }
   .ko-chips { display: flex; flex: none; } .ko-chips button { white-space: nowrap; flex: none; margin-right: 4px; padding: 3px 10px; border-radius: 12px; border: 1px solid var(--line); background: none; color: var(--faint); font-size: 12px; }
   .ko-chips button.on { color: var(--text); border-color: var(--text); font-weight: 700; }
+  #cxModal .hold-actions button { white-space: nowrap; padding-left: 12px; padding-right: 12px; }
   #ctChips { flex-wrap: wrap; gap: 4px 0; margin: 4px 0 6px; }
   .ko-dnav { display: flex; align-items: center; gap: 4px; margin-left: auto; } .ko-dnav button { flex: none; width: 26px; height: 26px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: none; color: var(--dim); font-size: 15px; line-height: 1; } .ko-dnav button:disabled { opacity: .3; }
   #koModal .kb-sortbar { flex-wrap: wrap; gap: 6px; }
@@ -1971,7 +1972,7 @@
   <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="cxTitle">
     <h3 id="cxTitle">내 코인</h3>
     <div id="cxBody" class="kb-body">불러오는 중…</div>
-    <div class="hold-actions"><button id="cxOrders" type="button">미체결 주문</button><button id="cxTrades" type="button">거래 내역</button><span class="sp"></span><button id="cxClose" type="button">닫기</button><button id="cxApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
+    <div class="hold-actions"><button id="cxOrders" type="button">미체결</button><button id="cxTrades" type="button">거래내역</button><span class="sp"></span><button id="cxClose" type="button">닫기</button><button id="cxApply" type="button" class="primary" hidden>관심종목에 반영</button></div>
   </div>
 </div>
 
@@ -3648,7 +3649,7 @@ function renderCo(list) {
 // ---------- 코인 거래 내역 (업비트 체결 완료 주문, 읽기 전용) ----------
 // 기간 칩(7·30·90일) + 코인별 합계 + 체결 목록. 업비트 '주문조회' 권한 키가 필요하고 서버가 7일씩 끊어 받아 1분 캐시
 var ct = { days: 30, view: "sum" };
-const CT_CHIPS = [[7, "7일"], [30, "30일"], [90, "90일"]];
+const CT_CHIPS = [[7, "7일"], [30, "30일"], [90, "90일"], [180, "180일"]];
 async function openCt(keep) {
   $("ctModal").hidden = false;
   $("ctChips").innerHTML = CT_CHIPS.map(([v, t]) => `<button type="button" class="${ct.days === v ? "on" : ""}" data-d="${v}">${t}</button>`).join("") +

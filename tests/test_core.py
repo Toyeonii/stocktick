@@ -1456,7 +1456,7 @@ class UpbitTradesTest(unittest.TestCase):
         self.u._closed_orders = lambda days: seen.append(days) or []
         self.u.get_trades(500)
         self.u.get_trades(0)
-        self.assertEqual(seen, [90, 1])
+        self.assertEqual(seen, [365, 1])
 
     def test_jwt_has_query_hash(self):
         import base64

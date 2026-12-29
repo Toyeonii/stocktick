@@ -567,8 +567,8 @@ def _closed_orders(days):
 
 def get_trades(days=30):
     """내 체결 내역 -> {"days", "trades": [{time, code, name, sym, side, price(평균체결가), qty, amount, fee}], "summary": [코인별 합계], "total": {...}}
-    조회 기간은 최대 90일. 시장가 매수·지정가 모두 '체결된 수량·금액' 기준(executed_*)이고, 수수료는 paid_fee"""
-    days = max(1, min(int(days), 90))
+    조회 기간은 최대 365일. 시장가 매수·지정가 모두 '체결된 수량·금액' 기준(executed_*)이고, 수수료는 paid_fee"""
+    days = max(1, min(int(days), 365))
     now = time.time()
     c = _trade_cache.get(days)
     if c and now - c[0] < TRADE_TTL:
