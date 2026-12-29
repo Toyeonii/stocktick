@@ -1303,6 +1303,33 @@ def upbit_trades():
         return jsonify({"error": str(e)}), 502
 
 
+@app.route("/api/upbit-trades-debug")
+def upbit_trades_debug():
+    """진단용(localhost 전용): 업비트 종료 주문 원본을 7일 구간 하나씩 보여 줌. ?days=7&state=done (state: done|cancel|빈 값=기본)"""
+    if not upbit_client.configured() or upbit_client.MOCK:
+        return jsonify({"error": "업비트 키가 없거나 데모예요."}), 503
+    from datetime import datetime, timedelta, timezone
+    from urllib.parse import quote
+    days = max(1, min(int(request.args.get("days", "7")), 365))
+    state = request.args.get("state", "done")
+    kst = timezone(timedelta(hours=9)); end = datetime.now(kst); out = []
+    for i in range(0, days, 7):
+        e = end - timedelta(days=i); b = max(end - timedelta(days=days), e - timedelta(days=7))
+        q = {"start_time": b.isoformat(timespec="seconds"), "end_time": e.isoformat(timespec="seconds"), "limit": "1000", "order_by": "desc"}
+        if state:
+            q["state"] = state
+        plain = "&".join(f"{k}={v}" for k, v in q.items())
+        sent = "&".join(f"{k}={quote(v, safe='')}" for k, v in q.items())
+        try:
+            r = upbit_client._http().get(upbit_client.BASE + "/orders/closed?" + sent, headers={"Authorization": "Bearer " + upbit_client._jwt(plain)}, timeout=10)
+            body = r.json()
+            out.append({"from": q["start_time"], "to": q["end_time"], "status": r.status_code, "count": len(body) if isinstance(body, list) else None,
+                        "sample": (body[:2] if isinstance(body, list) else body)})
+        except Exception as ex:
+            out.append({"from": q["start_time"], "error": f"{type(ex).__name__}: {ex}"})
+    return jsonify(out)
+
+
 @app.route("/api/upbit-orders")
 def upbit_orders():
     """내 업비트 미체결 주문 (읽기 전용, 주문조회 권한 키). 주문·취소 기능은 없음"""
