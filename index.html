@@ -408,7 +408,7 @@
   .gchip.on { background: var(--raised); color: var(--text); border-color: var(--gold); }
   .gbtn {
     flex: none; width: 28px; height: 28px; border-radius: 9px; cursor: pointer;
-    border: 1px dashed var(--line); background: none; color: var(--dim); font-size: 16px; line-height: 1;
+    border: 1px solid var(--line); background: var(--raised); color: var(--dim); font-size: 16px; line-height: 1;
   }
   .gbtn:hover { color: var(--text); border-color: var(--dim); }
   .gbtn.gdrop { border-style: solid; font-size: 13px; }   /* 그룹 목록 펼치기 (칩 줄 맨 앞) */
@@ -932,10 +932,10 @@
   .kb-card2 .kb-c { margin-top: 6px; padding: 5px 8px; border-radius: 8px; font-size: 12px; color: var(--gold); background: var(--bg); }
   .kb-card2 .up { color: var(--up); } .kb-card2 .down { color: var(--down); }
   /* 내 주식·내 코인: 위(요약·정렬·계좌 탭)와 아래(페이지 칩·버튼)는 고정, 종목 10개씩 페이지로 넘김 */
-  #kbModal .hold-card, #cxModal .hold-card, #anModal .hold-card { position: relative; display: flex; flex-direction: column; overflow: hidden; max-height: calc(var(--app-h, 100vh) - 32px); }
-  #kbModal .kb-x, #cxModal .kb-x, #anModal .kb-x { position: absolute; float: none; top: 12px; right: 12px; margin: 0; }   /* flex 안에서는 float가 안 먹어서 */
-  #kbModal .kb-x + h3, #cxModal .kb-x + h3, #anModal .kb-x + h3 { min-height: 0; margin: 0 40px 4px 0; line-height: 32px; }
-  #kbModal .kb-body, #cxModal .kb-body, #anModal .kb-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
+  #kbModal .hold-card, #cxModal .hold-card, #anModal .hold-card , #odModal .hold-card { position: relative; display: flex; flex-direction: column; overflow: hidden; max-height: calc(var(--app-h, 100vh) - 32px); }
+  #kbModal .kb-x, #cxModal .kb-x, #anModal .kb-x , #odModal .kb-x { position: absolute; float: none; top: 12px; right: 12px; margin: 0; }   /* flex 안에서는 float가 안 먹어서 */
+  #kbModal .kb-x + h3, #cxModal .kb-x + h3, #anModal .kb-x + h3 , #odModal .kb-x + h3 { min-height: 0; margin: 0 40px 4px 0; line-height: 32px; }
+  #kbModal .kb-body, #cxModal .kb-body, #anModal .kb-body , #odModal .kb-body { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
   .kb-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
   .kb-fix { flex: none; }
   .kb-scroll.tall { flex: 1 1 470px; }   /* 마지막 페이지가 짧아도 창 높이가 출렁이지 않게(기본 크기만 고정, 화면이 모자라면 줄어들어 스크롤) */
@@ -962,18 +962,18 @@
   .kb-acc-grid div { display: flex; justify-content: space-between; gap: 8px; } .kb-acc-grid span { color: var(--dim); }
   .kb-acc-grid b { font-weight: 700; color: var(--text); } .kb-acc-grid b.up { color: var(--up); } .kb-acc-grid b.down { color: var(--down); }
   .pg-row { flex: none; display: flex; gap: 6px; justify-content: center; margin: 4px 0 0; }
-  #kbModal .hold-actions, #cxModal .hold-actions, #anModal .hold-actions { margin-top: 6px; }
+  #kbModal .hold-actions, #cxModal .hold-actions, #anModal .hold-actions , #odModal .hold-actions { margin-top: 6px; }
   .pg-row button { padding: 5px 14px; font-size: 12.5px; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
   .pg-row button.on { color: var(--text); font-weight: 700; border-color: var(--dim); }
   .kb-more { margin-top: 6px; border-top: 1px solid var(--line); }
   .kb-more summary { padding: 10px 2px; font-size: 12px; color: var(--faint); cursor: pointer; }
   .kb-q3 { display: grid; gap: 1px; margin-top: 2px; } .kb-q3 i { font-style: normal; display: inline-block; min-width: 84px; opacity: .7; }
   @keyframes asFade { from { opacity: 0; transform: translateX(var(--asd, 0px)); } to { opacity: 1; transform: none; } }
-  #allModal:not([hidden]) .hold-card, #kbModal:not([hidden]) .hold-card, #cxModal:not([hidden]) .hold-card, #anModal:not([hidden]) .hold-card { animation: asFade .22s ease; }   /* 탭 이동 시 페이드 */
+  #allModal:not([hidden]) .hold-card, #kbModal:not([hidden]) .hold-card, #cxModal:not([hidden]) .hold-card, #anModal:not([hidden]) .hold-card , #odModal:not([hidden]) .hold-card { animation: asFade .22s ease; }   /* 탭 이동 시 페이드 */
   /* 내 자산 창 4개: 탭 바가 탭마다 위아래로 움직이지 않게 위쪽 기준으로 고정 (가장 큰 분석 창이 가운데 오는 위치) */
-  #allModal, #kbModal, #cxModal, #anModal, #rankModal { --as-top: clamp(16px, calc((var(--app-h, 100vh) - 640px) / 2), 120px); align-items: flex-start; padding-top: var(--as-top); }
+  #allModal, #kbModal, #cxModal, #anModal, #odModal, #rankModal { --as-top: clamp(16px, calc((var(--app-h, 100vh) - 640px) / 2), 120px); align-items: flex-start; padding-top: var(--as-top); }
   /* 카드 최대 높이에서 위쪽 여백(--as-top)도 빼야 큰 PC 창에서 카드 아래가 화면 밖으로 안 잘림 (예전엔 화면높이-32px라 위 여백만큼 넘침) */
-  #allModal .hold-card, #kbModal .hold-card, #cxModal .hold-card, #anModal .hold-card, #rankModal .hold-card { max-height: calc(var(--app-h, 100vh) - var(--as-top) - 16px); }
+  #allModal .hold-card, #kbModal .hold-card, #cxModal .hold-card, #anModal .hold-card, #odModal .hold-card, #rankModal .hold-card { max-height: calc(var(--app-h, 100vh) - var(--as-top) - 16px); }
   #rankModal { --as-top: clamp(16px, calc((var(--app-h, 100vh) - 860px) / 2), 120px); }   /* 순위 창은 내용이 가장 긴 탭이 860px쯤이라 그 기준으로 고정 (자산 창과 같은 값이면 안 생기던 스크롤이 생김) */
   .as-t { display: block; margin-top: 2px; font-size: 11px; font-weight: 500; font-style: normal; color: var(--faint); }
   .an-h .as-t { display: inline; margin-left: 6px; }
@@ -999,7 +999,7 @@
   .an-row .up { color: var(--up); } .an-row .down { color: var(--down); }
   .an-pos { position: relative; height: 7px; border-radius: 4px; background: var(--raised); } .an-pos i { position: absolute; top: -2px; width: 3px; height: 11px; border-radius: 2px; background: var(--gold); transform: translateX(-50%); }
   .an-note { margin: 12px 2px 4px; font-size: 11.5px; color: var(--faint); line-height: 1.5; }
-  #kbModal h3, #cxModal h3, #allModal h3, #anModal h3 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); }   /* 제목 대신 탭 바 (스크린리더용으로만 남김) */
+  #kbModal h3, #cxModal h3, #allModal h3, #anModal h3 , #odModal h3 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip: rect(0 0 0 0); }   /* 제목 대신 탭 바 (스크린리더용으로만 남김) */
   .kb-cards:has(.kb-it) { gap: 0; }
   .kb-it { display: flex; align-items: center; gap: 12px; padding: 13px 4px; border-bottom: 1px solid var(--line); cursor: pointer; }
   .kb-it:last-child { border-bottom: 0; } .kb-it:active { background: var(--raised); }
@@ -1083,7 +1083,7 @@
   .ka-row { margin: 8px 0; }
   .ka-f { display: block; margin: 8px 0; font-size: 13px; color: var(--muted); }
   .ka-f input { display: block; width: 100%; box-sizing: border-box; margin-top: 4px; padding: 8px 10px; font-size: 16px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); }
-  .ko-cancel { margin-top: 6px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--down); background: none; color: var(--down); font-size: 12px; font-weight: 700; }
+  .ko-cancel { margin-top: 6px; padding: 4px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font-size: 12px; font-weight: 700; }
   .co-wrap { margin-bottom: 5px; } .co-wrap .kb-it { margin-bottom: 0; }
   .co-act { display: flex; gap: 6px; padding: 4px 4px 2px; }
   .co-act button { flex: 1 1 0; padding: 7px 0; border-radius: 9px; border: 1px solid var(--line); background: var(--raised); color: var(--text); font-size: 12.5px; font-weight: 700; }
@@ -1222,6 +1222,8 @@
     padding: 7px 6px; border-radius: 8px; font-size: 12.5px; font-weight: 700; color: var(--dim);
   }
   .tabs button:hover { color: var(--text); }
+  .tabs button.t-more { padding-left: 2px; padding-right: 2px; font-size: 12px; letter-spacing: -.3px; }
+  .t-more { display: none; }   /* 폰(600px 이하) 주식 상세에서만 보임: 거래원·일별 시세·주문내역을 여기로 묶음(아래 미디어쿼리) */
   .t-chart, .t-info { display: none; }   /* '차트'·'정보' 탭은 폰 배치에서만 (PC 2열은 차트와 시세·투자정보가 항상 왼쪽에 보임) */
   /* 폰: 탭 바를 현재가 아래로 올리고 차트/호가/매매동향/일별을 한 화면씩 전환 (탭 바 이동은 JS placeTabs) */
   @media (max-width: 899px), (max-height: 499px) {
@@ -1800,6 +1802,19 @@
   .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us .mkt-row .v { font-size: 13px; }
   .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us .w52-title { display: none; }
   .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us .w52-track { margin-top: 18px; margin-bottom: 2px; }
+  @media (max-width: 600px) {
+    .detail-body:not(.coin-mode) #infoTabs .t-more { display: block; }
+    .detail-body:not(.coin-mode) #infoTabs button[data-tab="mem"], .detail-body:not(.coin-mode) #infoTabs button[data-tab="daily"], .detail-body:not(.coin-mode) #infoTabs button[data-tab="ord"] { display: none; }
+  }
+  /* 칩(알약) 공용 모양: 시장 칩·페이지 칩·주문내역/거래내역 칩이 같은 크기·같은 선택 표시(금색)를 씀 */
+  .rk-mkt button, .pg-row button, .ko-chips button { padding: 4px 12px; font-size: 12.5px; color: var(--dim); background: var(--raised); border: 1px solid var(--line); border-radius: 999px; cursor: pointer; }
+  .rk-mkt button.on, .pg-row button.on, .ko-chips button.on { color: var(--gold); border-color: var(--gold); background: rgba(240, 190, 80, .1); font-weight: 700; }
+  .od-list { display: flex; flex-direction: column; gap: 8px; padding: 6px 0; }
+  .od-it { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 14px 14px; text-align: left; background: var(--raised); border: 1px solid var(--line); border-radius: 12px; color: var(--text); font: inherit; cursor: pointer; }
+  .od-it:active { background: var(--panel); }
+  .od-t { display: flex; flex-direction: column; gap: 3px; font-size: 15px; font-weight: 700; }
+  .od-t small { font-size: 12px; font-weight: 400; color: var(--dim); }
+  .od-go { color: var(--faint); font-size: 20px; }
   /* 폰 터치 영역 확대(2026-12-29): 보이는 크기·배치는 그대로 두고 눈에 안 보이는 눌림 영역만 위아래로 넓힘(약 32px 이상). PC는 마우스라 제외 */
   @media (max-width: 600px) {
     .gbtn, .ord-chip, .rk-add, .ko-cancel, #koPrev, #koNext, .ig-toggle, .ig-legend button, .ko-chips button, .ctrl-row button,
@@ -1901,6 +1916,15 @@
       <button class="sheet-cancel" id="sortCancel" type="button">취소</button>
     </div>
   </div>
+  <div class="sheet-back" id="moreSheet" hidden>
+    <div class="sheet" role="dialog" aria-label="더보기">
+      <div class="sheet-card">
+        <div class="sheet-title">더보기</div>
+        <div id="moreOpts"></div>
+      </div>
+      <button class="sheet-cancel" id="moreCancel" type="button">취소</button>
+    </div>
+  </div>
   <div class="sheet-back" id="groupSheet" hidden>
     <div class="sheet" role="dialog" aria-label="그룹 선택">
       <div class="sheet-card">
@@ -1962,6 +1986,14 @@
     <h3 id="anTitle">보유 분석</h3>
     <div id="anBody" class="kb-body">불러오는 중…</div>
     <div class="hold-actions"><button id="anRefresh" type="button">새로고침</button><span class="sp"></span><button id="anClose" type="button" class="primary">닫기</button></div>
+  </div>
+</div>
+
+<div class="hold-modal" id="odModal" hidden>
+  <div class="hold-card kb-card" role="dialog" aria-modal="true" aria-labelledby="odTitle">
+    <h3 id="odTitle">주문·내역</h3>
+    <div id="odBody" class="kb-body"></div>
+    <div class="hold-actions"><span class="sp"></span><button id="odClose" type="button" class="primary">닫기</button></div>
   </div>
 </div>
 
@@ -2317,6 +2349,7 @@
             <button role="tab" data-tab="inv" title="투자자 매매동향">매매동향</button>
             <button role="tab" data-tab="daily">일별 시세</button>
             <button role="tab" data-tab="ord" class="t-ord" title="이 종목의 오늘 내 주문·체결 (KB증권)">주문내역</button>
+            <button role="tab" type="button" id="tabMore" class="t-more" aria-haspopup="dialog" title="거래원·일별 시세·주문내역">더보기 ▾</button>
             <button role="tab" data-tab="cmk" class="t-cmk" title="업비트 경보·시가총액·파생시장·시장 심리 (참고용)">시장</button>
           </div>
 
@@ -3407,14 +3440,14 @@ function applyKb() {
 }
 $("kbApply").addEventListener("click", applyKb);
 // 내 자산 창 세 개(전체 자산·내 주식·내 코인)는 같은 모양의 탭 바로 서로 오감 (창을 닫고 다음 창을 염)
-const AS_ORDER = ["all", "kb", "cx", "an"];
+const AS_ORDER = ["all", "kb", "cx", "an", "od"];
 function goAsset(k, from) {   // from: 지금 보이는 탭 키(있으면 관심종목 그룹 넘기기처럼 어두워지며 밀려난 뒤 반대쪽에서 들어옴)
   const doIt = () => {
     closeKbDet(); closeCxDet();
-    ["kbModal", "cxModal", "allModal", "anModal"].forEach(id => { const m = $(id); m.hidden = true; const c = m.querySelector(".hold-card"); c.style.transition = c.style.transform = c.style.opacity = ""; });
-    if (k === "kb") openKb(true); else if (k === "cx") openCx(true); else if (k === "an") openAn(true); else openAll(true);
+    ["kbModal", "cxModal", "allModal", "anModal", "odModal"].forEach(id => { const m = $(id); m.hidden = true; const c = m.querySelector(".hold-card"); c.style.transition = c.style.transform = c.style.opacity = ""; });
+    if (k === "kb") openKb(true); else if (k === "cx") openCx(true); else if (k === "an") openAn(true); else if (k === "od") openOd(); else openAll(true);
   };
-  const cur = $({ all: "allModal", kb: "kbModal", cx: "cxModal", an: "anModal" }[from]);
+  const cur = $({ all: "allModal", kb: "kbModal", cx: "cxModal", an: "anModal", od: "odModal" }[from]);
   if (!from || !cur || cur.hidden) { document.documentElement.style.setProperty("--asd", "0px"); return doIt(); }
   const dir = AS_ORDER.indexOf(k) > AS_ORDER.indexOf(from) ? 1 : -1, c = cur.querySelector(".hold-card");
   document.documentElement.style.setProperty("--asd", `${dir * 80}px`);   // 새 카드는 진행 방향 쪽에서 들어옴
@@ -3422,10 +3455,10 @@ function goAsset(k, from) {   // from: 지금 보이는 탭 키(있으면 관심
   c.style.transform = `translateX(${-dir * 80}px)`; c.style.opacity = "0";
   setTimeout(doIt, 120);
 }
-[["allModal", "all"], ["kbModal", "kb"], ["cxModal", "cx"], ["anModal", "an"]].forEach(([id, cur]) => {
+[["allModal", "all"], ["kbModal", "kb"], ["cxModal", "cx"], ["anModal", "an"], ["odModal", "od"]].forEach(([id, cur]) => {
   const card = $(id).querySelector(".hold-card"), t = document.createElement("div");
   t.className = "rk-kind as-tabs"; t.setAttribute("role", "tablist");
-  t.innerHTML = [["all", "전체 자산"], ["kb", "내 주식"], ["cx", "내 코인"], ["an", "분석"]].map(([k, l]) => `<button type="button" data-k="${k}"${k === cur ? ' class="on" aria-selected="true"' : ""}>${l}</button>`).join("");
+  t.innerHTML = [["all", "전체 자산"], ["kb", "내 주식"], ["cx", "내 코인"], ["an", "분석"], ["od", "주문"]].map(([k, l]) => `<button type="button" data-k="${k}"${k === cur ? ' class="on" aria-selected="true"' : ""}>${l}</button>`).join("");
   t.addEventListener("click", e => { const b = e.target.closest("button"); if (b && b.dataset.k !== cur) goAsset(b.dataset.k, cur); });
   card.querySelector("h3").after(t);
   // 좌우 쓸기로 탭 이동 (가로로 확실히 움직일 때만, 세로 스크롤은 그대로)
@@ -4622,6 +4655,35 @@ function renderAn(kb, cx) {
   body.innerHTML = warn + `<div class="kb-scroll">${compose}${weights}${sector}${contrib}${position}<div class="an-note">보유 내역을 정리해 보여주는 화면이에요. 매매 판단은 본인이 해요. 업종·52주는 한국투자증권 값, 코인은 업종·52주 위치에서 빠져요.</div></div>`;
 }
 $("anRefresh").addEventListener("click", () => openAn(true, true));
+// 주문·내역 허브(내 자산 5번째 탭): 흩어져 있던 주문·체결·입출금 창(주식 주문내역·실현손익·코인 미체결·코인 거래내역)을 한곳에서 엶.
+// 허브에서 연 창을 닫으면 허브로 돌아옴(odBack). 다른 곳(내 주식 창·종목 상세)에서 연 창은 예전처럼 그냥 닫힘
+const OD_ITEMS = [
+  ["ko", "주식 주문내역", "KB증권 오늘 주문·체결·미체결, 정정·취소", "koModal", () => openKo()],
+  ["rl", "주식 실현손익", "매도한 종목의 손익·수수료·세금", "rlModal", () => openRl()],
+  ["co", "코인 미체결", "업비트 미체결 주문, 취소·정정", "coModal", () => openCo()],
+  ["ct", "코인 거래내역·입출금", "업비트 체결 내역과 입출금", "ctModal", () => openCt()],
+];
+var odBack = false;
+function openOd() {
+  odBack = false;
+  $("odModal").hidden = false;
+  $("odBody").innerHTML = `<div class="od-list">${OD_ITEMS.map(([k, t, d]) => `<button type="button" class="od-it" data-k="${k}"><span class="od-t">${t}<small>${d}</small></span><span class="od-go">›</span></button>`).join("")}</div>`;
+}
+$("odBody").addEventListener("click", e => {
+  const b = e.target.closest(".od-it");
+  if (!b) return;
+  const it = OD_ITEMS.find(x => x[0] === b.dataset.k);
+  $("odModal").hidden = true;
+  odBack = true;   // 열린 창이 닫히면 허브로 복귀 (아래 관찰자)
+  it[4]();
+});
+OD_ITEMS.forEach(([, , , id]) => {
+  new MutationObserver(() => {
+    if (odBack && $(id).hidden) { odBack = false; setTimeout(() => { if (OD_ITEMS.every(x => $(x[3]).hidden) && $("odModal").hidden) openOd(); }, 0); }
+  }).observe($(id), { attributes: true, attributeFilter: ["hidden"] });
+});
+$("odClose").addEventListener("click", () => { $("odModal").hidden = true; });
+$("odModal").addEventListener("click", e => { if (e.target === $("odModal")) $("odModal").hidden = true; });
 $("anClose").addEventListener("click", () => { $("anModal").hidden = true; });
 $("anModal").addEventListener("click", e => { if (e.target === $("anModal")) $("anModal").hidden = true; });
 
@@ -4738,7 +4800,7 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
 
 /* 팝업 창을 아래로 쓸어 내리면 닫기 (아이폰 시트처럼). 창 안 목록이 맨 위일 때, 세로로 확실히 내릴 때만 */
 (function () {
-  const CLOSERS = { holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", ctModal: "ctClose", koModal: "koClose", rlModal: "rlClose", anModal: "anClose", stModal: "stCancel", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel", usMore: "usClose", nwOrd: "nwCancel", ordPick: "opClose" };
+  const CLOSERS = { odModal: "odClose", holdModal: "holdCancel", kbModal: "kbClose", allModal: "allClose", rankModal: "rkClose", cxModal: "cxClose", coModal: "coClose", ctModal: "ctClose", koModal: "koClose", rlModal: "rlClose", anModal: "anClose", stModal: "stCancel", cxDet: "cxDetOk", kbDet: "kbDetOk", calcModal: "calcClose", alertModal: "alertCancel", usMore: "usClose", nwOrd: "nwCancel", ordPick: "opClose" };
   Object.keys(CLOSERS).forEach(id => {
     const modal = $(id), card = modal && modal.querySelector(".hold-card, .us-pop");
     if (!card) return;
@@ -6404,6 +6466,7 @@ function showTab(tab, user, noSave) {   // user: 탭 버튼을 직접 누른 경
   detailScrollEl.classList.toggle("m-info", !wide && !isChart);
   detailScrollEl.classList.toggle("m-book", !wide && tab === "book");   // 폰 호가 탭: 위 현재가·탭은 고정, 호가만 스크롤, 체결강도는 아래 고정
   document.querySelectorAll("#infoTabs button").forEach(b => b.setAttribute("aria-selected", String(b.dataset.tab === tab)));
+  syncMoreTab(tab);
   document.querySelectorAll(".tab-panel").forEach(p => { p.hidden = p.dataset.panel !== tab; });
   syncDailyNav();
   syncInvNav();
@@ -6551,9 +6614,31 @@ new ResizeObserver(() => {
   t.parentElement.style.setProperty("--tabs-h", t.offsetHeight + "px");
 }).observe($("infoTabs"));
 $("infoTabs").addEventListener("click", e => {
+  if (e.target.closest("#tabMore")) { openMoreSheet(); return; }
   const btn = e.target.closest("button[data-tab]");
   if (btn) showTab(btn.dataset.tab, true);
 });
+// 폰 '더보기' 탭: 거래원·일별 시세·주문내역 중 하나를 보고 있으면 그 이름이 버튼에 표시되고 선택 상태가 됨
+const MORE_TABS = { mem: "거래원", daily: "일별 시세", ord: "주문내역" };
+function syncMoreTab(tab) {
+  const b = $("tabMore");
+  if (!b) return;
+  const on = tab in MORE_TABS;
+  b.setAttribute("aria-selected", String(on));
+  b.textContent = (on ? MORE_TABS[tab] : "더보기") + " ▾";
+}
+function openMoreSheet() {
+  $("moreOpts").innerHTML = Object.entries(MORE_TABS).map(([k, n]) => `<button type="button" class="sheet-opt${curTab === k ? " on" : ""}" data-t="${k}">${n}</button>`).join("");
+  $("moreSheet").hidden = false;
+}
+function closeMoreSheet() { $("moreSheet").hidden = true; }
+$("moreSheet").addEventListener("click", e => {
+  if (e.target.id === "moreSheet") { closeMoreSheet(); return; }
+  const o = e.target.closest(".sheet-opt");
+  if (o) { closeMoreSheet(); showTab(o.dataset.t, true); }
+});
+$("moreCancel").addEventListener("click", closeMoreSheet);
+document.addEventListener("keydown", e => { if (e.key === "Escape" && !$("moreSheet").hidden) closeMoreSheet(); });
 
 function startInfo(code) {
   lockInfoHeight();   // 종목을 바꾸면 시세정보·탭이 "불러오는 중"으로 짧아지므로, 비우기 전에 높이를 고정 (보던 위치 유지)
