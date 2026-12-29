@@ -685,7 +685,9 @@ def amend_order(uuid_, price):
         if o["remain"] <= 0:
             raise RuntimeError("남은 수량이 없는 주문이에요.")
         cur, mx = o.get("cur") or 0, amend_max_pct()
-        if cur > 0 and abs(price / cur - 1) * 100 > mx:
+        if not cur > 0:   # 현재가가 없으면 ±한도를 검사할 수 없으므로 보내지 않음
+            raise RuntimeError("현재가를 못 받아와 가격을 검사할 수 없어요. 잠시 뒤 새로고침하고 다시 해 주세요.")
+        if abs(price / cur - 1) * 100 > mx:
             raise RuntimeError(f"현재가 {cur:,.0f}원에서 ±{mx:g}% 넘게 벗어난 가격은 정정할 수 없어요.")
         if price == o["price"]:
             raise RuntimeError("지금 주문가와 같아요.")

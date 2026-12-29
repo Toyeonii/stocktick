@@ -1560,4 +1560,8 @@ class UpbitOrderActionTest(unittest.TestCase):
                 self.u.amend_order("u1", bad)
         with self.assertRaises(RuntimeError):
             self.u.amend_order("u2", 3000)                    # 시장가성 주문은 정정 불가
+        for none in (0, None):                                # 현재가를 못 받았으면 한도를 검사할 수 없어 거절
+            self.live[0]["cur"] = none
+            with self.assertRaises(RuntimeError):
+                self.u.amend_order("u1", 100500000)
         self.assertEqual(len(self.calls), 1)

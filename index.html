@@ -3695,7 +3695,7 @@ function renderCo(list) {
       <div class="kb-lt"><div class="kb-nm">${esc(o.name)}<span class="co-side ${bid ? "bid" : "ask"}">${bid ? "매수" : "매도"}</span></div><div class="kb-q">${qtyLine}</div><div class="kb-q">${gap}</div></div>
       <div class="kb-rt"><div class="kb-v">${main}</div><div class="kb-q">${t} · ${esc(time)}</div></div></div>${acts}</div>`;
   }).join("");
-  $("coBody").innerHTML = (coMsg ? `<div class="kb-note" style="margin:0 0 6px">${esc(coMsg)}</div>` : "") + `<div class="kb-sortbar"><span class="num">미체결 ${list.length}건 · 최신순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>미체결 주문이 없어요</div>"}</div><div class="kb-note">보기 전용이에요 (주문·취소 기능은 없어요). 예약 주문은 포함되지 않아요. 키에 '주문조회' 권한이 있어야 해요.</div>`;
+  $("coBody").innerHTML = (coMsg ? `<div class="kb-note" style="margin:0 0 6px">${esc(coMsg)}</div>` : "") + `<div class="kb-sortbar"><span class="num">미체결 ${list.length}건 · 최신순</span></div><div class="kb-cards">${rows || "<div class='kb-card2'>미체결 주문이 없어요</div>"}</div><div class="kb-note">${coCfg.enabled ? `가격 정정은 현재가 ±${coCfg.maxPct}% 안에서만 돼요 (취소 후 재주문).` : "보기 전용이에요 (취소·정정이 꺼져 있어요)."} 예약 주문은 포함되지 않아요. 키에 '주문조회' 권한이 있어야 해요.</div>`;
 }
 // 업비트 미체결 취소·정정(.env UPBIT_ORDER_ENABLED=1일 때만 버튼이 보임): 확인 창을 거쳐 서버가 업비트에서 다시 조회한 뒤 보냄
 var coList = [];
@@ -3712,6 +3712,7 @@ async function coAct(uuid, act) {
     if (!ok) return;
     body = { uuid };
   } else {
+    if (!(o.cur > 0)) { coMsg = "현재가를 못 받아와 정정할 수 없어요. 새로고침한 뒤 다시 해 주세요."; renderCo(coList); return; }
     const inp = prompt(`새 주문 가격(원)\n${nm} · 지금 ${fmtCoin(o.price, o.price)}원 · 현재가 ${fmtCoin(o.cur, o.cur)}원`, String(o.price));
     if (inp === null) return;
     const np = Number(String(inp).replace(/,/g, ""));
