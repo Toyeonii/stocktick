@@ -193,7 +193,7 @@ def scan_status(store, held, watch, names, fetch_tags, send, sleep=time.sleep):
 
 
 def scan_schedule(store, held, watch, names, fetch_events, send, days=45, now=None, sleep=time.sleep, kinds=None, ipo=None):
-    """예탁원 일정: 새로 잡힌 일정은 바로, 기준일이 내일·오늘이면 한 번 더(임박)"""
+    """예탁원 일정: 새로 잡힌 일정만 알림(기준일 임박 재알림은 2026-12-31 사용자 결정으로 뺌)"""
     first = "schedule" not in store.primed
     start, end = _ymd(now), _ymd(now, days)
     for c in list(held) + [x for x in watch if x not in held]:
@@ -206,11 +206,8 @@ def scan_schedule(store, held, watch, names, fetch_events, send, days=45, now=No
                 sleep(CALL_GAP)
                 continue
             for ev in events:
-                dl = _days_left(ev["date"], now)
                 if store.new("sc|" + ev["key"], now) and not first:
                     _emit(schedule_text(names.get(c, c), who, ev, now), send, store)
-                if dl is not None and 0 <= dl <= 1 and store.new(f"sc1|{ev['key']}|{dl}", now) and not first:
-                    _emit(schedule_text(names.get(c, c), who, ev, now, reminder=True), send, store)
             sleep(CALL_GAP)
     if ipo is not None:   # 공모주 청약은 종목 지정 없이 전체 (EVENT_IPO=1)
         try:

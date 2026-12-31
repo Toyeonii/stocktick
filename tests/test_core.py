@@ -1173,12 +1173,12 @@ class EventNotifierTest(unittest.TestCase):
         self.assertEqual(len(self.sent), 1)
         self.assertIn("배당 일정", self.sent[0])
         self.assertIn("현금배당 361", self.sent[0])
-        calls["d"] = "20261223"   # 내일이 기준일이면 임박 알림 한 번
+        calls["d"] = "20261223"   # 내일이 기준일이어도 임박 재알림은 없음(새 키라 일정 알림만 한 번)
         self.E.scan_schedule(st, ["005930"], [], self.names, fetch, self.sent.append, now=now, sleep=sleep)
-        self.assertEqual(len(self.sent), 3)   # 새 키(날짜 변경) 알림 + 임박
-        self.assertIn("임박", self.sent[2])
+        self.assertEqual(len(self.sent), 2)
+        self.assertNotIn("임박", self.sent[1])
         self.E.scan_schedule(st, ["005930"], [], self.names, fetch, self.sent.append, now=now, sleep=sleep)
-        self.assertEqual(len(self.sent), 3)
+        self.assertEqual(len(self.sent), 2)
 
     def test_kb_rights_and_deposits(self):
         st = self.E.Store(self.path)
