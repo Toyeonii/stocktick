@@ -225,6 +225,8 @@ def scan_kb(store, fetch_rights, fetch_deposits, send):
     first = "kb" not in store.primed
     failed = False
     for fn, text in ((fetch_rights, right_text), (fetch_deposits, deposit_text)):
+        if fn is None:
+            continue
         try:
             res = fn()
         except Exception as e:
@@ -257,6 +259,10 @@ def start(ctx, send, state_path):
         items = ctx["news"](code)
         return [n for n in items if any(w in n["title"] or w in n.get("source", "") for w in only)] if only else items
     ipo = True if _env_on("EVENT_IPO", "0") else None
+    # 2026-12-31 사용자 결정: 기본은 배당금 입금 알림만. 나머지는 .env 로 켬(EVENT_SCHEDULE/EVENT_STATUS/EVENT_RIGHTS=1)
+    sched_on = _env_on("EVENT_SCHEDULE", "0")
+    status_on = _env_on("EVENT_STATUS", "0")
+    rights_on = _env_on("EVENT_RIGHTS", "0")
 
     def codes():
         held = [c for c in (ctx["held"]() if ctx.get("held") else []) if len(c) == 6]
@@ -265,7 +271,7 @@ def start(ctx, send, state_path):
 
     def loop():
         status["running"] = True
-        print("[이벤트알림] 종목 이벤트 알림 켜짐 (" + ("공시·뉴스·" if news_on else "") + "일정·상태·권리·배당 입금)", flush=True)   # 뉴스는 EVENT_NEWS=1 일 때만 표시
+        print("[이벤트알림] 종목 이벤트 알림 켜짐 (" + ("공시·뉴스·" if news_on else "") + ("일정·" if sched_on else "") + ("상태·" if status_on else "") + ("권리·" if rights_on else "") + "배당 입금)", flush=True)   # 뉴스는 EVENT_NEWS=1 일 때만 표시
         due = {"news": time.time() + 20, "schedule": time.time() + 60, "kb": time.time() + 30}
         while True:
             now = time.time()
@@ -274,14 +280,14 @@ def start(ctx, send, state_path):
                 if now >= due["news"]:
                     if ctx.get("news") and news_on:
                         _guard("뉴스", lambda: scan_news(store, held, watch, names, news_fetch, send, include_watch=include_watch))
-                    if ctx.get("tags"):
+                    if ctx.get("tags") and status_on:
                         _guard("상태", lambda: scan_status(store, held, watch, names, ctx["tags"], send))
                     due["news"] = time.time() + NEWS_SEC
-                if now >= due["schedule"] and ctx.get("events"):
+                if now >= due["schedule"] and ctx.get("events") and sched_on:
                     _guard("일정", lambda: scan_schedule(store, held, watch, names, ctx["events"], send, days=days, ipo=ipo))
                     due["schedule"] = time.time() + SCHEDULE_SEC
-                if now >= due["kb"] and ctx.get("rights"):
-                    _guard("KB", lambda: scan_kb(store, ctx["rights"], ctx["deposits"], send))
+                if now >= due["kb"] and ctx.get("deposits"):
+                    _guard("KB", lambda: scan_kb(store, ctx["rights"] if rights_on else None, ctx["deposits"], send))
                     due["kb"] = time.time() + KB_SEC
             except Exception as e:
                 print(f"[이벤트알림] 오류: {type(e).__name__}: {e}", flush=True)
