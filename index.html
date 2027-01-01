@@ -2160,9 +2160,9 @@
   <div class="hold-card" role="dialog" aria-modal="true" aria-labelledby="alertTitle">
     <h3 id="alertTitle">가격 알림</h3>
     <div class="calc-now" id="alertNow"></div>
-    <label>목표가 (원) — 이 가격 이상이 되면 알림<input id="alertUp" type="text" inputmode="decimal" autocomplete="off" placeholder="비워두면 없음"></label>
-    <label>손절가 (원) — 이 가격 이하가 되면 알림<input id="alertDown" type="text" inputmode="decimal" autocomplete="off" placeholder="비워두면 없음"></label>
-    <div class="hold-hint" id="alertHint">앱 화면이 열려 있을 때만 알려줘요. 한 번 알리면 그 알림은 자동으로 꺼져요.</div>
+    <label>목표가 (<span class="al-unit">원</span>) — 이 가격 이상이 되면 알림<input id="alertUp" type="text" inputmode="decimal" autocomplete="off" placeholder="비워두면 없음"></label>
+    <label>손절가 (<span class="al-unit">원</span>) — 이 가격 이하가 되면 알림<input id="alertDown" type="text" inputmode="decimal" autocomplete="off" placeholder="비워두면 없음"></label>
+    <div class="hold-hint" id="alertHint">한 번 알리면 그 알림은 자동으로 꺼져요.</div>
     <div class="hold-actions"><button id="alertClear" type="button" class="danger">알림 해제</button><span class="sp"></span><button id="alertCancel" type="button">취소</button><button id="alertSave" type="button" class="primary">저장</button></div>
   </div>
 </div>
@@ -4972,22 +4972,25 @@ function findItem(code) {
 }
 function alertItem(code) { return findItem(code); }
 function paintAlertBtn() {
-  const it = chartState && (chartState.kind !== "index" || chartState.coin) ? alertItem(chartState.code) : null;
+  const it = chartState && (chartState.kind !== "index" || chartState.coin || chartState.us) ? alertItem(chartState.code) : null;
   const on = !!(it && (it.alertUp > 0 || it.alertDown > 0));
   $("alertBtn").classList.toggle("on", on);
   $("alertBtn").title = on ? "가격 알림 (설정됨): 목표가·손절가에 닿으면 화면에 알려줘요" : "가격 알림: 목표가·손절가에 닿으면 화면에 알려줘요";
 }
+// 미국 종목은 화면 글자($·프리 태그)가 아니라 받은 시세 값(달러)을 씀
+function alertCur(code) { return isUs(code) ? Number((lastQuotes[code] || {}).price) || 0 : calcCurPrice(); }
 function openAlert() {
-  if (!chartState || (chartState.kind === "index" && !chartState.coin)) return;
+  if (!chartState || (chartState.kind === "index" && !chartState.coin && !chartState.us)) return;
   const it = alertItem(chartState.code);
   if (!it) return;
   alertCode = it.code;
   $("alertTitle").textContent = `${it.name} 가격 알림`;
-  const cur = calcCurPrice();
-  $("alertNow").innerHTML = cur > 0 ? `현재가 <b>${isCoin(it.code) ? fmtCoin(cur) : fmtNum(cur)}원</b>` : "";
+  const us = isUs(it.code), cur = alertCur(it.code);
+  document.querySelectorAll("#alertModal .al-unit").forEach(e => { e.textContent = us ? "달러" : "원"; });
+  $("alertNow").innerHTML = cur > 0 ? `현재가 <b>${us ? fmtUsd(cur) : (isCoin(it.code) ? fmtCoin(cur) : fmtNum(cur)) + "원"}</b>` : "";
   $("alertUp").value = it.alertUp > 0 ? String(it.alertUp) : "";
   $("alertDown").value = it.alertDown > 0 ? String(it.alertDown) : "";
-  $("alertHint").className = "hold-hint"; $("alertHint").textContent = "앱 화면이 열려 있을 때만 알려줘요. 한 번 알리면 그 알림은 자동으로 꺼져요.";
+  $("alertHint").className = "hold-hint"; $("alertHint").textContent = us ? "프리·정규장·애프터·주간거래 가격에 모두 반응해서 밤·새벽에도 알려줄 수 있어요. 한 번 알리면 그 알림은 자동으로 꺼져요." : "앱 화면이나 텔레그램(연결한 경우)으로 알려줘요. 한 번 알리면 그 알림은 자동으로 꺼져요.";
   $("alertModal").hidden = false;
   $("alertUp").focus();
 }
@@ -4995,7 +4998,7 @@ function closeAlert() { $("alertModal").hidden = true; alertCode = null; }
 function saveAlert() {
   const it = alertItem(alertCode);
   if (!it) { closeAlert(); return; }
-  const up = calcNum($("alertUp").value), dn = calcNum($("alertDown").value), cur = calcCurPrice();
+  const up = calcNum($("alertUp").value.replace("$", "")), dn = calcNum($("alertDown").value.replace("$", "")), cur = alertCur(it.code);
   const bad = m => { $("alertHint").className = "hold-hint err"; $("alertHint").textContent = m; };
   if (!isFinite(up) || !isFinite(dn) || up < 0 || dn < 0 || up > 1e9 || dn > 1e9) return bad("가격은 0 이상의 숫자로 넣어주세요.");
   if (up > 0 && dn > 0 && dn >= up) return bad("손절가는 목표가보다 낮아야 해요.");
@@ -5015,16 +5018,16 @@ function showAlertToast(html) {
 function checkAlerts(q) {   // 시세가 올 때마다: 이 종목의 목표가·손절가에 닿았는지 (모든 그룹의 같은 종목)
   const price = Number(q.price);
   if (!(price > 0)) return;
-  const fp = x => isCoin(q.code) ? fmtCoin(x, x) : fmtNum(x);   // 코인은 가격대별 소수 자리
+  const fp = x => isUs(q.code) ? fmtUsd(x) : (isCoin(q.code) ? fmtCoin(x, x) : fmtNum(x)) + "원";   // 코인은 가격대별 소수 자리
   let fired = false;
   gstate.groups.forEach(g => g.items.forEach(it => {
     if (it.code !== q.code) return;
     if (it.alertUp > 0 && price >= it.alertUp) {
-      showAlertToast(`<b>${esc(it.name)}</b> 목표가 도달 · 현재 ${fp(price)}원 (목표 ${fp(it.alertUp)}원 이상)`);
+      showAlertToast(`<b>${esc(it.name)}</b> 목표가 도달 · 현재 ${fp(price)} (목표 ${fp(it.alertUp)} 이상)`);
       delete it.alertUp; fired = true;
     }
     if (it.alertDown > 0 && price <= it.alertDown) {
-      showAlertToast(`<b>${esc(it.name)}</b> 손절가 도달 · 현재 ${fp(price)}원 (손절 ${fp(it.alertDown)}원 이하)`);
+      showAlertToast(`<b>${esc(it.name)}</b> 손절가 도달 · 현재 ${fp(price)} (손절 ${fp(it.alertDown)} 이하)`);
       delete it.alertDown; fired = true;
     }
   }));
@@ -7726,6 +7729,7 @@ function openUsChart(code) {
   ensureChart();
   normPeriod(false, false, true);   // 미국 종목도 '1일'(분 차트)로 시작
   chartState = { code, kind: "index", us: true, period: currentPeriod, bars: [], includesToday: false };
+  paintAlertBtn();
   updateDetailNav();
   if (!startInput.value || !endInput.value) { startInput.value = kstDate(3); endInput.value = kstDate(); }
   candleSeries.setData([]); volSeries.setData([]); renderOhlc(null); renderMAInfo(null);
