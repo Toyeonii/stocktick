@@ -4806,7 +4806,9 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
   Object.keys(CLOSERS).forEach(id => {
     const modal = $(id), card = modal && modal.querySelector(".hold-card, .us-pop");
     if (!card) return;
-    let sx = 0, sy = 0, dy = 0, t0 = 0, mode = 0, scrollers = [];   // mode 0 대기, 1 내리는 중, -1 무시
+    // 톡 누를 때의 떨림 허용 폭: 애플펜슬은 살짝만 눌러도 touchmove가 바로 오는데, 그걸 막으면 iOS가 탭(click)까지 취소해 버튼이 안 눌림
+    const slop = t => (t.touchType === "stylus" ? 12 : 6);
+    let sx = 0, sy = 0, dy = 0, t0 = 0, mode = 0, scrollers = [], moved = false;   // mode 0 대기, 1 내리는 중, -1 무시
     const blocked = (el) => {   // 손가락이 닿은 곳 위쪽에 이미 스크롤된 칸이 있으면 닫기 아님
       for (; el && el !== card; el = el.parentElement) {
         if (/^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName)) return true;
@@ -4816,6 +4818,7 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
       }
       return card.scrollTop > 0;
     };
+    modal.addEventListener("touchstart", (e) => { moved = false; if (e.touches.length === 1) { sx = e.touches[0].clientX; sy = e.touches[0].clientY; } }, { passive: true, capture: true });
     card.addEventListener("touchstart", (e) => {
       if (e.touches.length !== 1 || card.dataset.dragClose === "busy") { mode = -1; return; }
       sx = e.touches[0].clientX; sy = e.touches[0].clientY; dy = 0; t0 = Date.now();
@@ -4834,6 +4837,8 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
     });
     card.addEventListener("touchmove", (e) => {
       const x = e.touches[0].clientX - sx, y = e.touches[0].clientY - sy;
+      if (!moved && e.touches.length === 1 && Math.hypot(x, y) < slop(e.touches[0])) return;   // 아직 탭일 수 있음
+      moved = true;
       if (mode !== 1 && e.cancelable && !canScroll(x, y)) e.preventDefault();   // 창 안에서 움직일 데가 없으면 뒤 화면이 따라 움직이지 않게 막음
       if (mode === -1) return;
       if (mode === 0) {
@@ -4864,7 +4869,10 @@ $("allClose").addEventListener("click", () => { $("allModal").hidden = true; });
     };
     card.addEventListener("touchend", end);
     card.addEventListener("touchcancel", end);
-    modal.addEventListener("touchmove", (e) => { if (e.target === modal && e.cancelable) e.preventDefault(); }, { passive: false });   // 어두운 배경을 쓸어도 뒤 화면이 안 움직임
+    modal.addEventListener("touchmove", (e) => {
+      if (e.target !== modal || (!moved && e.touches.length === 1 && Math.hypot(e.touches[0].clientX - sx, e.touches[0].clientY - sy) < slop(e.touches[0]))) return;
+      moved = true; if (e.cancelable) e.preventDefault();
+    }, { passive: false });   // 어두운 배경을 쓸어도 뒤 화면이 안 움직임
   });
 })();
 $("allModal").addEventListener("click", e => { if (e.target === $("allModal")) $("allModal").hidden = true; });
