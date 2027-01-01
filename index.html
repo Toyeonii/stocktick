@@ -1794,6 +1794,7 @@
     .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { flex: 1 1 0; height: auto; min-height: 220px; }
     .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .idx-info { flex: none; }
   }
+  @media (min-width: 900px) and (max-width: 1179px) { .detail-body.index-mode:not(.kr-index):not(.fx-mode):not(.coin-mode) .chart-col .chart-box { flex: none; } }   /* 1열 배치는 fitUsIdx가 높이를 정함 */
   /* 날짜(조회) 줄을 열어도 차트 높이는 그대로 두고, 대신 아래 지수 정보를 촘촘하게 줄임 */
   .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us { padding: 6px 14px 2px; margin-top: 6px; }
   .detail-body:not(.kr-index):has(.ctrl-row.dates-open) .idx-info.us h4 { display: none; }
@@ -6496,10 +6497,24 @@ function placeInfoGrid() {
 }
 placeInfoGrid();
 placeTabs();
+// 미국 지수(1열 배치: 폰·아이패드): 아래 지수 정보 카드의 실제 높이를 재서 남는 만큼 차트가 채움 (예전엔 CSS 고정식 + 최대 420px라 큰 화면에서 아래가 비었음)
+function isUsIdx1col() {
+  const c = $("detailBody").classList;
+  return !isWide2() && c.contains("index-mode") && !["kr-index", "fx-mode", "coin-mode", "us-stock"].some(x => c.contains(x));
+}
+function fitUsIdx() {
+  if (!chartBox.offsetHeight) return;   // '일별 지수' 탭을 보는 중
+  const info = $("idxInfo"), end = info.hidden || !info.offsetHeight ? chartBox : info;
+  const spare = detailScrollEl.getBoundingClientRect().bottom - 10 - (end.getBoundingClientRect().bottom + detailScrollEl.scrollTop);
+  const h = Math.max(160, Math.floor(chartBox.offsetHeight + spare));
+  if (Math.abs(h - chartBox.offsetHeight) > 1) chartBox.style.height = h + "px";
+}
+new ResizeObserver(() => requestAnimationFrame(() => { if (isUsIdx1col()) fitUsIdx(); })).observe($("idxInfo"));
 // 폰 차트 탭: 스크롤 없이 차트가 남은 화면 높이를 채우게 높이를 맞춤 (PC·다른 탭에서는 인라인 높이를 지워 CSS 기본값 사용)
 function fitChartHeight() {
   // (index-mode = 해외 지수는 CSS 높이를 쓰므로, 이전 종목 상세의 인라인 높이가 남아 있으면 아래 조건에서 지움)
   if ($("detailBody").classList.contains("kr-index")) { fitIdxInfo(); return; }   // 국내 지수는 fitIdxInfo가 차트 높이까지 맞춤
+  if (isUsIdx1col()) { fitUsIdx(); return; }
   if (isWide() || !detailScrollEl.classList.contains("m-chart") || $("detailBody").classList.contains("fx-mode") || $("detailBody").classList.contains("index-mode")) { chartBox.style.height = ""; chartBox.style.minHeight = ""; return; }
   const top = chartBox.getBoundingClientRect().top - detailScrollEl.getBoundingClientRect().top + detailScrollEl.scrollTop;
   const sum = $("stkSum"), cl = $($("detailBody").classList.contains("us-stock") ? "usLine" : "coinLine"), sh = (sum.hidden ? 0 : sum.offsetHeight + 12) + ($("detailBody").classList.contains("coin-mode") ? cl.offsetHeight + 32 : 0);   // 차트 아래 요약이 있으면 그만큼 차트를 줄임
@@ -6609,7 +6624,7 @@ new ResizeObserver(() => requestAnimationFrame(fitChartHeight)).observe($("stkSu
 new ResizeObserver(() => requestAnimationFrame(fitChartHeight)).observe($("coinLine"));
 new ResizeObserver(fitChartHeight).observe(detailScrollEl);
 [".d-head", ".d-quote", "#rcLine", "#expLine", "#nxtLine", ".d-main", ".ctrl-row", "#infoTabs"].forEach(sel => { const el = document.querySelector(sel); if (el) new ResizeObserver(fitChartHeight).observe(el); });
-wideMQ.addEventListener("change", fitChartHeight);
+wideMQ.addEventListener("change", fitChartHeight); wide2MQ.addEventListener("change", fitChartHeight);
 new ResizeObserver(() => {
   const t = $("infoTabs");
   t.parentElement.style.setProperty("--tabs-h", t.offsetHeight + "px");
@@ -7596,16 +7611,16 @@ function fitIdxInfo() {
   krFitting = true;
   try {
     box.classList.add("fit1", "fit2");   // 기본 크기는 모든 기간 같게 (1일↔일 전환 때 글자·간격이 달라 보이지 않게)
-    const wide = isWide(), host = wide ? document.querySelector(".chart-col") : detailScrollEl;
+    const wide = isWide(), host = isWide2() ? document.querySelector(".chart-col") : detailScrollEl;   // 1열(폭 900~1179)의 .chart-col은 내용만큼만 커서 기준이 못 됨
     const spare = () => host.getBoundingClientRect().bottom - 10 - box.getBoundingClientRect().bottom;
-    const MIN = 130, MAX = wide ? 600 : 520;
+    const MIN = 130;
     const dateOpen = !wide && document.querySelector(".ctrl-row").classList.contains("dates-open");
     const key = ($("detailBody").classList.contains("d1") ? "d1" : "x") + (wide ? "w" : "p");
     const hostH = Math.round(host.clientHeight);
     if (krFillHost !== hostH) { krFill = {}; krFillHost = hostH; }
     chartBox.style.minHeight = MIN + "px";
     chartBox.style.height = MIN + "px";
-    let H = Math.min(MAX, Math.max(MIN, MIN + spare()));
+    let H = Math.max(MIN, MIN + spare());   // 상한 없음: 아이패드·큰 모니터에서도 아래가 비지 않게
     if (dateOpen && krFill[key]) H = krFill[key];
     else if (!dateOpen) krFill[key] = H;
     chartBox.style.height = H + "px";
